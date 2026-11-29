@@ -37,15 +37,15 @@
 ## Архитектура
 
 Ядро (BaseClass/Entities/Structs/Data/World/Systems/Net) живёт в
-`Unity/Assets/Scripts/Core/` и линкуется в MonoGame-сборку (двойная
+`AethelgardUnity/Assets/Aethelgard/Core/` и линкуется в MonoGame-сборку (двойная
 компиляция desktop + Unity). Подробности — [ARCHITECTURE.md](ARCHITECTURE.md).
 
 | Слой | Каталог | Содержимое |
 |---|---|---|
-| Ядро | `Unity/Assets/Scripts/Core/` | BaseClass/Entities/Structs/Data/World/Systems/Net (общие для desktop и Unity) |
+| Ядро | `AethelgardUnity/Assets/Aethelgard/Core/` | BaseClass/Entities/Structs/Data/World/Systems/Net (общие для desktop и Unity) |
 | Хост desktop | `Desktop/` | `AethelgardGame` — цикл MonoGame, режимы экранов |
 | Desktop-слой | `Systems/`, `Render/`, `Audio/` | GameController (partial), экраны UiKit, процедурный звук |
-| Unity-слой | `Unity/Assets/Scripts/Game/` | GameApp/WorldView/Hud, uGUI-экраны (UiKitCanvas), MP-меню, чат, звук |
+| Unity-слой | `AethelgardUnity/Assets/Aethelgard/Game/` | GameApp/WorldView/Hud, uGUI-экраны (UiKitCanvas), MP-меню, чат, звук |
 
 ## Сборка и запуск
 
@@ -69,7 +69,7 @@ PBKDF2-пароли, эффекты классов/узлов, детермин�
 
 ## Unity-версия
 
-Параллельная сборка под Unity 6000.x — проект `Unity/` (открывается через
+Параллельная сборка под Unity 6000.x — проект `AethelgardUnity/` (открывается через
 Unity Hub). Тот же геймплей: uGUI-экраны (инвентарь/навыки/крафт/
 характеристики/квесты/магазин/диалоги), процедурный звук, сейвы в
 `Application.persistentDataPath`, кооператив по LAN с чатом. Детали —

@@ -8,7 +8,7 @@
 ## 1. Слои и каталоги
 
 Ядро игры (BaseClass/Entities/Structs/Data/World/Systems) живёт в
-Unity-проекте (`Unity/Assets/Scripts/Core/`) и линкуется в MonoGame-сборку
+Unity-проекте (`AethelgardUnity/Assets/Aethelgard/Core/`) и линкуется в MonoGame-сборку
 через `Compile Include` в `Aethelgard.csproj` — двойная компиляция: один и
 тот же код работает и на desktop (MonoGame), и в Unity (через shim
 `Core/Compat/`).
@@ -33,37 +33,35 @@ Aethelgard/
 ├── tests/
 │   ├── Aethelgard.Tests/       — xUnit-тесты (сохранения, сеть, чат, данные)
 │   └── HangProbe/              — диагностический хост (проверка зависаний)
-└── Unity/                      — Unity-проект (6000.x)
-    ├── Assets/Scripts/Core/    — ЯДРО (двойная компиляция, см. выше):
-    │   ├── BaseClass/          — Specific: приватные поля + свойства, статусы
-    │   ├── Entities/           — Entity : Specific, Player, Npc, Monsters/ (24)
-    │   ├── Structs/            — Tile, Room, FloatText, HarvestRecord, ItemInstance
-    │   ├── World/              — Dungeon/DungeonGen/WorldGen/Overworld/
-    │   │                          Locations/Projectiles
-    │   ├── Systems/            — GameController (ядро логики), CombatSystem,
-    │   │                          Rules, MonsterAI, PlayerActions, SkillTree,
-    │   │                          QuestLog, SaveSystem, Settings, Modes, …
-    │   ├── Data/               — таблицы в C#: *Defs.cs + логика *Data.cs
-    │   ├── Net/                — кооп: Client/Server/GameCore/Snapshot/
-    │   │                          Protocol/EcdhInterop
-    │   ├── Render/             — PixelCanvas/TileArt (процедурные текстуры)
-    │   └── Compat/             — shim Xna/ввода (только Unity-сборка)
-    └── Assets/Scripts/Game/    — движковый слой Unity (asmdef Aethelgard.Game):
-        ├── GameApp.cs          — драйвер (ввод, камера) + WorldView (спрайты,
-        │                          HP-бары, MP-снапшоты) + Hud
-        ├── GameController*.cs  — partial-продолжения (дословный порт Systems/)
-        ├── UiKitCanvas.cs      — uGUI-порт UiKit + UiInput (хит-тесты)
-        ├── MenuUi/MpUi/ChatUi  — меню, MP-меню, чат (uGUI)
-        ├── InventoryUi …       — экраны: инвентарь, магазин, навыки, крафт,
-        │                          квесты, характеристики, диалог, пауза
-        ├── AudioSystem.cs      — процедурный звук (AudioClip + AudioSource-пул)
-        ├── ChatPanel.cs        — геометрия журнала чата (мост для GameController)
-        ├── EngineBridge.cs     — AethelgardGame (статика окна)
-        └── DevConsole.cs       — dev-консоль Unity
+└── AethelgardUnity/            — Unity-проект (6000.x)
+└── AethelgardUnity/            — Unity-проект (6000.x)
+    └── Assets/Aethelgard/
+        ├── Core/               — ЯДРО (см. выше; линкуется в desktop-сборку):
+        │   ├── BaseClass/      — Specific: приватные поля + свойства, статусы
+        │   ├── Entities/       — Entity : Specific, Player, Npc, Monsters/
+        │   ├── Structs/        — Tile, Room, FloatText, HarvestRecord, ItemInstance
+        │   ├── World/          — Dungeon/DungeonGen/WorldGen/Overworld/
+        │   │                      Locations/Projectiles
+        │   ├── Systems/        — GameController (одним файлом), CombatSystem,
+        │   │                      Rules, MonsterAI, PlayerActions, SkillTree,
+        │   │                      QuestLog, SaveSystem, Settings, Modes, …
+        │   ├── Data/           — таблицы в C#: *Defs.cs + логика *Data.cs
+        │   ├── Net/            — кооп: Client/Server/GameCore/Snapshot/Protocol
+        │   └── Shim/           — shim Xna/ввода (только Unity-сборка)
+        ├── Game/               — слой игры Unity (asmdef Aethelgard.Game):
+        │   ├── Runtime/        — GameLoop, WorldRenderer, TileRenderer,
+        │   │                      SpriteStore, PixelCanvas, UnityInput
+        │   ├── UI/             — UITheme, UiKit, UIManager, экраны
+        │   │                      (MenuUI/ClassSelectUI/InventoryUI/ShopUI/
+        │   │                      CraftUI/SkillUI/StatsUI/QuestsUI/HudUI/MpUI),
+        │   │                      ScreenPrefabs (правка UI в редакторе)
+        │   ├── Audio/          — AudioSystem : AudioSystemCore (процедурный звук)
+        │   └── Editor/         — генерация префабов, визуальный редактор UI
+        └── Tests/              — 34 EditMode-теста
 ```
 
 Направление зависимостей: `BaseClass → (Entities, Data) → (World, Systems) →
-(Render, Net, Audio) → Desktop / Unity Game`. Циклы namespace между Entities
+(Net, Audio) → Unity Game / Desktop`. Циклы namespace между Entities
 и Data допустимы в одной сборке и остаются из-за API оригинала
 (MonsterData.CreateEntity ↔ Entity).
 
@@ -75,7 +73,7 @@ Aethelgard/
 | Наследники с собственными файлами | `Entities/Player.cs`, `Entities/Monsters/*.cs` (24 файла), `Entities/Npc.cs` |
 | Фабрика `Spawn(lvl, список)` у каждого моба | `Monster.Spawn(depth, list)` + `InitFromDef` + `MonsterFactory.Create` |
 | `Structs/` со структурами и перечислениями | `Structs/Tile.cs`, `Room.cs`, `HarvestRecord.cs`, `ItemInstance.cs` |
-| `World/` с миром и циклом | мир — `Unity/Assets/Scripts/Core/World/` (Dungeon/WorldGen/…), игровой цикл — `Desktop/Game.cs` |
+| `World/` с миром и циклом | мир — `AethelgardUnity/Assets/Aethelgard/Core/World/` (Dungeon/WorldGen/…), игровой цикл — `Desktop/Game.cs` |
 | Единые namespace по папкам | `Aethelgard.BaseClass / .Entities / .Structs / .World / .Systems / .Data` |
 
 ## 3. Исправленные проблемы оригинала
@@ -291,7 +289,7 @@ platemail) — все ключи сверены с ItemDefs.
 синхронизации. Общие правила при этом вынесены в `Systems`: бой и награды
 (`CombatSystem`, `Rules`), создание персонажа (`CharacterFactory`), ИИ
 монстров (`MonsterAI`), навыки/магазин/статы/прогресс (`PlayerActions`).
-`World/Projectiles.cs` (ядро, `Unity/Assets/Scripts/Core/World/`) подключён к активному циклу и в SP, и в MP
+`World/Projectiles.cs` (ядро, `AethelgardUnity/Assets/Aethelgard/Core/World/`) подключён к активному циклу и в SP, и в MP
 (визуальные снаряды передаются в снапшоте и рисуются `MpRenderer`), а
 `Systems/Modes.cs` — единый источник констант экранов для `Desktop/Game.cs`
 и `GameController`.
@@ -363,38 +361,36 @@ platemail) — все ключи сверены с ItemDefs.
   Skills (109), Shop (126) — ввод, мир, город, крафт и сеть разделены.
 
 ## 20. Unity-порт (двойная компиляция)
+## 20. Unity-порт (AethelgardUnity)
 
-Ядро (BaseClass/Entities/Structs/Data/World/Systems/Data/Net, см. раздел 1)
-компилируется дважды: в MonoGame-сборку (линком из `Aethelgard.csproj`,
-без `Core/Compat/`) и в Unity-asmdef `Aethelgard.Core` (с shim
-`Core/Compat/XnaShim.cs` + `InputShim.cs`, подменяющими Microsoft.Xna.Framework).
+Единая Unity-версия — `AethelgardUnity/` (6000.x, открывается через Unity Hub):
 
-Движковый слой Unity — asmdef `Aethelgard.Game` (`Unity/Assets/Scripts/Game/`):
+- **Ядро**: `Assets/Aethelgard/Core/` — BaseClass/Entities/Structs/Data/World/
+  Systems/Net + `Shim/` (XnaShim/XnaInput подменяют Microsoft.Xna.Framework;
+  ядро без UnityEngine, C# 9-совместимое — блочные namespace, без GlobalUsings).
+- **Слой игры**: asmdef `Aethelgard.Game` — `Runtime/` (GameLoop, WorldRenderer,
+  TileRenderer, SpriteStore, PixelCanvas, MapPalette/WorldPalettes, UnityInput),
+  `UI/` (UITheme 1:1 с python theme.py, UiKit, менеджер экранов UIManager,
+  экраны MenuUI/ClassSelectUI/InventoryUI/ShopUI/CraftUI/SkillUI/StatsUI/
+  QuestsUI/HudUI/MpUI/OverlaysUI, ScreenPrefabs — редактирование интерфейса
+  прямо в редакторе), `Audio/` (AudioSystem : AudioSystemCore — процедурный
+  синтез через AudioClip), `Editor/` (генерация префабов, визуальный
+  редактор интерфейса, превью экранов).
+- **Тесты**: `Assets/Aethelgard/Tests/` — 34 EditMode-теста.
 
-- **Драйвер**: `GameApp.cs` (перевод Unity-ввода в shim KeyboardState/MouseState,
-  камера, фокус InputField), `WorldView` (спрайтовый рендер тайлов/сущностей,
-  HP-бары монстров, кольца боссов, игроки из MP-снапшота), `Hud` (HP/мана/XP).
-- **UI**: порт immediate-mode UiKit на retained-mode uGUI — `UiKitCanvas.cs`
-  (палитра/панели/бары/вкладки/тултипы) + `UiInput` (хит-тесты по shim-мыши в
-  координатах дизайна 1920×1080). Экраны: InventoryUi, ShopUi, SkillsUi,
-  CraftUi, QuestUi, StatsUi, DialogueUi, PauseUi, MenuUi, MpUi, ChatUi.
-  Логика действий — в GameController (дословный порт), экраны только
-  отображают состояние и вызывают его публичные методы (как desktop
-  `Desktop/Game.cs`).
-- **Сейвы**: `SaveSystem.SaveDir` на Unity — `Application.persistentDataPath/saves`,
-  на desktop — AppData (условная компиляция `UNITY_5_3_OR_NEWER`).
-- **Звук**: `AudioSystem.cs` — те же процедурные генераторы, что и на desktop,
-  но byte[] → `AudioClip.Create` (лениво, с кешем) + пул из 6 AudioSource.
-- **MP**: Net-стек (`Core/Net/`) портирован целиком, включая ручной экспорт
-  ASN.1 DER SPKI для ECDH в Unity-профиле; `GameApp` тикает `UpdateMp(dt)`.
-- **Шрифт UI**: глиф-атлас `Resources/GlyphAtlas` (генерируется
-  `tools/gen_glyph_atlas.py`), uGUI-текст — LegacyRuntime.ttf.
+Desktop-слой (`Desktop/`, `Systems/`, `Render/`, `Audio/`, `Program.cs`)
+сохранился в репозитории, но после перехода ядра на GameController одним
+файлом (без partial-частей) **требует адаптации**: `Aethelgard.csproj`
+линкует новое ядро (`Core/**` без `Shim/`), однако desktop-частичные
+файлы GameController и рендеры написаны под прежний API (модалки, кастом
+модалей) и пока не собираются. Компиляция без установленного .NET SDK не
+проверялась.
 
 ## 21. Гигиена репозитория
 
 - Папки desktop-слоя в PascalCase: `Desktop/`, `Render/`, `Audio/`,
-  `Systems/`; ядро живёт в `Unity/Assets/Scripts/Core/` (BaseClass,
-  Entities, Structs, Data, World, Systems, Net, Render, Compat).
+  `Systems/`; ядро живёт в `AethelgardUnity/Assets/Aethelgard/Core/` (BaseClass,
+  Entities, Structs, Data, World, Systems, Net, Shim).
 - Локальные артефакты (settings.json, сейвы, кэши pytest, логи Unity CLI)
   не коммитятся — см. `.gitignore`.
 - `unity_create.log` и пустые python-каталоги (core/, game/) удалены.

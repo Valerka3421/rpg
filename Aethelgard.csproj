@@ -46,13 +46,12 @@
     <None Remove="tests/**" />
   </ItemGroup>
 
-  <!-- Unity-проект лежит внутри репо (Unity/). В MonoGame-сборку включается
-       ТОЛЬКО чистое ядро (Unity/Assets/Scripts/Core), кроме Compat/:
-       shim подменяет Microsoft.Xna.Framework на Unity-версии и использует
-       UnityEngine, недоступный здесь; GlobalUsings ядра не дублирует
-       корневой. Движковый слой Unity (Unity/Assets/Scripts/Game) в
-       MonoGame-сборку не попадает. -->
+  <!-- Unity-проект лежит внутри репо (AethelgardUnity/). В MonoGame-сборку
+       включается ТОЛЬКО чистое ядро (AethelgardUnity/Assets/Aethelgard/Core),
+       кроме Shim/: shim подменяет Microsoft.Xna.Framework на Unity-версии и
+       использует UnityEngine, недоступный здесь. Движковый слой Unity
+       (AethelgardUnity/Assets/Aethelgard/Game) в MonoGame-сборку не попадает. -->
   <ItemGroup>
-    <Compile Include="Unity/Assets/Scripts/Core/**/*.cs" Exclude="Unity/Assets/Scripts/Core/Compat/**;Unity/Assets/Scripts/Core/GlobalUsings.cs" />
+    <Compile Include="AethelgardUnity/Assets/Aethelgard/Core/**/*.cs" Exclude="AethelgardUnity/Assets/Aethelgard/Core/Shim/**" />
   </ItemGroup>
 </Project>

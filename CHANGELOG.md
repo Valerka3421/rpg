@@ -7,6 +7,14 @@
 
 ## [Unreleased]
 
+### Changed
+- **Реструктуризация Unity-порта**: единая версия `AethelgardUnity/`
+  (Core + Game: Runtime/UI/Audio/Editor + 34 EditMode-теста); `Aethelgard.csproj`
+  перелинкован на новое ядро (`AethelgardUnity/Assets/Aethelgard/Core/**`
+  без `Shim/`); документация приведена к фактической структуре. Desktop-слой
+  (`Desktop/`, `Systems/`, `Render/`) требует адаптации под новый API ядра
+  (GameController свёрнут в один файл без partial).
+
 ### Added
 - **Unity-версия: полный набор игровых экранов на uGUI** (порт UiKit-подхода):
   инвентарь, магазин, навыки, крафт, квесты, характеристики, диалоги, пауза,
