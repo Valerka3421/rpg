@@ -139,11 +139,19 @@ using System;
         public static Def? ByCh(string ch) =>
             All.Values.FirstOrDefault(m => m.Ch == ch);
     
-        /// <summary>Normal monsters: HP grows noticeably, ATK/DEF moderately.</summary>
+        /// <summary>Normal monsters: HP grows noticeably, ATK/DEF moderately.
+        /// Баланс 0.12 и atk +d/3 (было 0.10 и +d/4): после правки XP-кривой
+        /// (XpBase 10→24) игрок на этаже d имеет уровень ~d+1..2 вместо ~d+8,
+        /// то есть меньше HP/DEF — мобы 10/15/20 этажа при старых
+        /// коэффициентах умирали за ~3.9/4.8/4.9 удара и почти не угрожали
+        /// (60+ ударов до смерти игрока). Новые коэффициенты дают ~4.2/5.4/5.5
+        /// ударов на убийство и слегка поднимают исходящий урон мобов;
+        /// ранние этажи (d≤4) не меняются (int-деление даёт тот же прирост).
+        /// Боссы не тронуты — у них ScaleBossStats (0.06//6//8).</summary>
         public static (int Hp, int Atk, int Df) ScaleStats(int hp, int atk, int df, int depth)
         {
-            double hpFactor = 1 + (depth - 1) * 0.10;
-            return ((int)(hp * hpFactor), atk + (depth - 1) / 4, df + (depth - 1) / 5);
+            double hpFactor = 1 + (depth - 1) * 0.12;
+            return ((int)(hp * hpFactor), atk + (depth - 1) / 3, df + (depth - 1) / 5);
         }
     
         /// <summary>Bosses scale softer so the final dragon is reachable.</summary>

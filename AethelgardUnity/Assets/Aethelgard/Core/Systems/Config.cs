@@ -109,7 +109,12 @@ using System;
         public const int DevConsoleLockSeconds = 30;
     
         // ── XP curve: xp_next(level) = XP_BASE * level^XP_EXPONENT ──
-        public const int XpBase = 10;
+        // XpBase 24 (было 10): суммарный XP за зачистку этажей 1..20 при
+        // текущем спавне (min(15, 4+d) мобов + боссы 150/500/700/1200) ≈ 12.9k.
+        // При базе 10 это давало уровень ~30 (цель баланса — 18-22);
+        // при 24 → уровень ~20-21 к 20-му этажу (5→L5, 10→L11, 15→L16,
+        // 20→L21). Золото и экспонент 1.35 не тронуты.
+        public const int XpBase = 24;
         public const float XpExponent = 1.35f;
     
         // ── MP scaling: +20% HP / +10% ATK за каждого игрока сверх первого ──

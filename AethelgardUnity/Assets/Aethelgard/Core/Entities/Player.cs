@@ -100,7 +100,7 @@ using Microsoft.Xna.Framework;
         {
             if (!ClassData.All.ContainsKey(classKey)) classKey = "default";
             var cls = ClassData.Data(classKey);
-            var stats = ClassData.ClassStats(classKey);
+            var stats = ClassData.ClassStats(classKey, includeBonus: false);
             ClassKey = classKey;
             ClassName = cls.Name;
             ClassTier = cls.Tier;

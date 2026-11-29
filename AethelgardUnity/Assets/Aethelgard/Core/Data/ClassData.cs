@@ -79,7 +79,7 @@ using System;
             Get(key) ?? All.GetValueOrDefault("default") ?? new Def { Key = "default", Name = "Adventurer" };
     
         /// <summary>Full class stats for the class-select preview.</summary>
-        public static Dictionary<string, int> ClassStats(string classKey)
+        public static Dictionary<string, int> ClassStats(string classKey, bool includeBonus = true)
         {
             var cls = Data(classKey);
             if (cls.Stats != null)
@@ -99,8 +99,12 @@ using System;
             var bc = All.GetValueOrDefault(cls.Base);
             if (bc?.Stats != null)
                 foreach (var (k, v) in bc.Stats) baseStats[k] = v;
-            foreach (var (k, v) in cls.Bonus)
-                baseStats[k] = baseStats.GetValueOrDefault(k) + v;
+            // Bonus включается только по запросу: конструктор Player берёт статы
+            // без бонусов, их добавляет CharacterFactory.ApplyClass ровно один раз
+            // (раньше fallback-путь удваивал бонусы при прямом создании t2/t3).
+            if (includeBonus)
+                foreach (var (k, v) in cls.Bonus)
+                    baseStats[k] = baseStats.GetValueOrDefault(k) + v;
             return baseStats;
         }
     
