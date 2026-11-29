@@ -1,0 +1,125 @@
+// Журнал событий с вкладками (Бой/Предметы/Общение/Опыт/Всё) —
+// аналог GameChat из desktop-слоя, единый для Core-контроллера.
+namespace Aethelgard.Systems
+{
+    using System;
+    using System.Collections.Generic;
+    using Microsoft.Xna.Framework;
+
+    /// <summary>
+    /// Журнал с вкладками: одно событие может попадать в несколько вкладок
+    /// (например, лут — в «Бой» и «Предметы») плюс всегда в «Всё».
+    /// Лимит 200 сообщений на вкладку. Синглтон: контроллер и рендеры
+    /// обращаются к GameChat.Instance.
+    /// </summary>
+    public class GameChat
+    {
+        public enum Tab
+        {
+            Combat = 1,   // «Бой»
+            Items = 2,    // «Предметы»
+            Social = 3,   // «Общение»
+            Xp = 4,       // «Опыт»
+        }
+
+        public const int MaxPerTab = 200;
+
+        public class Entry
+        {
+            public string Text = "";
+            public Color Color = new(228, 220, 200);
+
+            public Entry() { }
+
+            public Entry(string text, Color color)
+            {
+                Text = text;
+                Color = color;
+            }
+        }
+
+        private static readonly GameChat _instance = new();
+        public static GameChat Instance => _instance;
+
+        private readonly Dictionary<int, List<Entry>> _tabs = new()
+        {
+            [(int)Tab.Combat] = new List<Entry>(),
+            [(int)Tab.Items] = new List<Entry>(),
+            [(int)Tab.Social] = new List<Entry>(),
+            [(int)Tab.Xp] = new List<Entry>(),
+            [0] = new List<Entry>(),   // «Всё»
+        };
+
+        // ── Категории событий ──
+
+        public void Combat(string text) => Add(Tab.Combat, text);
+        public void Item(string text) => Add(Tab.Items, text);
+        public void Social(string text) => Add(Tab.Social, text);
+        public void Xp(string text) => Add(Tab.Xp, text);
+        public void Level(string text) => Add(Tab.Xp, text);
+
+        /// <summary>Лут: «Бой» + «Предметы».</summary>
+        public void Loot(string text)
+        {
+            Add(Tab.Combat, text);
+            Add(Tab.Items, text);
+        }
+
+        /// <summary>Добавить в произвольный набор вкладок (+ всегда «Всё»).</summary>
+        public void Add(Tab tab, string text, Color? color = null)
+        {
+            var entry = new Entry(text, color ?? new Color(228, 220, 200));
+            Push(_tabs[(int)tab], entry);
+            Push(_tabs[0], entry);
+        }
+
+        // ── Чтение ──
+
+        /// <summary>Сообщения вкладки (старые → новые).</summary>
+        public IReadOnlyList<Entry> For(Tab tab) => _tabs[(int)tab];
+
+        /// <summary>Сообщения вкладки «Всё».</summary>
+        public IReadOnlyList<Entry> All => _tabs[0];
+
+        /// <summary>Копия вкладки для рендера (без гонок с добавлением).</summary>
+        public List<Entry> TabSafe(Tab tab) => new(_tabs[(int)tab]);
+
+        /// <summary>Копия «Всё» для рендера.</summary>
+        public List<Entry> AllSafe => new(_tabs[0]);
+
+        public void Clear()
+        {
+            foreach (var list in _tabs.Values)
+                list.Clear();
+        }
+
+        private static void Push(List<Entry> list, Entry entry)
+        {
+            list.Add(entry);
+            if (list.Count > MaxPerTab)
+                list.RemoveRange(0, list.Count - MaxPerTab);
+        }
+    }
+
+    /// <summary>
+    /// Стек модальных экранов: открытие — Push, закрытие — Pop,
+    /// ESC — всегда «шаг вверх» по стеку.
+    /// </summary>
+    public class ModalStack
+    {
+        private readonly List<string> _stack = new();
+
+        public bool IsOpen => _stack.Count > 0;
+        public string? Current => _stack.Count > 0 ? _stack[_stack.Count - 1] : null;
+
+        public void Push(string mode) => _stack.Add(mode);
+
+        public void Pop()
+        {
+            if (_stack.Count > 0)
+                _stack.RemoveAt(_stack.Count - 1);
+        }
+
+        public void Clear() => _stack.Clear();
+    }
+}

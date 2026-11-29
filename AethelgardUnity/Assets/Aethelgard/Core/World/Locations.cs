@@ -85,6 +85,17 @@ using System;
                 ["birch"] = SideEntry["s"],
             };
 
+        // Точка появления в деревне при возврате из биома: клетка сразу
+        // внутри деревни рядом с вратами (python VILLAGE_INWARD).
+        public static readonly Dictionary<string, (int X, int Y)> VillageInward =
+            new()
+            {
+                ["birch"] = (50, 2),
+                ["swamp"] = (97, 35),
+                ["meadow"] = (50, 67),
+                ["autumn"] = (2, 35),
+            };
+
         // Точка появления в биоме при выходе из деревни (у его врат)
         public static (int, int) VillageGateSide(string key) =>
             key switch
@@ -110,7 +121,7 @@ using System;
             {
                 [SidePos["w"]] = ("pine", SideEntry["e"]),
                 [SidePos["e"]] = ("rock", SideEntry["w"]),
-                [SidePos["s"]] = ("village", VillageGateEntry["birch"]),
+                [SidePos["s"]] = ("village", VillageInward["birch"]),
             },
             ["rock"] = new()
             {
@@ -121,13 +132,13 @@ using System;
             {
                 [SidePos["n"]] = ("pine", (40, LocationH - 6)),
                 [SidePos["s"]] = ("beach", SideEntry["n"]),
-                [SidePos["e"]] = ("village", VillageGateEntry["autumn"]),
+                [SidePos["e"]] = ("village", VillageInward["autumn"]),
             },
             ["swamp"] = new()
             {
                 [SidePos["n"]] = ("rock", (80, LocationH - 6)),
                 [SidePos["s"]] = ("dead", SideEntry["n"]),
-                [SidePos["w"]] = ("village", VillageGateEntry["swamp"]),
+                [SidePos["w"]] = ("village", VillageInward["swamp"]),
                 [SidePos["e"]] = ("goblin_village", (LocationW / 2, 4)),
             },
             ["beach"] = new()
@@ -137,7 +148,7 @@ using System;
             },
             ["meadow"] = new()
             {
-                [SidePos["n"]] = ("village", VillageGateEntry["meadow"]),
+                [SidePos["n"]] = ("village", VillageInward["meadow"]),
                 [SidePos["w"]] = ("beach", SideEntry["e"]),
                 [SidePos["e"]] = ("dead", SideEntry["w"]),
             },

@@ -11,7 +11,7 @@
 Unity-проекте (`AethelgardUnity/Assets/Aethelgard/Core/`) и линкуется в MonoGame-сборку
 через `Compile Include` в `Aethelgard.csproj` — двойная компиляция: один и
 тот же код работает и на desktop (MonoGame), и в Unity (через shim
-`Core/Compat/`).
+`Core/Shim/`).
 
 ```
 Aethelgard/
@@ -20,9 +20,14 @@ Aethelgard/
 ├── Aethelgard.csproj/.sln      — MonoGame-сборка (ядро линкуется из Unity)
 ├── Desktop/                    — MonoGame-хост (namespace Aethelgard.Desktop)
 │   └── Game.cs                 — AethelgardGame : XnaGame (цикл, режимы экранов)
-├── Systems/                    — desktop-частъ GameController (partial-файлы
-│   │                             GameController.*.cs — SP/MP/город/инвентарь/
-│   │                             магазин/крафт/навыки) + DevConsole
+├── Systems/                    — LEGACY: не компилируется (исключён в csproj).
+│   │                             Старый desktop-контроллер дублирует каноничный
+│   │                             GameController/DevConsole из ядра и ссылается
+│   │                             на несуществующий ISaveableGame. Каноничный
+│   │                             GameController — Core/Systems (один файл +
+│   │                             GameController.DesktopCompat.cs для desktop-
+│   │                             рендеров: журнал-вкладки, стек модалей, MP-
+│   │                             попапы, FastTravel).
 ├── Render/                     — экраны и рендеры MonoGame (UiKit, SpriteStore,
 │   │                             RuntimeFont, MpRenderer, ChatPanel…)
 │   ├── icons/, tiles/          — процедурные иконки/тайлы
@@ -33,7 +38,6 @@ Aethelgard/
 ├── tests/
 │   ├── Aethelgard.Tests/       — xUnit-тесты (сохранения, сеть, чат, данные)
 │   └── HangProbe/              — диагностический хост (проверка зависаний)
-└── AethelgardUnity/            — Unity-проект (6000.x)
 └── AethelgardUnity/            — Unity-проект (6000.x)
     └── Assets/Aethelgard/
         ├── Core/               — ЯДРО (см. выше; линкуется в desktop-сборку):
@@ -310,7 +314,7 @@ platemail) — все ключи сверены с ItemDefs.
 
 ## 18. Журнал, торговля, надёжность (0.3.0)
 
-**Журнал с вкладками** (`Systems/GameChat.cs` + `Render/ChatPanel.cs`):
+**Журнал с вкладками** (`Core/Systems/GameChat.cs` + `Render/ChatPanel.cs`):
 вкладки «Всё · Бой · Предметы · Общение · Опыт», каждая хранит последние
 200 сообщений, одно событие попадает в несколько вкладок (лут с моба —
 в «Бой» и «Предметы»). Ввод по Y работает и в одиночной игре, текст —

@@ -13,8 +13,15 @@
     <Product>Aethelgard</Product>
     <Description>Tactical RPG — refactored layered architecture (BaseClass/Entities/Structs/World/Systems/Data)</Description>
     <!-- Unity-проект не должен попадать в дефолтную глоб-компиляцию:
-         ядро подключается линком явно, движковый слой Unity — никогда -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);Unity/**;Library/**;Temp/**;Logs/**;obj/**;UserSettings/**</DefaultItemExcludes>
+         ядро подключается линком явно, движковый слой Unity — никогда.
+         ВАЖНО: исключение должно матчить AethelgardUnity/** (каталог Unity-
+         проекта лежит внутри репо), а не Unity/** — иначе дефолтный глоб
+         **/*.cs тянет UnityEngine-файлы Game/Tests/Shim в MonoGame-сборку. -->
+    <!-- Корневая Systems/ — legacy desktop-контроллер: дублирует
+         GameController/DevConsole из ядра (Core/Systems) и ссылается на
+         несуществующий ISaveableGame. Канонична Core-версия; Systems/ не
+         компилируется (см. ARCHITECTURE.md, desktop-слой требует адаптации). -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);AethelgardUnity/Assets/Aethelgard/Game/**;AethelgardUnity/Assets/Aethelgard/Tests/**;AethelgardUnity/Assets/Aethelgard/Core/Shim/**;Systems/**;Library/**;Temp/**;Logs/**;UserSettings/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

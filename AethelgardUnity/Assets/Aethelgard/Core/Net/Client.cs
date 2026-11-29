@@ -267,6 +267,15 @@ using System;
                     // UTF-8 (кириллица) может разорваться между чтениями.
                     _lineBuf.Append(chars, 0, _decoder.GetChars(buf, 0, read, chars, 0));
 
+                    // Как на сервере: строка без \n больше лимита — разрыв,
+                    // чтобы битый/злонамеренный сервер не раздувал память.
+                    if (_lineBuf.Length > Config.MaxMsgSize)
+                    {
+                        _running = false;
+                        ErrorMessage = "Слишком длинное сообщение от сервера";
+                        break;
+                    }
+
                     while (true)
                     {
                         string data = _lineBuf.ToString();
@@ -278,9 +287,12 @@ using System;
 
                         try
                         {
-                            // Try to parse as snapshot first
+                            // Try to parse as snapshot first.
+                            // Маркер MyPid > 0 (PID начинаются с 1) отличает
+                            // снапшот от ServerMsg даже при пустом списке
+                            // игроков — «призрачного» состояния больше нет.
                             var snap = Protocol.Deserialize<Snapshot>(line);
-                            if (snap != null && snap.Players.Count > 0)
+                            if (snap != null && snap.MyPid > 0)
                             {
                                 lock (_snapLock)
                                 {

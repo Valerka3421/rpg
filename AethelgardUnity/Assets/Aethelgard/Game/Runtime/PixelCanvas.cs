@@ -131,6 +131,8 @@ using System;
             new(c.R, c.G, c.B, c.A);
 
         public static Color32 Mul(this Microsoft.Xna.Framework.Color c, float f) =>
-            new((byte)(c.R * f), (byte)(c.G * f), (byte)(c.B * f), c.A);
+            new((byte)Math.Clamp((int)(c.R * f), 0, 255),
+                (byte)Math.Clamp((int)(c.G * f), 0, 255),
+                (byte)Math.Clamp((int)(c.B * f), 0, 255), c.A);
     }
 }

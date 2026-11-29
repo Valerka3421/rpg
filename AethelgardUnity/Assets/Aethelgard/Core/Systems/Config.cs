@@ -211,9 +211,10 @@ using System;
         public static float Hash01(int x, int y, int seed) =>
             HashInt(x, y, seed, 100000) / 100000f;
     
-        /// <summary>XP за уровень навыка ремесла: 45·lvl^1.35 (min 10).</summary>
+        /// <summary>XP за уровень навыка ремесла: 26·lvl^1.28 (min 1),
+        /// как в python core/skills.py.</summary>
         public static int CraftSkillXpToNext(int level) =>
-            Math.Max(10, (int)(45 * Math.Pow(Math.Max(1, level), 1.35)));
+            Math.Max(1, (int)(26 * Math.Pow(Math.Max(1, level), 1.28)));
     
         /// <summary>Цена реролла подземного магазина: 15 + depth*3.</summary>
         public static int RerollPrice(int depth) => 15 + depth * 3;

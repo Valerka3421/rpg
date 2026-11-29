@@ -47,7 +47,7 @@ using System;
             if (SpriteCache.TryGetValue(cacheKey, out var cached) && cached != null)
                 return cached;
 
-            if (!Cache.TryGetValue(cacheKey, out var tex))
+            if (!Cache.TryGetValue(cacheKey, out var tex) || tex == null)
             {
                 tex = LoadPng(key) ?? Generate(key, baseColor, boss);
                 Cache[cacheKey] = tex;

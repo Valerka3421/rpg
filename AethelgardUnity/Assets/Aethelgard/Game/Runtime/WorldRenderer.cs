@@ -208,7 +208,7 @@ using System.Collections.Generic;
         public static Sprite MakeRectSprite(Color32 c, int px)
         {
             // Спрайт на каждый цвет (раньше кэш игнорировал цвет — баг)
-            if (_rectSprites.TryGetValue(c, out var sp)) return sp;
+            if (_rectSprites.TryGetValue(c, out var sp) && sp != null) return sp;
             var canvas = new PixelCanvas(px, px);
             canvas.Clear(c);
             sp = Sprite.Create(canvas.ToTexture(),
@@ -220,7 +220,7 @@ using System.Collections.Generic;
         private static readonly Dictionary<Texture2D, Sprite> _tileSprites = new();
         private static Sprite SpriteFromTile(Texture2D tex)
         {
-            if (_tileSprites.TryGetValue(tex, out var sp)) return sp;
+            if (_tileSprites.TryGetValue(tex, out var sp) && sp != null) return sp;
             sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
                 new Vector2(0.5f, 0.5f), 1f); // 1px = 1 юнит
             _tileSprites[tex] = sp;

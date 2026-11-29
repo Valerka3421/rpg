@@ -48,9 +48,10 @@ using System;
             public bool Infinite;
         }
     
-        /// <summary>XP needed to go from level → level+1 for a craft skill.</summary>
+        /// <summary>XP needed to go from level → level+1 for a craft skill
+        /// (python core/skills.py: max(1, 26·level^1.28)).</summary>
         public static int SkillXpToNext(int level) =>
-            Math.Max(10, (int)(45 * Math.Pow(Math.Max(1, level), 1.35)));
+            Math.Max(1, (int)(26 * Math.Pow(Math.Max(1, level), 1.28)));
     
         public static Dictionary<string, SkillProgress> DefaultSkills()
         {

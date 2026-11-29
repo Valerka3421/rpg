@@ -25,7 +25,7 @@ using System;
     ///
     /// Modes: "overworld" (surface), "dungeon" (underground), "inventory" (modal).
     /// </summary>
-    public class GameController
+    public partial class GameController
     {
         public Dungeon Overworld;
         public Dungeon Dungeon;
@@ -438,6 +438,7 @@ using System;
                     if (itemKey != null && Player.UseItem(itemKey, CurrentMap))
                     {
                         ShowMessage($"Использовано: {ItemData.DisplayName(itemKey)}");
+                        GameChat.Instance.Item($"Использовано: {ItemData.DisplayName(itemKey)}");
                         if (itemKey.StartsWith("potion")) PotionsUsed++;
                     }
                 }
@@ -629,6 +630,7 @@ using System;
             var result = Rules.CraftItem(Player, MinigameItem, CraftQty, accuracy,
                 MinigameRecipeIdx);
             ShowMessage(result.Message);
+            GameChat.Instance.Item(result.Message);
             if (result.Ok)
             {
                 ItemsCrafted += 1;
@@ -977,7 +979,10 @@ using System;
         private void TryLearnNode(int index)
         {
             if (ProgressionSystem.LearnNode(Player, index, out string message))
+            {
                 ShowMessage(message);
+                GameChat.Instance.Xp(message);
+            }
             else if (message.Length > 0)
                 ShowMessage(message);
         }
@@ -994,7 +999,10 @@ using System;
             {
                 string newKey = command["promote:".Length..];
                 if (ClassData.Promote(Player, newKey))
+                {
                     ShowMessage($"Новый класс: {ClassData.Get(newKey)?.Name}!");
+                    GameChat.Instance.Level($"Новый класс: {ClassData.Get(newKey)?.Name}!");
+                }
                 else
                     ShowMessage($"Смена класса доступна с уровня " +
                         $"{ClassData.ClassChangeLevels[Math.Min(Player.ClassChanges, ClassData.ClassChangeLevels.Length - 1)]}.");
@@ -1419,6 +1427,7 @@ using System;
         public bool GotoLocation(string key)
         {
             if (!Locations.All.ContainsKey(key)) return false;
+            MarkVisited(key);
             Projectiles.Clear();
             _worldMode = "overworld";
             if (!_locationCache.TryGetValue(key, out var map))
@@ -1841,9 +1850,12 @@ using System;
             try
             {
                 var server = new GameServer();
-                server.Start(GameServer.DefaultPort);
+                // Мир грузим ДО Start(): после Start() потоки сервера тикают
+                // Core.Update под _lock, и LoadWorld без блокировки гонял бы
+                // Dungeon/квесты параллельно с апдейтом.
                 if (!freshStart)
                     server.Core.LoadWorld();   // продолжить из сохранения
+                server.Start(GameServer.DefaultPort);
 
                 var client = new GameClient();
                 bool ok = client.Connect("localhost", server.Port, classKey, null);
@@ -1897,6 +1909,15 @@ using System;
             ChatLog.Clear();
             ChatInput = "";
             ChatActive = false;
+            // Дедупликаторы и интерполяция: без сброса повторный вход в MP
+            // терял бы новые события и лерпил от позиций прошлой сессии
+            _seenMpChat.Clear();
+            _seenMpEvents.Clear();
+            MpPrevPlayerPos.Clear();
+            MpSinceSnapshot = 0f;
+            _lastMpSnapshotForRender = null;
+            MpPopupPid = null;
+            MpPopupName = "";
         }
 
         /// <summary>Синхронизирует видимые настройки (FPS, мини-карта, звук).</summary>
@@ -2367,19 +2388,62 @@ using System;
         {
             if (MpClient == null) return;
 
+            // Обрыв связи: сервер упал или нас кикнули — выходим в меню вместо
+            // вечного зависания на последнем снапшоте.
+            if (!MpClient.Connected)
+            {
+                LastMessage = string.IsNullOrEmpty(MpClient.ErrorMessage)
+                    ? "Соединение потеряно"
+                    : MpClient.ErrorMessage;
+                ScreenMode = Screens.MenuMultiplayer;
+                StopMultiplayer();
+                return;
+            }
+
             MpSnapshot = MpClient.GetSnapshot();
 
             if (MpSnapshot != null)
             {
-                // Update chat log from snapshot
+                // Лог чата целиком синхронизируется со снапшотом (сервер —
+                // источник истины), без мерджа через Contains: повторяющиеся
+                // сообщения иначе терялись бы навсегда.
+                var entries = new List<string>();
                 foreach (var chat in MpSnapshot.Chat)
+                    entries.Add($"[P{chat.Pid}] {chat.Text}");
+                if (entries.Count > 20)
+                    entries.RemoveRange(0, entries.Count - 20);
+                ChatLog.Clear();
+                ChatLog.AddRange(entries);
+
+                // Новые реплики — во вкладку «Общение» журнала
+                foreach (var entry in entries)
+                    if (_seenMpChat.Add(entry))
+                        GameChat.Instance.Social(entry);
+                if (_seenMpChat.Count > 400) _seenMpChat.Clear();
+
+                // События сервера (киллы/обмены/квесты) — «Бой» + строка лога
+                foreach (var ev in MpSnapshot.Events)
                 {
-                    string entry = $"[P{chat.Pid}] {chat.Text}";
-                    if (!ChatLog.Contains(entry))
-                        ChatLog.Add(entry);
+                    if (_seenMpEvents.Add(ev))
+                    {
+                        ChatLog.Add(ev);
+                        GameChat.Instance.Combat(ev);
+                    }
                 }
-                if (ChatLog.Count > 20)
-                    ChatLog.RemoveRange(0, ChatLog.Count - 20);
+                if (_seenMpEvents.Count > 400) _seenMpEvents.Clear();
+
+                // Интерполяция движения (MpRenderer лерпит между снапшотами):
+                // на новом снапшоте запоминаем позиции и сбрасываем таймер.
+                if (!ReferenceEquals(MpSnapshot, _lastMpSnapshotForRender))
+                {
+                    MpPrevPlayerPos.Clear();
+                    foreach (var p in MpSnapshot.Players)
+                        MpPrevPlayerPos[p.Pid] = (p.X, p.Y);
+                    MpSinceSnapshot = 0f;
+                    _lastMpSnapshotForRender = MpSnapshot;
+                }
+                else
+                    MpSinceSnapshot = Math.Min(MpSinceSnapshot + dt, 0.5f);
             }
 
             // Message timer

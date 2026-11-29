@@ -185,6 +185,7 @@ using System;
                     }
 
                     // Process complete lines
+                    bool kill = false;   // фатальные нарушения протокола → разрыв
                     while (true)
                     {
                         string data = lineBuf.ToString();
@@ -194,10 +195,13 @@ using System;
                         string line = data[..nl];
                         lineBuf.Remove(0, nl + 1);
 
-                        if (line.Length > MaxMsgSize) break;
+                        if (line.Length > MaxMsgSize) { kill = true; break; }
 
                         if (++rateCount > 240)
-                            break;  // flood — рвём соединение
+                        {
+                            kill = true;  // flood — рвём соединение
+                            break;
+                        }
 
                         ClientMsg? msg = null;
                         try
@@ -207,15 +211,19 @@ using System;
                         catch { /* invalid JSON — не роняет сервер */ }
                         if (msg == null || string.IsNullOrEmpty(msg.Type)) continue;
 
-                        // HMAC-подпись: проверяем только для аутентифицированных
-                        // после hello. Payload — тот же объект без Sig, а не
+                        // HMAC-подпись: обязательна для аутентифицированных
+                        // после hello (отсутствие подписи = подделка).
+                        // Payload — тот же объект без Sig, а не
                         // строковая хирургия исходного JSON.
                         lock (_lock)
                         {
-                            if (_authenticated.GetValueOrDefault(pid) && msg.Sig != null)
+                            if (_authenticated.GetValueOrDefault(pid))
                             {
-                                if (!VerifyHmac(pid, msg))
-                                    break; // подделка — разрыв
+                                if (msg.Sig == null || !VerifyHmac(pid, msg))
+                                {
+                                    kill = true;  // подделка — разрыв
+                                    break;
+                                }
                             }
                         }
 
@@ -290,6 +298,9 @@ using System;
                         }
                         // мусорные пакеты без известного типа молча игнорируются
                     }
+                    // Фатальные нарушения (flood, HMAC, oversize) — разрыв
+                    // соединения, а не только выход из разбора строк.
+                    if (kill) break;
                 }
             }
             catch { }

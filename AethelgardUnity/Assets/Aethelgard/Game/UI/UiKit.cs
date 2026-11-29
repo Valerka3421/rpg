@@ -45,7 +45,7 @@ using UnityEngine;
         /// </summary>
         public static Sprite BtnGradient()
         {
-            if (_sprites.TryGetValue("btnGrad", out var s)) return s;
+            if (_sprites.TryGetValue("btnGrad", out var s) && s != null) return s;
             var tex = new Texture2D(4, 64, TextureFormat.RGBA32, false);
             tex.filterMode = FilterMode.Bilinear;
             for (int y = 0; y < 64; y++)

@@ -44,7 +44,7 @@
 |---|---|---|
 | Ядро | `AethelgardUnity/Assets/Aethelgard/Core/` | BaseClass/Entities/Structs/Data/World/Systems/Net (общие для desktop и Unity) |
 | Хост desktop | `Desktop/` | `AethelgardGame` — цикл MonoGame, режимы экранов |
-| Desktop-слой | `Systems/`, `Render/`, `Audio/` | GameController (partial), экраны UiKit, процедурный звук |
+| Desktop-слой | `Render/`, `Audio/` (и legacy `Systems/`, не компилируется) | Экраны UiKit, процедурный звук |
 | Unity-слой | `AethelgardUnity/Assets/Aethelgard/Game/` | GameApp/WorldView/Hud, uGUI-экраны (UiKitCanvas), MP-меню, чат, звук |
 
 ## Сборка и запуск
