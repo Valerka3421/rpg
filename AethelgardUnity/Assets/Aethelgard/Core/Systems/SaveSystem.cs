@@ -519,12 +519,15 @@ using System;
         /// <summary>
         /// Миграция старых сейвов (ключи узлов дерева навыков).
         /// До порта SkillTree ключи хранились как «w_0..w_11»/«m_*»/«r_*»/«a_*»,
-        /// новый формат — «<archetype>:<idx>» (warrior:0 … artisan:11, по 12
-        /// узлов 0..11 на ветку; у специализаций tier 2-3 префикс — их classKey).
-        /// Легаси-ключи конвертируются; ключи, не распознанные ни в одном
-        /// формате (узла нет), молча выбрасываются. Чтобы игрок не потерял
-        /// заплаченные очки, за каждый выброшенный легаси-ключ возвращается
-        /// +1 SkillPoint (узел стоил 1 очко — см. SkillTree.LearnNode).
+        /// новый формат — «<archetype>:<idx>» (warrior:0 … artisan:17: 12 узлов
+        /// архетипа 0..11 + 6 узлов статов 12..17). Древо общее для ветки, поэтому
+        /// префиксы классов-эволюций (knight:5, squire:0, fire_mage:9, …)
+        /// конвертируются в базовый архетип через ClassData Base-цепочку
+        /// (SkillTree.ArchetypeOf). Легаси-ключи конвертируются; ключи, не
+        /// распознанные ни в одном формате (узла нет), молча выбрасываются.
+        /// Чтобы игрок не потерял заплаченные очки, за каждый выброшенный
+        /// легаси-ключ возвращается +1 SkillPoint (узел стоил 1 очко —
+        /// см. SkillTree.LearnNode).
         /// Возвращает список ключей после миграции и число возвращённых очков.
         /// Используется в ApplyLoad (SP) и GameCore.RestoreSavedPlayer (MP).
         /// </summary>
@@ -567,12 +570,37 @@ using System;
 
                 var modern = System.Text.RegularExpressions.Regex.Match(
                     key, "^([a-z]+):([0-9]{1,2})$");
-                if (modern.Success
-                    && int.Parse(modern.Groups[2].Value,
-                        System.Globalization.CultureInfo.InvariantCulture) <= 11)
+                if (modern.Success)
                 {
-                    // Уже новый формат (включая специализации tier 2-3) — как есть.
-                    if (seen.Add(key)) result.Add(key);
+                    int idx = int.Parse(modern.Groups[2].Value,
+                        System.Globalization.CultureInfo.InvariantCulture);
+                    if (idx > 17)
+                    {
+                        // Древо — 18 узлов (0..11 архетип + 12..17 статы):
+                        // такого узла нет, ключ выбрасывается, очко возвращается.
+                        refunded++;
+                        continue;
+                    }
+                    string prefix = modern.Groups[1].Value;
+                    if (prefix is "warrior" or "mage" or "rogue" or "artisan")
+                    {
+                        // Уже новый формат — как есть.
+                        if (seen.Add(key)) result.Add(key);
+                        continue;
+                    }
+                    // Ключи классов-эволюций (knight:5, squire:0, fire_mage:9, …):
+                    // древо общее для всей ветки — сводим к базовому архетипу.
+                    string? arch = ClassData.Get(prefix) != null
+                        ? SkillTree.ArchetypeOf(prefix)
+                        : null;
+                    if (arch != null)
+                    {
+                        string converted = $"{arch}:{idx}";
+                        if (seen.Add(converted)) result.Add(converted);
+                    }
+                    // Префиксы ремесленных веток (alchemy, magic_engineering)
+                    // и неизвестные — не классовые узлы: молча выбрасываем,
+                    // очко за них не возвращаем.
                     continue;
                 }
 

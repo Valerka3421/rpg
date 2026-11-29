@@ -23,15 +23,13 @@ using System;
     /// (уровень растёт от опыта крафта). Порт python-final core/skills.py 1:1.
     ///
     /// Модель:
-    /// - «Навыки класса» — 12 узлов на архетип (warrior/mage/rogue/artisan),
-    ///   открываются на уровнях 1/3/5/7/9/11/13/15/17/19/21/25.
-    ///   Ветка привязана к конкретному классу: у специализаций (tier 2-3)
-    ///   узлы пересобираются — порядок средних узлов перемешивается
-    ///   детерминированно (ClassOrder), в узлы 3 и 6 подмешиваются 40%/60%
-    ///   классовых эффектов, узел 6 усиливается профилем статов класса,
-    ///   первый и последний узлы называются «Путь: …» / «Венец: …»,
-    ///   остальные — из пулов имён по основному эффекту (EffectNamePools).
-    ///   Эффекты масштабируются фактором тира TierScale: ×1.0 / ×1.4 / ×1.8.
+    /// - «Навыки класса» — ОДНО древо на ветку архетипа
+    ///   (warrior/mage/rogue/artisan), общее для всех эволюций: воин,
+    ///   оруженосец, рыцарь и паладин качают одинаковое древо воина.
+    ///   12 узлов из _ARCHETYPE_TEMPLATES (уровни 1/3/5/7/9/11/13/15/17/19/21/25)
+    ///   + 6 узлов статов (позиции 12..17, одинаковы у всех архетипов).
+    ///   Узлы идут ровно как в py-шаблоне: без перестановок, фрагментов
+    ///   класса и тир-масштабирования.
     /// - «Кузнечное дело», «Алхимия», «Магическая инженерия» — общие ветки:
     ///   уровень 1..25 открывает рецепты (Recipes) и даёт craft_quality.
     ///
@@ -47,7 +45,7 @@ using System;
             public string Desc;
             public int Level;           // required player level
             public Dictionary<string, double> Effects;  // stat → bonus (доли для процентов)
-            public int Position;        // слот ветки 0..11 (для раскладки UI)
+            public int Position;        // слот ветки 0..17 (для раскладки UI)
             public string? Perk;        // special perk flag
             public string ClassKey = "";  // класс, которому принадлежит узел (py node['class_key'])
         }
@@ -140,57 +138,22 @@ using System;
             },
         };
 
-        // Масштаб эффектов по тиру класса (py _TIER_SCALE):
-        // T1 ×1.0, T2 ×1.4, T3 ×1.8 — ветка специализации сильнее базовой.
-        private static readonly Dictionary<int, double> TierScale = new()
-        {
-            [1] = 1.0, [2] = 1.4, [3] = 1.8,
-        };
-
-        // Названия узлов по основному эффекту (py _EFFECT_NAME_POOLS):
-        // специализации получают другие наборы имён, чтобы ветка не выглядела
-        // копией базовой. Пулы на 4-8 имён — хватает на 12+ узлов.
-        private static readonly Dictionary<string, string[]> EffectNamePools = new()
-        {
-            ["atk"] = new[] { "Точный удар", "Натиск", "Сокрушение", "Казнь", "Размах",
-                "Пробой", "Рассечение", "Мощь", "Сила" },
-            ["hp"] = new[] { "Закалка", "Стойкость", "Живучесть", "Второе дыхание",
-                "Толстокожесть", "Выносливость", "Крепкое здоровье", "Гигант" },
-            ["df"] = new[] { "Тяжёлый шаг", "Щит", "Бастион", "Крепость", "Отпор", "Защита",
-                "Стена", "Железная кожа" },
-            ["crit"] = new[] { "Печать крита", "Хладнокровие", "Смертельный глаз", "Остриё",
-                "Меткий глаз", "Слабое место", "Снайпер", "Точный расчёт" },
-            ["dodge"] = new[] { "Ловкость", "Тень", "Скольжение", "Уворот", "Неуловимость",
-                "Воздушный шаг", "Призрак", "Танец ветра" },
-            ["mana"] = new[] { "Медитация", "Поток силы", "Источник", "Резонанс", "Средоточие",
-                "Печать силы", "Глубокий колодец", "Эфир" },
-            ["lifesteal"] = new[] { "Жажда боя", "Кровопийца", "Вампиризм", "Пир смерти",
-                "Кровавый обряд" },
-            ["gold_pct"] = new[] { "Мародёр", "Делец", "Добытчик", "Золотая жила",
-                "Скупой рыцарь" },
-            ["xp_pct"] = new[] { "Искатель", "Бывалый", "Следопыт", "Мудрец" },
-            ["craft_xp"] = new[] { "Ученик", "Мастерская", "Дело жизни", "Ремесленный глаз",
-                "Подмастерье", "Эксперт" },
-            ["craft_quality"] = new[] { "Верный глаз", "Изобретательность", "Ювелирная работа",
-                "Тщательность", "Шедевр" },
-            ["attack_speed"] = new[] { "Быстрый взмах", "Скорость", "Вихрь", "Стремительность",
-                "Боевой транс" },
-            ["move_speed"] = new[] { "Лёгкий шаг", "Проворство", "Стремительный", "Ветер в ногах" },
-            ["quest_gold"] = new[] { "Награда", "Заказчик", "Щедрость" },
-            ["quest_xp"] = new[] { "Опыт заданий", "Исполнитель", "Знаток" },
-            ["smithing_xp"] = new[] { "Кузнец", "Наковальня", "Молотобоец" },
-            ["alchemy_xp"] = new[] { "Алхимик", "Котёл", "Зельевар" },
-            ["engineering_xp"] = new[] { "Инженер", "Руны", "Магомеханик" },
-            ["thorns"] = new[] { "Шипы", "Колючий доспех", "Еж", "Отражение" },
-            ["regen"] = new[] { "Регенерация", "Восстановление", "Живительная сила" },
-            ["summon"] = new[] { "Спутник", "Призыв", "Фамильяр" },
-            ["extra_stats"] = new[] { "Изобретательность", "Эрудиция", "Талант" },
-            ["plain_weapons"] = new[] { "Любое оружие", "Универсал" },
-            ["slow_hit"] = new[] { "Замедление удара", "Ледяной касание" },
-            ["frenzy"] = new[] { "Исступление", "Берсерк", "Ярость" },
-            ["rage"] = new[] { "Ярость", "Гнев", "Кровожадность" },
-            ["fov"] = new[] { "Орлиный глаз", "Дальнозоркость", "Обзор" },
-        };
+        // ── Ветки статов ──
+        // 6 узлов, одинаковых для всех архетипов: позиции 12..17, ключи
+        // «<архетип>:12»..«<архетип>:17». Ключи эффектов — ровно те, что
+        // читает Player.Recalc: str/vit/agi/luk/int — характеристики,
+        // df/hp — боевые прибавки (как у узлов архетипа).
+        private static readonly
+            (string Name, int Level, Dictionary<string, double> Effects)[]
+            StatNodeTemplates =
+            {
+                ("Сила крови", 5, Eff(("str", 3))),
+                ("Стойкость", 7, Eff(("vit", 3))),
+                ("Ловкость рук", 9, Eff(("agi", 3))),
+                ("Везение", 11, Eff(("luk", 3))),
+                ("Ясность ума", 13, Eff(("int", 3))),
+                ("Закалка тела", 15, Eff(("df", 2), ("hp", 12))),
+            };
 
         // Названия эффектов для описаний узлов (py EFFECT_NAMES).
         private static readonly Dictionary<string, string> EffectNames = new()
@@ -205,6 +168,9 @@ using System;
             ["engineering_xp"] = "опыт инженерии", ["extra_stats"] = "доп. характеристики",
             ["rage"] = "ярость", ["frenzy"] = "исступление", ["summon"] = "спутник",
             ["plain_weapons"] = "любое оружие", ["slow_hit"] = "замедление удара",
+            // Характеристики для узлов статов (читаются Player.Recalc)
+            ["str"] = "сила", ["vit"] = "живучесть", ["agi"] = "ловкость",
+            ["luk"] = "удача", ["int"] = "интеллект", ["df_stat"] = "стойкость",
         };
 
         // Процентные эффекты — дробные значения (py PERCENT_EFFECTS).
@@ -323,118 +289,6 @@ using System;
             },
         };
 
-        // ── Детерминированные «перемешивания» (py _stable_offset/_class_order) ──
-
-        /// <summary>Детерминированный сдвиг по имени класса (не зависит от hash seed).</summary>
-        private static int StableOffset(string key)
-        {
-            int sum = 0;
-            foreach (char ch in key) sum += ch;
-            return sum % 97;
-        }
-
-        /// <summary>Детерминированная перестановка средних узлов ветки для класса
-        /// (порт py _class_order: LCG 1103515245/12345 с маской 0x7fffffff).</summary>
-        private static int[] ClassOrder(string classKey, int count)
-        {
-            var order = new int[count];
-            for (int i = 0; i < count; i++) order[i] = i;
-            long seed = StableOffset(classKey) + 17;
-            for (int i = count - 1; i > 0; i--)
-            {
-                seed = (seed * 1103515245L + 12345L) & 0x7fffffff;
-                int j = (int)(seed % (i + 1));
-                (order[i], order[j]) = (order[j], order[i]);
-            }
-            return order;
-        }
-
-        /// <summary>Имя узла из пула по первому эффекту с пулом (py _pool_name).</summary>
-        private static string PoolName(Dictionary<string, double> effects, int offset,
-            string fallback, HashSet<string> used)
-        {
-            foreach (var key in effects.Keys)
-            {
-                if (!EffectNamePools.TryGetValue(key, out var pool)) continue;
-                for (int step = 0; step < pool.Length; step++)
-                {
-                    string candidate = pool[(offset + step) % pool.Length];
-                    if (!used.Contains(candidate)) return candidate;
-                }
-                return pool[offset % pool.Length];
-            }
-            return fallback;
-        }
-
-        // ── Профиль класса (py _class_profile/_profile_effects) ──
-
-        /// <summary>Характеристики и эффекты класса с учётом базового архетипа.</summary>
-        private static (Dictionary<string, int> Stats, Dictionary<string, double> Effects)
-            ClassProfile(string classKey)
-        {
-            var cls = ClassData.Data(classKey);
-            var baseCls = ClassData.Data(cls.Base);
-            var stats = new Dictionary<string, int>(baseCls.Stats ?? new Dictionary<string, int>());
-            foreach (var (key, value) in cls.Bonus)
-                stats[key] = stats.GetValueOrDefault(key) + value;
-            if (cls.Stats != null)
-                foreach (var (key, value) in cls.Stats)
-                    stats[key] = value;
-            return (stats, new Dictionary<string, double>(cls.Effects));
-        }
-
-        /// <summary>Прибавки к узлу-венцу по «сильным» характеристикам класса.</summary>
-        private static Dictionary<string, double> ProfileEffects(Dictionary<string, int> stats)
-        {
-            var outEffects = new Dictionary<string, double>();
-            if (stats.GetValueOrDefault("str", 5) >= 6) outEffects["atk"] = 1;
-            if (stats.GetValueOrDefault("df_stat", 5) >= 6) outEffects["df"] = 1;
-            if (stats.GetValueOrDefault("vit", 5) >= 6) outEffects["hp"] = 4;
-            if (stats.GetValueOrDefault("agi", 5) >= 6) outEffects["dodge"] = 0.02;
-            if (stats.GetValueOrDefault("luk", 5) >= 6) outEffects["crit"] = 0.02;
-            if (stats.GetValueOrDefault("int", 5) >= 6) outEffects["mana"] = 4;
-            return outEffects;
-        }
-
-        // ── Масштабирование и «доли» эффектов (py _scale/_scale_effects/_fragment) ──
-
-        /// <summary>py _scale: float → round(v·f, 2), int → int(round(v·f)).
-        /// Тип значения различаем по принадлежности ключа к процентным.</summary>
-        private static double Scale(string key, double value, double factor) =>
-            PercentEffects.Contains(key)
-                ? Math.Round(value * factor, 2)
-                : (int)Math.Round(value * factor);
-
-        /// <summary>Масштабирует эффекты узла фактором тира; keep-эффекты не трогает.</summary>
-        private static Dictionary<string, double> ScaleEffects(
-            Dictionary<string, double> effects, double factor)
-        {
-            var scaled = new Dictionary<string, double>();
-            foreach (var (key, value) in effects)
-                scaled[key] = MaxMergeEffects.Contains(key) ? value : Scale(key, value, factor);
-            return scaled;
-        }
-
-        /// <summary>Часть эффектов класса для конкретного узла (py _fragment):
-        /// share 0.4 → средний узел, 0.6 → венец ветки.</summary>
-        private static Dictionary<string, double> Fragment(
-            Dictionary<string, double> effects, double share)
-        {
-            var outEffects = new Dictionary<string, double>();
-            foreach (var (key, value) in effects)
-            {
-                double piece;
-                if (MaxMergeEffects.Contains(key))
-                    piece = share >= 0.5 ? value : 0;
-                else if (PercentEffects.Contains(key))
-                    piece = Math.Round(value * share, 2);
-                else
-                    piece = (int)Math.Round(value * share);
-                if (piece != 0) outEffects[key] = piece;
-            }
-            return outEffects;
-        }
-
         /// <summary>«ATK +2, крит +3%» для подсказок UI (py describe_effects).</summary>
         public static string DescribeEffects(Dictionary<string, double> effects)
         {
@@ -466,106 +320,90 @@ using System;
                 ? ((long)value).ToString(CultureInfo.InvariantCulture)
                 : value.ToString("0.##", CultureInfo.InvariantCulture);
 
-        // ── Сборка ветки класса (py class_tree) ──
+        // ── Сборка древа архетипа (py class_tree для tier 1, без специализаций) ──
 
-        private static readonly Dictionary<string, Node[]> ClassTreeCache = new();
-        private static readonly object ClassTreeCacheLock = new();
+        private static readonly Dictionary<string, Node[]> ArchetypeTreeCache = new();
+        private static readonly object ArchetypeTreeCacheLock = new();
 
-        /// <summary>Узлы ветки класса: [{key, name, level, effects}].
-        /// Ветка привязана к конкретному классу: у специализаций меняются и
-        /// названия узлов, и эффекты, поэтому после смены класса дерево другое.</summary>
-        public static Node[] ClassTree(string classKey)
+        /// <summary>Базовый архетип ветки класса: подъём по Base-цепочке
+        /// ClassData до tier 1 (warrior/mage/rogue/artisan); «default»
+        /// и классы вне архетипов → воин. Публично — UI (иконки/заголовок)
+        /// и миграция сейвов сводят классы-эволюции к архетипу.</summary>
+        public static string ArchetypeOf(string classKey)
         {
-            lock (ClassTreeCacheLock)
+            var def = ClassData.Get(classKey);
+            if (def == null) return classKey;   // неизвестный ключ — как есть
+            for (int guard = 0; def.Tier > 1 && guard < 4; guard++)
             {
-                if (ClassTreeCache.TryGetValue(classKey, out var cached)) return cached;
-                var nodes = BuildClassTree(classKey);
-                ClassTreeCache[classKey] = nodes;
+                var parent = ClassData.Get(def.Base);
+                if (parent == null) break;
+                def = parent;
+            }
+            return ArchetypeTemplates.ContainsKey(def.Key) ? def.Key : "warrior";
+        }
+
+        /// <summary>Узлы древа архетипа: 12 узлов _ARCHETYPE_TEMPLATES
+        /// + 6 узлов статов (позиции 0..17), ключи «<архетип>:<i>».
+        /// Древо общее для всех эволюций ветки и кэшируется по архетипу:
+        /// рыцарь и воин получают один и тот же массив узлов.</summary>
+        public static Node[] ArchetypeTree(string classKey)
+        {
+            string arch = ArchetypeOf(classKey);
+            lock (ArchetypeTreeCacheLock)
+            {
+                if (ArchetypeTreeCache.TryGetValue(arch, out var cached)) return cached;
+                var nodes = BuildArchetypeTree(arch);
+                ArchetypeTreeCache[arch] = nodes;
                 return nodes;
             }
         }
 
-        private static Node[] BuildClassTree(string classKey)
+        private static Node[] BuildArchetypeTree(string arch)
         {
-            var cls = ClassData.Data(classKey);
-            // Шаблон по базовому архетипу; «default» (и неизвестные) → воинский.
-            if (!ArchetypeTemplates.TryGetValue(cls.Base, out var template))
-                template = ArchetypeTemplates["warrior"];
-            int tier = Math.Max(1, cls.Tier);
-            double factor = TierScale.GetValueOrDefault(tier, 1.0);
-            var (stats, classEffects) = ClassProfile(classKey);
-            var profile = ProfileEffects(stats);
-            int offset = StableOffset(classKey);
-
-            // Ссылки на эффекты шаблона; при tier ≥ 2 средние узлы (1..len-2)
-            // перемешиваются: ветка отличается не только названием, но и набором.
-            var templateEffects = new Dictionary<string, double>[template.Length];
-            for (int i = 0; i < template.Length; i++)
-                templateEffects[i] = template[i].Effects;
-            if (tier >= 2 && template.Length > 3)
-            {
-                int middleCount = template.Length - 2;
-                int[] order = ClassOrder(classKey, middleCount);
-                var shuffled = new Dictionary<string, double>[middleCount];
-                for (int k = 0; k < middleCount; k++)
-                    shuffled[k] = templateEffects[1 + order[k]];
-                for (int slot = 0; slot < middleCount; slot++)
-                    templateEffects[1 + slot] = shuffled[slot];
-            }
-
-            var nodes = new List<Node>(template.Length);
-            var usedNames = new HashSet<string>();
+            var template = ArchetypeTemplates.TryGetValue(arch, out var t)
+                ? t : ArchetypeTemplates["warrior"];
+            var nodes = new List<Node>(template.Length + StatNodeTemplates.Length);
             for (int i = 0; i < template.Length; i++)
             {
-                var (name, level, _) = template[i];
-                var nodeEffects = new Dictionary<string, double>(templateEffects[i]);
-                if (tier >= 2)
-                {
-                    // 40% классовых эффектов — узел 3, 60% + профиль статов — венец.
-                    double share = i == 3 ? 0.4 : (i == 6 ? 0.6 : 0.0);
-                    if (share > 0)
-                    {
-                        foreach (var (key, value) in Fragment(classEffects, share))
-                            nodeEffects[key] = nodeEffects.GetValueOrDefault(key) + value;
-                    }
-                    if (i == 6)
-                    {
-                        foreach (var (key, value) in profile)
-                            nodeEffects[key] = nodeEffects.GetValueOrDefault(key) + value;
-                    }
-                }
-                string nodeName;
-                if (tier < 2)
-                    nodeName = name;
-                else if (i == 0)
-                    nodeName = $"Путь: {cls.Name}";
-                else if (i == template.Length - 1)
-                    nodeName = $"Венец: {cls.Name}";
-                else
-                    nodeName = PoolName(nodeEffects, offset + i, name, usedNames);
-                usedNames.Add(nodeName);
-                var scaledEffects = ScaleEffects(nodeEffects, factor);
+                var (name, level, effects) = template[i];
                 nodes.Add(new Node
                 {
-                    Key = $"{classKey}:{i}",
-                    Name = nodeName,
-                    Desc = DescribeEffects(scaledEffects),
+                    Key = $"{arch}:{i}",
+                    Name = name,
+                    Desc = DescribeEffects(effects),
                     Level = level,
                     Position = i,
-                    ClassKey = classKey,
-                    Effects = scaledEffects,
+                    ClassKey = arch,
+                    Effects = new Dictionary<string, double>(effects),
+                });
+            }
+            // Ветки статов: позиции 12..17, одинаковы у всех архетипов.
+            for (int s = 0; s < StatNodeTemplates.Length; s++)
+            {
+                var (name, level, effects) = StatNodeTemplates[s];
+                int pos = template.Length + s;
+                nodes.Add(new Node
+                {
+                    Key = $"{arch}:{pos}",
+                    Name = name,
+                    Desc = DescribeEffects(effects),
+                    Level = level,
+                    Position = pos,
+                    ClassKey = arch,
+                    Effects = new Dictionary<string, double>(effects),
                 });
             }
             return nodes.ToArray();
         }
 
         /// <summary>
-        /// Get skill nodes for a player's class branch — дерево строится под
-        /// конкретный класс (tier-масштаб + специализация), как py class_tree.
+        /// Get skill nodes for a player's class branch — общее древо базового
+        /// архетипа класса игрока (Base-цепочка ClassData), как py class_tree
+        /// для tier 1. Воин и все его эволюции видят одно и то же дерево.
         /// </summary>
         public static Node[] GetNodes(Player player)
         {
-            return ClassTree(player.ClassKey);
+            return ArchetypeTree(player.ClassKey);
         }
 
         /// <summary>
@@ -617,17 +455,21 @@ using System;
             }
         }
 
-        /// <summary>Снять узлы прежних классовых веток. Возвращает число
-        /// возвращённых очков (порт py release_class_nodes): ветка привязана
-        /// к классу, после повышения старые узлы бесполезны — очки возвращаются.</summary>
+        /// <summary>Снять узлы веток другого архетипа. Возвращает число
+        /// возвращённых очков (порт py release_class_nodes). Древо общее для
+        /// всей ветки: ключи узлов всегда «<базовый архетип>:<i>», поэтому
+        /// повышение воин → оруженосец → рыцарь узлы НЕ снимает (архетип
+        /// совпадает); рефанд остался для легаси-ключей чужих веток
+        /// («m_0», «knight:5» до миграции) и смены ветки классов.</summary>
         public static int ReleaseClassNodes(Player player, string keepClassKey)
         {
             int refund = 0;
             var kept = new List<string>();
+            string keepArch = ArchetypeOf(keepClassKey);
             foreach (var key in player.LearnedNodes)
             {
                 string? nodeClass = NodeClassKey(key);
-                if (nodeClass != null && nodeClass != keepClassKey)
+                if (nodeClass != null && ArchetypeOf(nodeClass) != keepArch)
                     refund++;
                 else
                     kept.Add(key);
@@ -640,10 +482,11 @@ using System;
             return refund;
         }
 
-        /// <summary>Класс, которому принадлежит узел, или null (порт _node_class_key).
-        /// Ключ узла — «<класс>:<i>»; ремесленные ветки тоже пишут «<ветка>:<i>»,
-        /// но это не классовые узлы. Прежний формат «w_0»/«m_3» распознаётся
-        /// для сейвов до перехода на ключи python-final.</summary>
+        /// <summary>Класс-владелец узла по ключу, или null (порт _node_class_key).
+        /// Ключ узла — «<класс>:<i>» (ныне всегда базовый архетип); ремесленные
+        /// ветки тоже пишут «<ветка>:<i>», но это не классовые узлы. Прежний
+        /// формат «w_0»/«m_3» распознаётся для сейвов до перехода на ключи
+        /// python-final.</summary>
         private static string? NodeClassKey(string key)
         {
             int colon = key.IndexOf(':');
@@ -665,7 +508,7 @@ using System;
         /// <summary>
         /// Сумма всех пассивных бонусов изученных узлов (py aggregate).
         /// summon/plain_weapons/extra_stats берутся максимумом, остальные
-        /// складываются. Эффекты узлов уже масштабированы тиром при сборке.
+        /// складываются. Эффекты узлов фиксированы (тир-масштаба больше нет).
         /// Уровень ремесленных веток тоже даёт качество крафта.
         /// </summary>
         public static Dictionary<string, double> Aggregate(Player player)

@@ -55,8 +55,10 @@ public class SkillScreen
         K.Text("ДРЕВО НАВЫКОВ", new Vector2(headerRect.X + 20, headerRect.Y + 14),
             UiKit.Theme.GoldBright, 2);
         var classDef = ClassData.Get(player.ClassKey);
-        string className = classDef?.Name ?? player.ClassKey;
-        string subText = $"{className}  ·  Уровень {player.Level}";
+        string archKey = SkillTree.ArchetypeOf(player.ClassKey);
+        string subText = $"Общее древо {ArchNameGenitive(archKey)}  ·  " +
+            $"Уровень {player.Level}" +
+            (classDef != null && classDef.Tier > 1 ? $"  ·  {classDef.Name}" : "");
         K.Text(subText, new Vector2(headerRect.X + 20, headerRect.Y + 48),
             UiKit.Theme.TextDim, 4, shadow: false);
 
@@ -102,14 +104,21 @@ public class SkillScreen
         return clicked;
     }
 
-    /// <summary>Базовый класс игрока (ветка древа) для иконок.</summary>
-    private static string BaseKeyOf(Player player)
+    /// <summary>Базовый архетип игрока (ветка древа) для иконок —
+    /// единый источник с SkillTree (Base-цепочка ClassData).</summary>
+    private static string BaseKeyOf(Player player) =>
+        SkillTree.ArchetypeOf(player.ClassKey);
+
+    /// <summary>Родительный падеж имени архетипа для заголовка дерева
+    /// («Общее древо воина»). Неизвестный ключ — как есть.</summary>
+    private static string ArchNameGenitive(string archKey) => archKey switch
     {
-        var def = ClassData.Get(player.ClassKey);
-        while (def != null && def.Tier > 1)
-            def = ClassData.Get(def.Base);
-        return def?.Key ?? "warrior";
-    }
+        "warrior" => "воина",
+        "mage" => "мага",
+        "rogue" => "разбойника",
+        "artisan" => "ремесленника",
+        _ => archKey,
+    };
 
     private string? DrawClassTree(Player player, int x, int y, int w, int h)
     {
@@ -132,7 +141,8 @@ public class SkillScreen
         int treeH = h - promoH;
         K.Section(new Rectangle(x, y, w, treeH));
 
-        // Hex positions: center + кольца (0 центр, 1-5 ближнее, 6-11 дальнее)
+        // Hex positions: center + кольца (0 центр, 1-5 ближнее, 6-11 дальнее,
+        // 12-17 внешняя дуга — узлы статов)
         int centerX = x + w / 2;
         int centerY = y + treeH / 2 - 8;
         int radius = 56;
@@ -148,6 +158,13 @@ public class SkillScreen
         {
             double angle = 2 * Math.PI * i / 6 + Math.PI / 6;
             positions.Add((centerX + (int)(Math.Cos(angle) * 380), centerY + (int)(Math.Sin(angle) * 220)));
+        }
+        for (int i = 0; i < 6; i++)
+        {
+            // Внешнее кольцо статов: смещено на -30° относительно дальнего,
+            // чтобы гексы не выстраивались в лучи
+            double angle = 2 * Math.PI * i / 6 - Math.PI / 6;
+            positions.Add((centerX + (int)(Math.Cos(angle) * 560), centerY + (int)(Math.Sin(angle) * 240)));
         }
 
         string? clicked = null;

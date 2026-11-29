@@ -23,8 +23,9 @@ using Aethelgard.Render;
     using Aethelgard.Audio;
     /// <summary>
     /// Дерево навыков — улучшенная версия (порт Render/SkillScreen.cs):
-    /// 4 таба (Класс / Ковка / Алхимия / Инженерия), 12 узлов класса,
-    /// расположенных вокруг центрального «Путь»-узла, PNG-иконки из
+    /// 4 таба (Класс / Ковка / Алхимия / Инженерия), 18 узлов общего древа
+    /// архетипа (12 узлов класса + 6 узлов статов, позиции 12..17),
+    /// расположенных тремя кольцами вокруг центра, PNG-иконки из
     /// Resources/SkillIcons, линии-связи между уровнями, тултипы с эффектами,
     /// бейдж доступных очков, состояния узлов: изучен / доступен / заблокирован.
     /// Промоушен класса на 5/15 уровне (ClassChangeLevels).
@@ -159,29 +160,38 @@ using Aethelgard.Render;
 
         }
 
-        // ── Классовое дерево: центральный узел + 12 вокруг, линии-связи ──
+        // ── Общее древо архетипа: центральный узел + 17 вокруг, линии-связи ──
 
         private void DrawClassTree(Transform parent, Player p)
         {
-            var nodes = SkillTree.GetNodes(p).OrderBy(n => n.Level).ToArray();
-            var cls = ClassData.Get(p.ClassKey);
+            var nodes = SkillTree.GetNodes(p);
+            string arch = SkillTree.ArchetypeOf(p.ClassKey);
+            var cls = ClassData.Get(arch);
             Color accent = cls?.Color.U() ?? _t.GoldSoft;
 
-            // Центр дерева
-            const int cx = 760, cy = 460;
+            // Заголовок дерева: общее для всей ветки архетипа
+            UiKit.Label(parent, 80, 150, 900, 26,
+                $"ОБЩЕЕ ДРЕВО {ArchNameGenitive(arch).ToUpperInvariant()}",
+                _t.H2Size, accent, _t, TextAnchor.UpperLeft, "TreeTitle");
 
-            // Линии-связи: узлы выстроены по уровням (1,3,5,7,9,12...) —
-            // соединяем последовательно лёгкими линиями
+            // Центр дерева
+            const int cx = 760, cy = 470;
+
+            // Линии-связи: узлы идут в порядке позиций 0..17 (0..11 — класс,
+            // 12..17 — статы) — соединяем последовательно лёгкими линиями
             var positions = new (SkillTree.Node node, Vector2 pos)[nodes.Length];
             for (int i = 0; i < nodes.Length; i++)
             {
                 var n = nodes[i];
-                double angle = (n.Position % 8) / 8f * 360f;
+                double angle = (n.Position % 6) / 6f * 360f;
                 float rad = (float)(angle * Mathf.Deg2Rad);
-                int ring = i < 8 ? 150 : 260;
+                // Три кольца по 6: 0-5 ближнее, 6-11 дальнее, 12-17 статы;
+                // внешнее кольцо сплюснуто, чтобы не задавать промо-блок
+                (int rx, int ry) ring = n.Position < 6 ? (150, 150)
+                    : n.Position < 12 ? (260, 260) : (400, 250);
                 positions[i] = (n, new Vector2(
-                    cx + Mathf.Cos(rad) * ring,
-                    cy + Mathf.Sin(rad) * ring));
+                    cx + Mathf.Cos(rad) * ring.rx,
+                    cy + Mathf.Sin(rad) * ring.ry));
             }
             // Линии между соседними узлами по уровням:
             // изучено — сплошное золото (198,162,74) w3, иначе пунктир-цвет (92,79,56)
@@ -233,8 +243,9 @@ using Aethelgard.Render;
                 // оставляем статичный вид как в python (selected ring по hover).
             }
 
-            // Иконка из Resources (parity: assets/skills/class/<class>_<idx>.png)
-            var icon = LoadSkillIcon(p.ClassKey, node.Position);
+            // Иконка из Resources (parity: assets/skills/class/<архетип>_<idx>.png —
+            // древо общее, иконки всегда берутся по базовому архетипу)
+            var icon = LoadSkillIcon(SkillTree.ArchetypeOf(p.ClassKey), node.Position);
             if (icon != null)
             {
                 var imgGo = UiKit.Node("Icon", null);
@@ -343,7 +354,24 @@ using Aethelgard.Render;
             "craft_xp" => "Опыт ремёсел",
             "thorns" => "Шипы",
             "summon" => "Призыв",
+            // Узлы статов (ключи читаются Player.Recalc)
+            "str" => "Сила",
+            "vit" => "Живучесть",
+            "agi" => "Ловкость",
+            "luk" => "Удача",
+            "int" => "Интеллект",
             _ => key,
+        };
+
+        /// <summary>Родительный падеж имени архетипа для заголовка дерева
+        /// («Общее древо воина»). Неизвестный ключ — как есть.</summary>
+        private static string ArchNameGenitive(string archKey) => archKey switch
+        {
+            "warrior" => "воина",
+            "mage" => "мага",
+            "rogue" => "разбойника",
+            "artisan" => "ремесленника",
+            _ => archKey,
         };
 
         // ── Ремесленные ветки (Ковка/Алхимия/Инженерия) ──
