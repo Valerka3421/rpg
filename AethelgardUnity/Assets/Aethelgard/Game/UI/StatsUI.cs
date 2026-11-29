@@ -53,7 +53,7 @@ using System.Linq;
         {
             var p = _game.Player;
             if (p == null) return;
-            string sig = $"{p.FreePoints}|{p.Level}";
+            string sig = $"{p.FreePoints}|{p.Level}|{_game.KillsTotal}|{_game.Deaths}";
             if (sig != _sig)
             {
                 _sig = sig;
@@ -127,6 +127,11 @@ using System.Linq;
                 ("Золото", p.Gold.ToString()),
                 ("Опыт", $"{p.Xp}/{p.XpNext}"),
                 ("Трофеи", p.Trophies.ToString()), // одной строкой: боссы + рейд + «Эхо руин»
+                ("Убито", _game.KillsTotal.ToString()), // статистика забега (C2 #5)
+                ("Смертей", _game.Deaths.ToString()),
+                ("Поднято предметов", _game.ItemsLooted.ToString()),
+                ("Дней прожито", _game.DaysPlayed.ToString()),
+                ("Элит убито", _game.EliteKilled.ToString()),
             };
             int dy = 128;
             foreach (var (name, val) in derived)

@@ -273,6 +273,14 @@ public class InventoryScreen
             foreach (var l in Wrap(it.Desc!, Fonts.Small, 240))
                 lines.Add((l, UiKit.Theme.TextMuted));
 
+        // Аффиксы редкости (редкий/мастерский лут): значения в хвосте ключа.
+        int affixRarity = ItemData.AffixRarityOf(key);
+        foreach (var (stat, val) in ItemData.ParseAffixes(key))
+            lines.Add((ItemData.FormatAffix(stat, val), UiKit.Theme.Xp));
+        if (affixRarity > 0)
+            lines.Add(("Редкость: " + (affixRarity == 2 ? "мастерская" : "редкая"),
+                ItemData.AffixColors.TryGetValue(affixRarity, out var ac) ? ac : UiKit.Theme.Gold));
+
         int bonus = it.IntValue + rarity;
         if (bonus != 0 && IsEquipmentType(it.Kind))
         {

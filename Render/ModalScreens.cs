@@ -503,6 +503,8 @@ public class StatsScreen : ModalScreenBase
 
         K.Text($"Убийств: {game.KillsTotal}   Крафт: {game.ItemsCrafted}   Квестов: {game.QuestsDone}   Трофеи: {p.Trophies}",
             new Vector2(panel.X + 24, y), UiKit.Theme.TextDim, 4, shadow: false);
+        K.Text($"Смертей: {game.Deaths}   Поднято: {game.ItemsLooted}   Дней: {game.DaysPlayed}   Элита: {game.EliteKilled}",
+            new Vector2(panel.X + 24, y + 20), UiKit.Theme.TextDim, 4, shadow: false);
         K.Text("Enter/1–6: вложить очко   C/Esc: выход",
             new Vector2(panel.X + 24, panel.Bottom - 30),
             UiKit.Theme.TextMuted, 4, shadow: false);

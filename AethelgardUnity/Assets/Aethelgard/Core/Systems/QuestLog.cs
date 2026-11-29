@@ -30,6 +30,43 @@ using System;
         public int RewardGold;
         public int RewardXp;
     }
+
+    /// <summary>
+    /// Контракт ремесленника: доставить N шт. предмета за золото+XP.
+    /// Дедлайн — АБСОЛЮТНЫЙ игровой день (GameController.DaysPlayed — сутки
+    /// из Config.TimeOfDay): контракт принимается на день D со сроком 2 дня
+    /// (DeadlineDay = D + 2) и проваливается, когда DaysPlayed &gt; DeadlineDay.
+    /// Пул доски — 3 контракта; ротация при сдаче/просрочке.
+    /// </summary>
+    public class ContractState
+    {
+        public string Item = "";
+        public int Count = 3;
+        public int Gold;
+        public int Xp;
+        /// <summary>Абсолютный день сдачи (D+2); −1 — ещё не принят (оффер).</summary>
+        public int DeadlineDay = -1;
+        public bool Accepted;
+        /// <summary>Номер генерации — уникальность для ротации/сейва.</summary>
+        public int Seq;
+
+        public string Name => $"Контракт: {ItemData.DisplayName(Item)} ×{Count}";
+        public string Desc => $"Ремесленнику нужно {Count} × {ItemData.DisplayName(Item)}. " +
+            "Сдай у доски заказов до конца срока.";
+        public int DaysLeft(int currentDay) => DeadlineDay - currentDay + 1;
+    }
+
+    /// <summary>Сериализуемый контракт (SaveSystem.QuestDataSave.Contracts).</summary>
+    public sealed class ContractSave
+    {
+        public string Item { get; set; } = "";
+        public int Count { get; set; }
+        public int Gold { get; set; }
+        public int Xp { get; set; }
+        public int DeadlineDay { get; set; } = -1;
+        public bool Accepted { get; set; }
+        public int Seq { get; set; }
+    }
     
     /// <summary>
     /// Quest log — full parity with Python core/quests.py.
@@ -43,6 +80,75 @@ using System;
     
         /// <summary>Сгенерированные квесты доски (генератор доски: до 3 активных).</summary>
         public List<QuestData.Def> GeneratedBoard = new();
+
+        // ── Контракты ремесленника (доска заказов): 3 в пуле, ротация ──
+        public List<ContractState> Contracts = new();
+        private static readonly Random ContractRng = new();
+        private int _contractSeq = Environment.TickCount;
+
+        /// <summary>Достроить пул до 3 офферов (глубина влияет на награду).</summary>
+        public void EnsureContracts(int depth)
+        {
+            while (Contracts.Count < 3)
+                Contracts.Add(RollContract(depth));
+        }
+
+        /// <summary>Новый случайный контракт (предмет из QuestData.ContractItems,
+        /// 3–6 шт.; зелья/кристаллы — не больше 4).</summary>
+        public ContractState RollContract(int depth)
+        {
+            depth = Math.Max(0, depth);
+            string item = QuestData.ContractItems[
+                ContractRng.Next(QuestData.ContractItems.Length)];
+            var def = ItemData.Get(item);
+            bool consumable = def is { Kind: ItemData.ItemType.Heal or ItemData.ItemType.Mana };
+            int count = Math.Min(ContractRng.Next(3, 7), consumable ? 4 : 6);
+            return new ContractState
+            {
+                Item = item,
+                Count = count,
+                Gold = 30 + count * 10 + depth * 4,
+                Xp = 25 + count * 6 + depth * 2,
+                Seq = _contractSeq++,
+            };
+        }
+
+        /// <summary>Прогресс контракта по инвентарю (collect-семантика).</summary>
+        public int ContractProgress(ContractState c, IReadOnlyDictionary<string, int> inv) =>
+            Math.Min(inv.GetValueOrDefault(c.Item), c.Count);
+
+        /// <summary>Принять оффер: срок 2 игровых дня (DeadlineDay = D + 2).</summary>
+        public bool AcceptContract(ContractState c, int currentDay)
+        {
+            if (c.Accepted) return false;
+            c.Accepted = true;
+            c.DeadlineDay = currentDay + 2;
+            return true;
+        }
+
+        /// <summary>Сдать контракт: списывает предметы, выдаёт золото+XP.
+        /// Шанс чертежа (10%) начисляет GameController.</summary>
+        public bool TurnInContract(ContractState c, Player player)
+        {
+            if (!c.Accepted) return false;
+            if (player.ItemCount(c.Item) < c.Count) return false;
+            player.RemoveItem(c.Item, c.Count);
+            player.Gold += c.Gold;
+            player.GainXp(c.Xp);
+            return true;
+        }
+
+        /// <summary>Заменить контракт новым оффером (ротация сдачи/просрочки).</summary>
+        public void RotateContract(ContractState c, int depth)
+        {
+            int idx = Contracts.IndexOf(c);
+            if (idx >= 0) Contracts[idx] = RollContract(depth);
+            else Contracts.Remove(c);
+        }
+
+        /// <summary>Просроченные принятые контракты (DaysElapsed &gt; DeadlineDay).</summary>
+        public List<ContractState> OverdueContracts(int currentDay) =>
+            Contracts.Where(c => c.Accepted && currentDay > c.DeadlineDay).ToList();
     
         public void AddAvailable(IEnumerable<string> keys)
         {

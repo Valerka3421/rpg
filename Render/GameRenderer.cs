@@ -280,11 +280,13 @@ public class GameRenderer
 
     private void DrawPlayer(Player player)
     {
-        // Спрайт класса (PNG или процедурный)
+        // Спрайт класса (PNG или процедурный); «Золотой глиф» (трофейная
+        // лавка старейшины) — золотой оттенок спрайта.
         var ppos = new Vector2(player.X * Config.TileSize - _camX + Config.TileSize / 2,
                                 player.Y * Config.TileSize - _camY + Config.TileSize / 2);
         var pTex = SpriteStore.Get(_device, "player", player.ClassKey, Config.ColPlayer);
-        _sb.Draw(pTex, new Rectangle((int)ppos.X - 25, (int)ppos.Y - 29, 50, 52), Color.White);
+        Color tint = player.GoldGlyph ? new Color(255, 214, 90) : Color.White;
+        _sb.Draw(pTex, new Rectangle((int)ppos.X - 25, (int)ppos.Y - 29, 50, 52), tint);
     }
 
     /// <summary>

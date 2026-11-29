@@ -52,7 +52,9 @@ using System.Linq;
         public void Draw()
         {
             var quests = _game.Quests;
-            string sig = $"{quests.Available.Count}|{quests.Active.Count}|{quests.Completed.Count}|{_game.QuestSelected}";
+            string sig = $"{quests.Available.Count}|{quests.Active.Count}|{quests.Completed.Count}" +
+                $"|{_game.QuestSelected}|{quests.Contracts.Count}|{quests.Contracts.Sum(c => c.Accepted ? 1 : 0)}" +
+                $"|{_game.DaysPlayed}";
             if (sig != _sig)
             {
                 _sig = sig;
@@ -60,7 +62,56 @@ using System.Linq;
             }
             if (_accept.HasValue) { _game.AcceptQuest(_accept.Value); _accept = null; _sig = ""; }
             if (_turnIn.HasValue) { _game.TurnInQuest(_turnIn.Value); _turnIn = null; _sig = ""; }
+            if (_contractAccept.HasValue) { _game.AcceptContract(_contractAccept.Value); _contractAccept = null; _sig = ""; }
+            if (_contractTurnIn.HasValue) { _game.TurnInContract(_contractTurnIn.Value); _contractTurnIn = null; _sig = ""; }
             if (_close) { _close = false; _game.ScreenMode = Screens.Game; _sig = ""; }
+        }
+
+        private int? _contractAccept;
+        private int? _contractTurnIn;
+
+        /// <summary>Секция контрактов ремесленника (C2 #9): офферы и принятые
+        /// с дедлайном в абсолютных игровых днях (срок — 2 дня).</summary>
+        private void DrawContracts(QuestLog quests, Transform parent, int y)
+        {
+            var contracts = quests.Contracts;
+            if (contracts.Count == 0 || y > 640) return; // панель 840 — защита от переполнения
+            UiKit.Label(parent, 40, y, 600, 22, "КОНТРАКТЫ РЕМЕСЛЕННИКА", _t.SmallSize,
+                _t.Section, _t, TextAnchor.UpperLeft, "ContractTitle");
+            y += 30;
+            var offers = contracts.Where(c => !c.Accepted).ToList();
+            var accepted = contracts.Where(c => c.Accepted).ToList();
+            foreach (var (list, isOffer) in new[] { (offers, true), (accepted, false) })
+            {
+                foreach (var c in list)
+                {
+                    int idx = contracts.IndexOf(c);
+                    string action;
+                    System.Action? onClick = null;
+                    Color stateColor;
+                    string desc = c.Desc;
+                    if (isOffer)
+                    {
+                        action = "[ПРИНЯТЬ]";
+                        stateColor = _t.QuestStateTake;
+                        onClick = () => _contractAccept = idx;
+                    }
+                    else
+                    {
+                        int progress = quests.ContractProgress(c, _game.Player!.Inventory);
+                        bool ready = progress >= c.Count;
+                        bool overdue = _game.DaysPlayed > c.DeadlineDay;
+                        action = overdue ? "[ПРОСРОЧЕН]"
+                            : ready ? "[СДАТЬ]" : $"[{progress}/{c.Count}]";
+                        stateColor = overdue ? _t.HpCrit : ready ? _t.QuestStateDone : _t.QuestStateActive;
+                        if (ready && !overdue) onClick = () => _contractTurnIn = idx;
+                        desc = $"Осталось дней: {Math.Max(0, c.DaysLeft(_game.DaysPlayed))}. {desc}";
+                    }
+                    DrawQuest(parent, y, c.Name, desc,
+                        $"+{c.Gold} з. +{c.Xp} XP", action, onClick, false, stateColor);
+                    y += 84;
+                }
+            }
         }
 
         private void Rebuild(QuestLog quests)
@@ -127,6 +178,9 @@ using System.Linq;
                     y += 92;
                 }
             }
+
+            // Контракты ремесленника: 3 оффера + принятые (срок 2 дня)
+            DrawContracts(quests, parent, y + 8);
         }
 
         private string QuestSelectedName()
@@ -204,12 +258,18 @@ using System.Linq;
                 ("Время", $"{mins}:{secs:D2}"),
                 ("Убито мобов", _game.KillsTotal.ToString()),
                 ("Боссов", _game.BossKills.ToString()),
+                ("Элит убито", _game.EliteKilled.ToString()),
+                ("Чемпионов", _game.ChampionKilled.ToString()),
+                ("Смертей", _game.Deaths.ToString()),
                 ("Уровень", p.Level.ToString()),
                 ("Глубина", _game.Depth.ToString()),
+                ("Дней прожито", _game.DaysPlayed.ToString()),
+                ("Пройдено шагов", p.StepCounter.ToString()),
                 ("Золото сейчас", p.Gold.ToString()),
                 ("Золото добыто", _game.GoldEarned.ToString()),
                 ("Зелий", _game.PotionsUsed.ToString()),
                 ("Крафтов", _game.ItemsCrafted.ToString()),
+                ("Предметов поднято", _game.ItemsLooted.ToString()),
                 ("Квестов сдано", _game.QuestsDone.ToString()),
             };
             int y = 110;

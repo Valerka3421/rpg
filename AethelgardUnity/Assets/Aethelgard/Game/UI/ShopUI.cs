@@ -51,12 +51,27 @@ using Aethelgard.Render;
 
         public void Draw(XnaMouse mouse, XnaMouse prevMouse)
         {
-            var stock = _game.CurrentShopStock();
-            string sig = $"{_game.ShopSubMode}|{_game.ShopPage}|{stock.Count}";
-            if (sig != _sig)
+            // Трофейная лавка старейшины (C2 #4): фиксированные 4 оффера за
+            // трофеи; покупка идёт через _game.BuyItem → ElderTrophyBuy.
+            if (_game.TrophyShopMode)
             {
-                _sig = sig;
-                Rebuild(stock);
+                string tsig = $"trophy|{_game.Player!.Trophies}|{_game.Player.GoldGlyph}" +
+                    $"|{_game.Player.QuickbarExtra}";
+                if (tsig != _sig)
+                {
+                    _sig = tsig;
+                    RebuildTrophy();
+                }
+            }
+            else
+            {
+                var stock = _game.CurrentShopStock();
+                string sig = $"{_game.ShopSubMode}|{_game.ShopPage}|{stock.Count}";
+                if (sig != _sig)
+                {
+                    _sig = sig;
+                    Rebuild(stock);
+                }
             }
             if (_pending != null)
             {
@@ -68,6 +83,57 @@ using Aethelgard.Render;
                 if (p.reroll) _game.RerollShop();
                 if (p.close) { _game.ScreenMode = Screens.Game; return; }
                 _sig = "";
+            }
+        }
+
+        /// <summary>Вкладка «Трофеи» старейшины: 4 товара за Player.Trophies.</summary>
+        private void RebuildTrophy()
+        {
+            if (_panel != null) UnityEngine.Object.Destroy(_panel);
+            var p = _game.Player!;
+            UiKit.ScrimOnce(Root, _t);
+            _panel = UiKit.Panel(Root, 240, 120, 1440, 840, _t, "ShopPanel");
+            var parent = _panel.transform;
+
+            UiKit.Label(parent, 0, 20, 1440, 44, "СТАРЕЙШИНА · ТРОФЕИ", _t.H1Size,
+                _t.Merch, _t, TextAnchor.MiddleCenter, "Title");
+            UiKit.CloseButton(parent, 1440 - 10, 10,
+                () => _pending = (false, -1, -1, false, false, true), _t);
+            UiKit.Label(parent, 24, 78, 300, 24, $"Трофеи: {p.Trophies}",
+                _t.SmallSize, _t.Gold, _t, TextAnchor.UpperLeft, "Trophies");
+
+            var offers = ShopSystem.TrophyOffers;
+            int cellW = 340, cellH = 120, gap = 16;
+            int startX = 60, startY = 140;
+            for (int i = 0; i < offers.Length; i++)
+            {
+                var offer = offers[i];
+                int col = i % 2, row = i / 2;
+                var slot = UiKit.Node("Trophy" + i, null);
+                UiKit.Place(slot, parent, startX + col * (cellW + gap),
+                    startY + row * (cellH + gap), cellW, cellH);
+                UiKit.Img(slot, _t.SlotFill);
+                UiKit.Frame((RectTransform)slot.transform, _t.PanelBorder, 1);
+                bool owned = offer.Key == "gold_glyph" && p.GoldGlyph;
+                bool maxed = offer.Key == "quickbar_slot"
+                    && p.QuickbarExtra >= Player.QuickbarExtraMax;
+                UiKit.Label(slot.transform, 12, 8, cellW - 24, 26, $"{i + 1}. {offer.Name}",
+                    _t.SmallSize, owned || maxed ? _t.TextMuted : _t.Gold, _t,
+                    TextAnchor.UpperLeft, "N");
+                UiKit.Label(slot.transform, 12, 38, cellW - 24, 46, offer.Desc,
+                    _t.TinySize, _t.TextDim, _t, TextAnchor.UpperLeft, "D");
+                UiKit.Label(slot.transform, 12, cellH - 28, cellW - 24, 22,
+                    owned ? "уже активно" : maxed ? "достигнут максимум"
+                        : $"{offer.Cost} троф.", _t.TinySize,
+                    owned || maxed ? _t.TextMuted
+                        : p.Trophies >= offer.Cost ? _t.Gold : _t.HpCrit,
+                    _t, TextAnchor.UpperLeft, "P");
+                if (!owned && !maxed)
+                {
+                    int captured = i;
+                    var btn = slot.AddComponent<Button>();
+                    btn.onClick.AddListener(() => _pending = (true, captured, -1, false, false, false));
+                }
             }
         }
 

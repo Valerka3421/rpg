@@ -94,9 +94,21 @@ using Microsoft.Xna.Framework;
         // aggregate); множество — отмеченное состояние для UI и сохранений.
         public HashSet<string> CraftNodes = new();
     
-        // Квикбар и активные навыки
-        public string?[] Quickbar = new string?[Config.QuickbarSlots];
+        // Квикбар и активные навыки. Слоты сверх Config.QuickbarSlots (10)
+        // открываются трофейным магазином старейшины (QuickbarExtra, макс +4).
+        public string?[] Quickbar = new string?[Config.QuickbarSlots + QuickbarExtraMax];
         public Dictionary<string, float> ActiveSkillCd = new();
+
+        // ── Трофейный магазин старейшины ──
+        /// <summary>Макс. докупаемых слотов хотбара (по 2 трофея за слот).</summary>
+        public const int QuickbarExtraMax = 4;
+        /// <summary>Купленные доп. слоты хотбара (0..4).</summary>
+        public int QuickbarExtra = 0;
+        /// <summary>Косметика «Золотой глиф»: игрок рисуется золотым.</summary>
+        public bool GoldGlyph = false;
+
+        /// <summary>Доступные слоты хотбара: база + докупленные.</summary>
+        public int HotbarSlots => Math.Min(Quickbar.Length, Config.QuickbarSlots + QuickbarExtra);
     
         // Кулдаун движения
         public float MoveTimer = 0f;
@@ -176,6 +188,28 @@ using Microsoft.Xna.Framework;
                 }
                 hpExtra += it.HpBonus;
                 manaExtra += it.ManaBonus;
+
+                // Аффиксы редкости (хвост ключа после «#»): hp/atk/df/crit/
+                // dodge/mana — плоские бонусы слота, стат-аффиксы приходят
+                // через effects (см. Effects).
+                foreach (var (stat, val) in ItemData.ParseAffixes(key))
+                {
+                    switch (stat)
+                    {
+                        case "hp": hpExtra += (int)val; break;
+                        case "atk": wb += (int)val; break;
+                        case "df":
+                            if (slot == "weapon") wDf += (int)val;
+                            else ab += (int)val;
+                            break;
+                        case "crit": wCrit += (float)val; break;
+                        case "dodge":
+                            if (slot == "weapon") wDodge += (float)val;
+                            else aDodge += (float)val;
+                            break;
+                        case "mana": manaExtra += (int)val; break;
+                    }
+                }
             }
     
             Slot("weapon", weapon);
@@ -228,7 +262,23 @@ using Microsoft.Xna.Framework;
                 foreach (var (key, value) in mods)
                     totals[key] = totals.GetValueOrDefault(key) + value;
             }
-    
+
+            // Аффиксы надетого снаряжения: проценты (lifesteal/gold_pct/xp_pct)
+            // и характеристики (str/vit/agi/luk/int — TotalStr и т.п. читают
+            // отсюда, ComputeStats получает их через effects). Плоские бонусы
+            // слота (hp/atk/df/crit/dodge/mana) считаются в ComputeStats.Slot.
+            foreach (var slotKey in new[] { Weapon, Armor, Head, Legs, Boots })
+            {
+                if (string.IsNullOrEmpty(slotKey)) continue;
+                foreach (var (stat, val) in ItemData.ParseAffixes(slotKey))
+                {
+                    if (stat is "lifesteal" or "gold_pct" or "xp_pct"
+                        or "str" or "vit" or "agi" or "luk" or "int"
+                        or "df_stat")
+                        totals[stat] = totals.GetValueOrDefault(stat) + val;
+                }
+            }
+
             _effectsCache = totals;
             _effectsStatusVersion = StatusVersion;
             return totals;
@@ -327,14 +377,14 @@ using Microsoft.Xna.Framework;
     
         public bool AssignQuickbar(int slotIdx, string? itemKey)
         {
-            if (slotIdx < 0 || slotIdx >= Config.QuickbarSlots) return false;
+            if (slotIdx < 0 || slotIdx >= Quickbar.Length) return false;
             Quickbar[slotIdx] = itemKey;
             return true;
         }
     
         public bool ClearQuickbarSlot(int slotIdx)
         {
-            if (slotIdx < 0 || slotIdx >= Config.QuickbarSlots) return false;
+            if (slotIdx < 0 || slotIdx >= Quickbar.Length) return false;
             Quickbar[slotIdx] = null;
             return true;
         }
@@ -342,6 +392,31 @@ using Microsoft.Xna.Framework;
         // ── Инвентарь ──
         public void AddItem(string key, int count = 1) =>
             Inventory[key] = Inventory.GetValueOrDefault(key) + count;
+
+        /// <summary>
+        /// Подобрать предмет как ЛУТ: для снаряжения бросается аффиксная
+        /// редкость (редкий 8%, мастерский 2%, у босса ×2) и ключ превращается
+        /// в аффиксный «base+Q#r|m:stat=val,…» (значения закодированы в ключе —
+        /// персистятся вместе с инвентарём). Возвращает фактический ключ.
+        /// </summary>
+        public string AddLootItem(string key, int count = 1, bool boss = false)
+        {
+            var (baseKey, quality) = ItemData.ParseItemKey(key);
+            var def = ItemData.Get(baseKey);
+            if (def != null && ItemData.IsEquipment(def) && count == 1 &&
+                !string.IsNullOrEmpty(baseKey))
+            {
+                int rarity = ItemData.RollAffixRarity(boss);
+                if (rarity > 0)
+                {
+                    string affixKey = ItemData.MakeAffixKey(baseKey, quality, rarity);
+                    AddItem(affixKey, 1);
+                    return affixKey;
+                }
+            }
+            AddItem(key, count);
+            return key;
+        }
     
         public bool RemoveItem(string key, int count = 1)
         {
@@ -384,7 +459,10 @@ using Microsoft.Xna.Framework;
     
         public bool EquipItem(string key)
         {
-            var def = ItemData.Get(key);
+            // Полный ключ может нести аффиксы («sword#r:…») — база ищется
+            // через ParseItemKey, а в слот уходит ПОЛНЫЙ ключ.
+            var (baseKey, _) = ItemData.ParseItemKey(key);
+            var def = ItemData.Get(baseKey);
             if (def == null) return false;
             string? slot = def.Kind switch
             {
@@ -396,7 +474,7 @@ using Microsoft.Xna.Framework;
                 _ => null,
             };
             if (slot == null) return false;
-            var (ok, _) = ClassData.CanUse(ClassKey, key);
+            var (ok, _) = ClassData.CanUse(ClassKey, baseKey);
             if (!ok) return false;
     
             string? current = slot switch
@@ -465,11 +543,12 @@ using Microsoft.Xna.Framework;
                 return false; // эти типы «использовать» нельзя
     
             // Оружие/броня — экипировка: предмет НЕ расходуется (раньше здесь
-            // был баг: RemoveItem выполнялся до switch, и шмотка уничтожалась)
+            // был баг: RemoveItem выполнялся до switch, и шмотка уничтожалась).
+            // Экипируем ПОЛНЫЙ ключ — аффиксная редкость сохраняется.
             if (def.Kind is ItemData.ItemType.Weapon or ItemData.ItemType.Armor
                          or ItemData.ItemType.Helmet or ItemData.ItemType.Leggings
                          or ItemData.ItemType.Boots)
-                return EquipItem(baseKey ?? fullKey);
+                return EquipItem(fullKey);
     
             // Чертёж — не расходуется, открывает рецепт
             if (def.Kind == ItemData.ItemType.Blueprint)

@@ -115,12 +115,13 @@ using Aethelgard.Runtime;
                     var def = ItemData.GetItemData(key);
                     // Иконка вместо текста (процедурная/PNG), название — в
                     // тултипе AddHover. Отступ 4: иконка 56 внутри слота 64.
+                    // rarity — аффиксная редкость → рамка цвета в ItemIcons.
                     ItemIcons.Attach(slot.transform, key, 4, 4,
-                        slotSize - 8, slotSize - 8);
+                        slotSize - 8, slotSize - 8, rarity: ItemData.AffixRarityOf(key));
                     int captured = i;
                     var btn = slot.AddComponent<Button>();
                     btn.onClick.AddListener(() => ShowActions(key, captured));
-                    AddHover(slot, def, _t);
+                    AddHover(slot, key, def, _t);
                 }
             }
 
@@ -191,11 +192,17 @@ using Aethelgard.Runtime;
             _sig = ""; // перерисовать
         }
 
-        private static void AddHover(GameObject slot, ItemData.Def def, UITheme t)
+        private static void AddHover(GameObject slot, string itemKey, ItemData.Def def, UITheme t)
         {
+            // Аффиксы редкости — перечислением в тултипе (FormatAffix).
+            var affixLines = ItemData.ParseAffixes(itemKey)
+                .Select(a => ItemData.FormatAffix(a.Stat, a.Val))
+                .ToList();
+            string affixText = affixLines.Count > 0
+                ? "\n" + string.Join("\n", affixLines) : "";
             var desc = UiKit.Label(slot.transform, -140, 90, 300, 80,
-                $"{def.Name}\nЦена: {def.Price}\n{def.Desc}", t.TinySize,
-                t.Ink, t, TextAnchor.UpperLeft, "HoverDesc");
+                $"{ItemData.DisplayName(itemKey)}\nЦена: {ItemData.SellPrice(itemKey)}{affixText}\n{def.Desc}",
+                t.TinySize, t.Ink, t, TextAnchor.UpperLeft, "HoverDesc");
             desc.gameObject.SetActive(false);
             var trigger = slot.AddComponent<UnityEngine.EventSystems.EventTrigger>();
             var entry = new UnityEngine.EventSystems.EventTrigger.Entry

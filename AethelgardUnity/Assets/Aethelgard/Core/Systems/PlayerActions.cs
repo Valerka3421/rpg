@@ -72,6 +72,40 @@ namespace Aethelgard.Systems
     /// </summary>
     public static class ShopSystem
     {
+        // ── Трофейный магазин старейшины (C2 #4): 4 товара за трофеи ──
+        public sealed class TrophyOffer
+        {
+            public string Key = "";
+            public string Name = "";
+            public string Desc = "";
+            public int Cost;
+        }
+
+        /// <summary>Офферы лавки старейшины: косметика, хотбар, реролл, чертёж.</summary>
+        public static readonly TrophyOffer[] TrophyOffers =
+        {
+            new()
+            {
+                Key = "gold_glyph", Name = "Золотой глиф", Cost = 3,
+                Desc = "Косметика: герой сияет золотом (навсегда).",
+            },
+            new()
+            {
+                Key = "quickbar_slot", Name = "+1 слот хотбара", Cost = 2,
+                Desc = "Расширить быстрый доступ (максимум +4 слота).",
+            },
+            new()
+            {
+                Key = "reroll_stock", Name = "Реролл магазина", Cost = 1,
+                Desc = "Перегенерировать товары торговца текущей глубины.",
+            },
+            new()
+            {
+                Key = "ancient_blueprint", Name = "Древний чертёж", Cost = 5,
+                Desc = "Случайный чертёж из ещё не изученных.",
+            },
+        };
+
         public static List<RecipeData.ShopEntry> CityStock(string npcType)
         {
             var list = new List<RecipeData.ShopEntry>();

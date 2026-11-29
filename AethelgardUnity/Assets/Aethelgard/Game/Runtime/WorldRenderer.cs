@@ -155,6 +155,9 @@ using System.Collections.Generic;
             var pcolor = cls?.Color ?? new XnaColor(120, 230, 130);
             _playerSr.sprite = SpriteStore.Get(
                 "player_" + (cls?.Key ?? "warrior"), pcolor);
+            // «Золотой глиф» (трофейная лавка старейшины): спрайт золотится
+            _playerSr.color = game.Player.GoldGlyph
+                ? new Color(1f, 0.84f, 0.35f) : Color.white;
             _playerSr.transform.position = ppos;
             _playerSr.gameObject.SetActive(true);
 

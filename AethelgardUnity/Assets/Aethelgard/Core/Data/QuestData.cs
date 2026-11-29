@@ -53,6 +53,11 @@ using System;
         {
             [5] = "G", [10] = "L", [15] = "V", [20] = "A",
         };
+
+        // ── Контракты ремесленника (доска заказов, тип contract) ──
+        // Пул предметов доставки: ингредиенты и материалы ремёсел.
+        public static readonly string[] ContractItems =
+            { "steel_ingot", "hide", "potion_m", "mana_crystal", "wood" };
     
         public static Def? Get(string? key) =>
             string.IsNullOrEmpty(key) ? null : Quests.GetValueOrDefault(key);

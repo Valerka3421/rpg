@@ -40,6 +40,10 @@ public class ShopScreen
         var player = game.Player;
         K.Begin(_sb, _device, mouse);
 
+        // Трофейная лавка старейшины (C2 #4) — отдельная вкладка магазина.
+        if (game.TrophyShopMode)
+            return DrawTrophy(game, mouse);
+
         int sw = AethelgardGame.ScreenW, sh = AethelgardGame.ScreenH;
         var panel = new Rectangle(sw / 2 - 620, 60, 1240, sh - 120);
         K.Panel(panel);
@@ -198,6 +202,115 @@ public class ShopScreen
             buying != (game.ShopSubMode == "buy"), false, close);
     }
 
+    /// <summary>
+    /// Вкладка «Трофеи» старейшины: 4 товара за Player.Trophies —
+    /// Золотой глиф (3), +1 слот хотбара (2), реролл магазина (1),
+    /// древний чертёж (5). Клик/1–4 → GameController.BuyItem → ElderTrophyBuy.
+    /// </summary>
+    private ShopAction DrawTrophy(GameController game, MouseState mouse)
+    {
+        var player = game.Player;
+        int sw = AethelgardGame.ScreenW, sh = AethelgardGame.ScreenH;
+        var panel = new Rectangle(sw / 2 - 620, 60, 1240, sh - 120);
+        K.Panel(panel);
+
+        // ── Шапка ──
+        var headerRect = new Rectangle(panel.X, panel.Y, panel.Width, 72);
+        K.Text("СТАРЕЙШИНА · ТРОФЕИ", new Vector2(headerRect.X + 20, headerRect.Y + 14),
+            UiKit.Theme.GoldBright, 2);
+        K.Text("Лавка за трофеи — награда за боссов и великие дела",
+            new Vector2(headerRect.X + 20, headerRect.Y + 48),
+            UiKit.Theme.TextDim, 4, shadow: false);
+        string trophText = $"Трофеи: {player.Trophies}";
+        K.Text(trophText,
+            new Vector2(headerRect.Right - 60 - K.FontWidth(trophText, 3),
+                headerRect.Y + 24), UiKit.Theme.Gold, 3);
+
+        var closeRect = new Rectangle(panel.Right - 44, panel.Y + 12, 32, 32);
+        bool close = false;
+        if (K.Button(closeRect, "×", size: 3)) close = true;
+
+        int contentY = headerRect.Bottom + UiKit.Gap;
+        int contentH = panel.Bottom - contentY - 34;
+        int listW = 520;
+        int listX = panel.X + UiKit.Pad;
+        int detailX = listX + listW + UiKit.Gap;
+        int detailW = panel.Right - UiKit.Pad - detailX;
+
+        int buyIndex = -1;
+        ShopSystem.TrophyOffer? hovered = null;
+
+        var listRect = new Rectangle(listX, contentY, listW, contentH);
+        K.Section(listRect, "Товары за трофеи");
+
+        var offers = ShopSystem.TrophyOffers;
+        int rowH = 48;
+        int innerY = listRect.Y + 30;
+        for (int i = 0; i < offers.Length; i++)
+        {
+            var offer = offers[i];
+            bool owned = offer.Key == "gold_glyph" && player.GoldGlyph;
+            bool maxed = offer.Key == "quickbar_slot"
+                && player.QuickbarExtra >= Player.QuickbarExtraMax;
+            bool dim = owned || maxed;
+            bool afford = player.Trophies >= offer.Cost;
+            var rowRect = new Rectangle(listRect.X + 8, innerY + i * (rowH + 4),
+                listRect.Width - 16, rowH);
+
+            string trailing = dim
+                ? owned ? "уже активно" : "максимум"
+                : $"{offer.Cost} троф.";
+            K.Row(rowRect, $"{i + 1}. {offer.Name}", trailing,
+                selected: false, enabled: !dim);
+            K.Text(offer.Desc,
+                new Vector2(rowRect.X + 10, rowRect.Y + 28),
+                dim ? UiKit.Theme.TextMuted : UiKit.Theme.TextDim, 4, shadow: false);
+            if (!dim && !afford)
+                K.Text("не хватает трофеев",
+                    new Vector2(rowRect.Right - K.FontWidth("не хватает трофеев", 4) - 10,
+                        rowRect.Y + 28), UiKit.Theme.Danger, 4, shadow: false);
+
+            if (!dim && K.Hoverable(rowRect))
+            {
+                hovered = offer;
+                if (K.Clicked(rowRect)) buyIndex = i;
+            }
+        }
+
+        // ── Правая панель: описание оффера ──
+        var detailRect = new Rectangle(detailX, contentY, detailW, contentH);
+        K.Section(detailRect, "Описание");
+        if (hovered != null)
+        {
+            int dx = detailRect.X + 12, dy = detailRect.Y + 32;
+            K.Text(hovered.Name, new Vector2(dx, dy), UiKit.Theme.GoldBright, 3);
+            dy += 36;
+            foreach (var line in Wrap(hovered.Desc, detailRect.Width - 24, Fonts.Small))
+            {
+                _sb.DrawString(Fonts.Small, line, new Vector2(dx, dy), UiKit.Theme.Text);
+                dy += 20;
+            }
+            dy += 8;
+            K.Text($"Цена: {hovered.Cost} трофеев",
+                new Vector2(dx, dy), player.Trophies >= hovered.Cost
+                    ? UiKit.Theme.GoldBright : UiKit.Theme.Danger, 4, shadow: false);
+        }
+        else
+        {
+            K.TextCentered("Наведите курсор на товар,\nчтобы увидеть описание",
+                new Rectangle(detailRect.X, detailRect.Y + 40, detailRect.Width, 80),
+                UiKit.Theme.TextMuted, 4);
+        }
+
+        K.TextCentered("Клик / 1–4 — купить за трофеи · Esc — выход",
+            new Rectangle(panel.X, panel.Bottom - 30, panel.Width, 24),
+            UiKit.Theme.TextMuted, 4);
+
+        K.End();
+        K.EndInputFrame();
+        return new ShopAction(buyIndex, -1, false, false, close);
+    }
+
     /// <summary>Правая панель: характеристики, цена, сравнение с надетым.</summary>
     private void DrawDetail(GameController game, Rectangle r, string key, int price, bool buy)
     {
@@ -246,6 +359,21 @@ public class ShopScreen
             foreach (var (lbl, val) in ExtraStats(it))
             {
                 K.Text($"{lbl} {val:+0;-0}", new Vector2(x, y), UiKit.Theme.Xp, 4, shadow: false);
+                y += 20;
+            }
+
+            // Аффиксы редкости (редкий/мастерский лут)
+            foreach (var (stat, val) in ItemData.ParseAffixes(key))
+            {
+                K.Text(ItemData.FormatAffix(stat, val), new Vector2(x, y),
+                    UiKit.Theme.Xp, 4, shadow: false);
+                y += 20;
+            }
+            int affixRarity = ItemData.AffixRarityOf(key);
+            if (affixRarity > 0)
+            {
+                K.Text("Редкость: " + (affixRarity == 2 ? "мастерская" : "редкая"),
+                    new Vector2(x, y), UiKit.Theme.Gold, 4, shadow: false);
                 y += 20;
             }
 

@@ -72,6 +72,16 @@ public class ItemRenderer
                 break;
         }
 
+        // Рамка аффиксной редкости (редкий — синяя, мастерский — оранжевая).
+        int affixRarity = ItemData.AffixRarityOf(itemKey);
+        if (affixRarity > 0 && ItemData.AffixColors.TryGetValue(affixRarity, out var frame))
+        {
+            canvas.FillRect(0, 0, IconSize, 1, frame);
+            canvas.FillRect(0, IconSize - 1, IconSize, 1, frame);
+            canvas.FillRect(0, 0, 1, IconSize, frame);
+            canvas.FillRect(IconSize - 1, 0, 1, IconSize, frame);
+        }
+
         tex = canvas.ToTexture(_device);
         _cache[itemKey] = tex;
         return tex;

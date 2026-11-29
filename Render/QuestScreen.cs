@@ -82,15 +82,74 @@ public class QuestScreen
             DrawQuestRows(game, completed, rect,
                 selectedIndexOffset: available.Count, trailing: "Enter — сдать!",
                 trailingColor: UiKit.Theme.Xp);
+            y = rect.Bottom + UiKit.Gap;
         }
 
+        // ── Контракты ремесленника (C2 #9): 3 в пуле, срок 2 игровых дня ──
+        y = DrawContracts(game, panel, y, contentBottom);
+
         // ── Подсказка внизу ──
-        K.TextCentered("↑/↓: выбор   Enter: принять/сдать   Esc: закрыть",
+        K.TextCentered("↑/↓: выбор   Enter: принять/сдать   Клик: контракт   Esc: закрыть",
             new Rectangle(panel.X, panel.Bottom - 28, panel.Width, 22),
             UiKit.Theme.TextMuted, 4, shadow: false);
 
         K.End();
         K.EndInputFrame();
+    }
+
+    /// <summary>
+    /// Контракты: офферы (клик — принять, срок 2 дня) и принятые (клик —
+    /// сдать при полном прогрессе; просрочка проваливает контракт).
+    /// Возвращает Y после секции.
+    /// </summary>
+    private int DrawContracts(GameController game, Rectangle panel, int y, int contentBottom)
+    {
+        var contracts = game.Quests.Contracts;
+        if (contracts.Count == 0 || y + 90 > contentBottom) return y;
+
+        var rect = new Rectangle(panel.X + 20, y, panel.Width - 40,
+            Math.Min(panel.Bottom - 40 - y, 26 + contracts.Count * 52 + 6));
+        if (rect.Height < 80) return y;
+        K.Section(rect, "Контракты ремесленника");
+
+        int ry = rect.Y + 30;
+        int rowH = 48;
+        foreach (var c in contracts)
+        {
+            if (ry + rowH > rect.Bottom) break;
+            var rowRect = new Rectangle(rect.X + 8, ry, rect.Width - 16, rowH);
+            int progress = game.Quests.ContractProgress(c, game.Player.Inventory);
+
+            if (!c.Accepted)
+            {
+                K.Row(rowRect, c.Name, $"+{c.Gold} з. +{c.Xp} XP",
+                    selected: false, enabled: true);
+                _sb.DrawString(Fonts.Small, $"Доставить {c.Count} шт. — клик: принять (срок 2 дня)",
+                    new Vector2(rowRect.X + 10, ry + 28), UiKit.Theme.TextDim);
+                if (K.Hoverable(rowRect) && K.Clicked(rowRect))
+                    game.AcceptContract(contracts.IndexOf(c));
+            }
+            else
+            {
+                bool ready = progress >= c.Count;
+                bool overdue = game.DaysPlayed > c.DeadlineDay;
+                string trailing = overdue ? "ПРОСРОЧЕН"
+                    : ready ? "Готов — клик: сдать!"
+                    : $"Сдать: {progress}/{c.Count}";
+                K.Row(rowRect, c.Name, trailing,
+                    selected: false, enabled: true);
+                _sb.DrawString(Fonts.Small,
+                    $"Осталось дней: {Math.Max(0, c.DaysLeft(game.DaysPlayed))} · " +
+                    $"{ItemData.DisplayName(c.Item)} {progress}/{c.Count}",
+                    new Vector2(rowRect.X + 10, ry + 28),
+                    overdue ? UiKit.Theme.Danger : UiKit.Theme.TextDim);
+                if (!overdue && ready && K.Hoverable(rowRect) && K.Clicked(rowRect))
+                    game.TurnInContract(contracts.IndexOf(c));
+            }
+
+            ry += rowH + 4;
+        }
+        return rect.Bottom + UiKit.Gap;
     }
 
     /// <summary>Прямоугольник секции по числу строк.</summary>
@@ -240,12 +299,18 @@ public class QuestScreen
             ("Время", $"{mins}:{secs:D2}"),
             ("Убито мобов", game.KillsTotal.ToString()),
             ("Боссов", game.BossKills.ToString()),
+            ("Элит убито", game.EliteKilled.ToString()),
+            ("Чемпионов", game.ChampionKilled.ToString()),
+            ("Смертей", game.Deaths.ToString()),
             ("Уровень", game.Player.Level.ToString()),
             ("Глубина", game.Depth.ToString()),
+            ("Дней прожито", game.DaysPlayed.ToString()),
+            ("Пройдено шагов", game.Player.StepCounter.ToString()),
             ("Золото сейчас", game.Player.Gold.ToString()),
             ("Золото добыто", game.GoldEarned.ToString()),
             ("Зелий", game.PotionsUsed.ToString()),
             ("Крафтов", game.ItemsCrafted.ToString()),
+            ("Предметов поднято", game.ItemsLooted.ToString()),
             ("Квестов сдано", game.QuestsDone.ToString()),
             ("Квестов активно", questsActive.ToString()),
         };

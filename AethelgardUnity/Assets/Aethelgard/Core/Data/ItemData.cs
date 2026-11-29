@@ -168,11 +168,17 @@ using System;
             var (baseKey, lvl) = ParseItemKey(fullKey);
             var def = Get(baseKey);
             string name = def?.Name ?? baseKey ?? "?";
-            return lvl > 0 ? $"{name} +{lvl}" : name;
+            if (lvl > 0) name = $"{name} +{lvl}";
+            int affix = AffixRarityOf(fullKey);
+            if (affix > 0 && AffixNames.TryGetValue(affix, out var suffix))
+                name = $"{name} {suffix}";
+            return name;
         }
     
         public static Color DisplayColor(string? fullKey)
         {
+            int affix = AffixRarityOf(fullKey);
+            if (affix > 0 && AffixColors.TryGetValue(affix, out var ac)) return ac;
             var (baseKey, lvl) = ParseItemKey(fullKey);
             if (RarityColors.TryGetValue(lvl, out var c) && c.HasValue) return c.Value;
             return Get(baseKey)?.Color ?? new Color(200, 200, 200);
@@ -181,7 +187,8 @@ using System;
         public static int SellPrice(string? fullKey)
         {
             var (baseKey, lvl) = ParseItemKey(fullKey);
-            return (Get(baseKey)?.Sell ?? 0) + lvl * 10;
+            // Аффиксные предметы дороже в продаже: редкий +20, мастерский +40.
+            return (Get(baseKey)?.Sell ?? 0) + lvl * 10 + AffixRarityOf(fullKey) * 20;
         }
     
         /// <summary>Python item_category — craft tab / skill category.</summary>
@@ -248,6 +255,153 @@ using System;
             def.Kind is ItemType.Weapon or ItemType.Armor or ItemType.Helmet or ItemType.Leggings or ItemType.Boots;
     
         public static bool IsStackable(Def def) => !IsEquipment(def);
+    
+        // ── Аффиксная редкость (редкий/мастерский лут поверх качества крафта) ──
+        // Только снаряжение (нестекуемое). Значения аффиксов кодируются в ХВОСТЕ
+        // ключа предмета после «#» — формат «base+Q#r|m:stat=val[,stat=val]»
+        // (пример «sword+1#r:hp=12,crit=0.04»). Так аффиксы едут вместе с
+        // предметом через инвентарь/экипировку/сейв/пол (ключи строками) без
+        // отдельной карты на игроке; ParseItemKey уже отбрасывает «#…».
+        public static readonly Dictionary<int, Color> AffixColors = new()
+        {
+            [1] = new Color(120, 180, 255),  // редкий — синий
+            [2] = new Color(255, 170, 60),   // мастерский — оранжевый
+        };
+    
+        public static readonly Dictionary<int, string> AffixNames = new()
+        {
+            [1] = "(редкий)",
+            [2] = "(мастерский)",
+        };
+    
+        /// <summary>Сериализуемый аффикс {key, val} (List&lt;AffixSave&gt; в JSON).</summary>
+        public class AffixSave
+        {
+            public string Key = "";
+            public double Val;
+        }
+    
+        /// <summary>Пул аффиксов: (стат, min, max); «stat» — случайный из
+        /// str/vit/agi/luk/int с фикс. значением.</summary>
+        public static readonly (string Stat, double Min, double Max)[] AffixPool =
+        {
+            ("hp", 8, 15), ("atk", 2, 3), ("df", 1, 2),
+            ("crit", 0.03, 0.05), ("dodge", 0.03, 0.05),
+            ("lifesteal", 0.05, 0.08), ("gold_pct", 0.10, 0.20),
+            ("xp_pct", 0.10, 0.20), ("mana", 10, 15),
+            ("stat", 2, 2),
+        };
+    
+        private static readonly string[] AffixStats = { "str", "vit", "agi", "luk", "int" };
+    
+        private static int _affixSeq = Environment.TickCount;
+    
+        /// <summary>Бросок аффиксной редкости: мастерский 2%, редкий 8%
+        /// (у босса шансы ×2), обычный — остальное.</summary>
+        public static int RollAffixRarity(bool boss = false)
+        {
+            double mul = boss ? 2.0 : 1.0;
+            double r = LootRng.NextDouble();
+            if (r < 0.02 * mul) return 2;
+            if (r < 0.10 * mul) return 1;
+            return 0;
+        }
+    
+        /// <summary>Случайные аффиксы (count штук, без повторов): значение из
+        /// [min,max] — целые равномерно, доли — до 2 знаков.</summary>
+        public static List<AffixSave> RollAffixes(int count)
+        {
+            var order = new List<int>(AffixPool.Length);
+            for (int i = 0; i < AffixPool.Length; i++) order.Add(i);
+            for (int i = order.Count - 1; i > 0; i--)
+            {
+                int j = Rng.Next(i + 1);
+                (order[i], order[j]) = (order[j], order[i]);
+            }
+            var result = new List<AffixSave>();
+            foreach (int idx in order.Take(Math.Clamp(count, 0, AffixPool.Length)))
+            {
+                var (stat, min, max) = AffixPool[idx];
+                string statKey = stat == "stat" ? AffixStats[Rng.Next(AffixStats.Length)] : stat;
+                double val = stat is "crit" or "dodge" or "lifesteal" or "gold_pct" or "xp_pct"
+                    ? Math.Round(min + Rng.NextDouble() * (max - min), 2)
+                    : Rng.Next((int)min, (int)max + 1);
+                result.Add(new AffixSave { Key = statKey, Val = val });
+            }
+            return result;
+        }
+    
+        /// <summary>Ключ аффиксного предмета: «base+Q#r|m:stat=val,…».
+        /// Уникальность стека — счётчик+сид в _affixSeq.</summary>
+        public static string MakeAffixKey(string baseKey, int quality, int affixRarity)
+        {
+            var affixes = RollAffixes(affixRarity);
+            string body = string.Join(",", affixes.Select(a =>
+                $"{a.Key}={a.Val.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}"));
+            string q = quality > 0 ? $"+{quality}" : "";
+            int seq = _affixSeq++;
+            return $"{baseKey}{q}#{(affixRarity >= 2 ? "m" : "r")}:{body}~{seq}";
+        }
+    
+        /// <summary>Аффиксная редкость ключа: 0 обычный, 1 редкий, 2 мастерский.</summary>
+        public static int AffixRarityOf(string? fullKey)
+        {
+            if (string.IsNullOrEmpty(fullKey)) return 0;
+            int hash = fullKey.IndexOf('#');
+            if (hash < 0 || hash + 1 >= fullKey.Length) return 0;
+            return fullKey[hash + 1] switch
+            {
+                'm' => 2,
+                'r' => 1,
+                _ => 0,
+            };
+        }
+    
+        /// <summary>Разбор аффиксов из хвоста ключа «#r|m:stat=val,…»
+        /// (виртуальные стеки «key#3» не аффиксные — пусто).</summary>
+        public static List<(string Stat, double Val)> ParseAffixes(string? fullKey)
+        {
+            var result = new List<(string, double)>();
+            if (string.IsNullOrEmpty(fullKey)) return result;
+            int hash = fullKey.IndexOf('#');
+            if (hash < 0 || hash + 1 >= fullKey.Length) return result;
+            char kind = fullKey[hash + 1];
+            if (kind != 'r' && kind != 'm') return result;
+            foreach (var part in fullKey[(hash + 2)..].Split('~')[0].Split(':', ','))
+            {
+                int eq = part.IndexOf('=');
+                if (eq <= 0) continue;
+                if (!double.TryParse(part[(eq + 1)..].Trim(),
+                        System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture, out double val)) continue;
+                result.Add((part[..eq].Trim(), val));
+            }
+            return result;
+        }
+    
+        /// <summary>Строка аффикса для тултипа: «+12 HP», «+4% крита», …</summary>
+        public static string FormatAffix(string stat, double val)
+        {
+            int pct = (int)Math.Round(val * 100);
+            return stat switch
+            {
+                "hp" => $"+{val} HP",
+                "atk" => $"+{val} ATK",
+                "df" => $"+{val} DEF",
+                "mana" => $"+{val} маны",
+                "crit" => $"+{pct}% крита",
+                "dodge" => $"+{pct}% уклонения",
+                "lifesteal" => $"+{pct}% вампиризма",
+                "gold_pct" => $"+{pct}% золота",
+                "xp_pct" => $"+{pct}% опыта",
+                "str" => $"+{val} STR",
+                "vit" => $"+{val} VIT",
+                "agi" => $"+{val} AGI",
+                "luk" => $"+{val} LUK",
+                "int" => $"+{val} INT",
+                _ => $"+{val} {stat}",
+            };
+        }
     
         private static readonly Random LootRng = new();
     

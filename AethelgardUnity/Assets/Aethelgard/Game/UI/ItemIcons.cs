@@ -28,16 +28,18 @@ using Aethelgard.Render;
         /// Спрайт иконки предмета: PNG из Resources/ItemIcons/{baseKey} или
         /// процедурная отрисовка по категории Def. itemKey может быть полным
         /// («sword+2», стек «key#3») — суффиксы редкости/стека отсекает
-        /// ItemData.ParseItemKey, иконка одна на базовый предмет.
+        /// ItemData.ParseItemKey, иконка одна на базовый предмет. rarity
+        /// (аффиксная редкость 0/1/2 — ItemData.AffixRarityOf(key)) рисует
+        /// рамку цвета редкости: редкий — синяя, мастерский — оранжевая.
         /// </summary>
-        public static Sprite? Get(string? itemKey, int size = IconSize)
+        public static Sprite? Get(string? itemKey, int size = IconSize, int rarity = 0)
         {
             var (baseKey, _) = ItemData.ParseItemKey(itemKey);
             if (baseKey == null || size <= 0) return null;
-            string cacheKey = $"{baseKey}_{size}";
+            string cacheKey = $"{baseKey}_{size}_{rarity}";
             // Unity-null: спрайт мог быть уничтожен в прошлом Play
             if (_cache.TryGetValue(cacheKey, out var sp) && sp != null) return sp;
-            sp = LoadPng(baseKey) ?? MakeProcedural(baseKey, size);
+            sp = LoadPng(baseKey) ?? MakeProcedural(baseKey, size, rarity);
             _cache[cacheKey] = sp;
             return sp;
         }
@@ -49,13 +51,13 @@ using Aethelgard.Render;
         /// Image (пустой слот хотбара остаётся с цифрой).
         /// </summary>
         public static Image Attach(Transform parent, string? itemKey,
-            int x, int y, int w, int h, string name = "ItemIcon")
+            int x, int y, int w, int h, string name = "ItemIcon", int rarity = 0)
         {
             var go = UiKit.Node(name, null);
             UiKit.Place(go, parent, x, y, w, h);
             var img = go.AddComponent<Image>();
             img.raycastTarget = false;
-            var sp = Get(itemKey, Math.Max(w, h));
+            var sp = Get(itemKey, Math.Max(w, h), rarity);
             if (sp == null) img.enabled = false;
             else img.sprite = sp;
             return img;
@@ -76,7 +78,7 @@ using Aethelgard.Render;
                 new Rect(0, 0, tex.width, tex.height), Vector2.one * 0.5f, 100f);
         }
 
-        private static Sprite MakeProcedural(string baseKey, int size)
+        private static Sprite MakeProcedural(string baseKey, int size, int rarity = 0)
         {
             var def = ItemData.Get(baseKey);
             var canvas = new PixelCanvas(IconSize, IconSize);
@@ -99,6 +101,17 @@ using Aethelgard.Render;
                     case ItemData.ItemType.Key: DrawKey(canvas, def); break;
                     default: DrawUnknown(canvas, def.Color.U()); break;
                 }
+
+            // Рамка аффиксной редкости (порт Render/ItemRenderer.cs) — только
+            // для процедурной отрисовки; PNG-арт художника не портим.
+            if (ItemData.AffixColors.TryGetValue(rarity, out var frame))
+            {
+                var f = frame.U();
+                canvas.FillRect(0, 0, IconSize, 1, f);
+                canvas.FillRect(0, IconSize - 1, IconSize, 1, f);
+                canvas.FillRect(0, 0, 1, IconSize, f);
+                canvas.FillRect(IconSize - 1, 0, 1, IconSize, f);
+            }
 
             return Sprite.Create(ToTexture(canvas, size), new Rect(0, 0, size, size),
                 Vector2.one * 0.5f, 100f, 0, SpriteMeshType.FullRect, Vector4.zero);

@@ -46,9 +46,9 @@ using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
         private Text _locName = null!;
         private Text _points = null!;
         private Text _gold = null!;
-        private readonly Text[] _hotbar = new Text[10];
-        private readonly Image[] _hotbarFill = new Image[10];
-        private readonly Image?[] _hotbarIcon = new Image?[10];
+        private readonly Text[] _hotbar = new Text[14];
+        private readonly Image[] _hotbarFill = new Image[14];
+        private readonly Image?[] _hotbarIcon = new Image?[14];
         private readonly Button[] _toolbar = new Button[6];
         private Text _log = null!;
         private RawImage _minimap = null!;
@@ -105,16 +105,18 @@ using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
             _log = UiKit.Label(lt, 10, 30, 1920 - 444, HudH - 44, "", _t.SmallSize, _t.ColText, _t,
                 TextAnchor.UpperLeft, "LogText");
 
-            // ── Хотбар: 10 слотов 44px gap 6, по центру над HUD ──
+            // ── Хотбар: 10 слотов 44px gap 6 (база, QuickbarSlots) + 4
+            // докупаемых у старейшины (QuickbarExtra, скрыты до покупки) ──
             const int slot = 44, gap = 6;
-            int totalW = 10 * slot + 9 * gap;
+            const int maxSlots = 14;
+            int totalW = maxSlots * slot + (maxSlots - 1) * gap;
             int hx = (1920 - totalW) / 2;
             int hy = HudTop - 52;
             var hotbarBg = UiKit.Node("Hotbar", null);
             UiKit.Place(hotbarBg, Root, hx - 6, hy - 6, totalW + 12, slot + 12);
             UiKit.Img(hotbarBg, _t.HotbarContainer);
             UiKit.Frame((RectTransform)hotbarBg.transform, _t.HotbarBorder, 1);
-            for (int i = 0; i < 10; i++)
+            for (int i = 0; i < maxSlots; i++)
             {
                 var s = UiKit.Slot(hotbarBg.transform, 6 + i * (slot + gap), 6, slot, _t, "Hotbar" + i);
                 UiKit.Frame((RectTransform)s.transform, _t.HotbarBorder, 1);
@@ -126,6 +128,7 @@ using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
                     _t.Gold, _t, TextAnchor.MiddleCenter, "Item");
                 _hotbar[i] = txt;
                 _hotbarFill[i] = s.GetComponent<Image>();
+                if (i >= 10) s.SetActive(false); // докупленные — скрыты
             }
 
             // ── Кнопки интерфейса в полосе HUD (реальные биндинги Core) ──
@@ -251,16 +254,22 @@ using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
             _points.text = p.FreePoints > 0 || p.SkillPoints > 0
                 ? $"Очки: {p.FreePoints} · Навыки: {p.SkillPoints}" : "";
 
-            for (int i = 0; i < 10 && i < p.Quickbar.Length; i++)
+            for (int i = 0; i < _hotbar.Length && i < p.Quickbar.Length; i++)
             {
+                // Слоты хотбара: база 10 + докупленные (QuickbarExtra) видны,
+                // остальное скрыто. Иконка — с рамкой аффиксной редкости.
+                bool visible = i < p.HotbarSlots;
+                var slotGo = _hotbar[i].transform.parent.gameObject;
+                if (slotGo != null) slotGo.SetActive(visible);
+                if (!visible) continue;
                 var key = p.Quickbar[i];
-                if (key != null && ItemData.Get(key) != null)
+                if (key != null && ItemData.Get(ItemData.ParseItemKey(key).Base) != null)
                 {
                     _hotbar[i].text = ""; // иконка вместо названия
                     if (_hotbarIcon[i] is { } icon)
                     {
                         icon.enabled = true;
-                        icon.sprite = ItemIcons.Get(key, 32);
+                        icon.sprite = ItemIcons.Get(key, 32, ItemData.AffixRarityOf(key));
                     }
                 }
                 else

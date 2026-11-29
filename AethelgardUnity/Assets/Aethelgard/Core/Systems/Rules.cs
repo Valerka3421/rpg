@@ -169,11 +169,13 @@ using System;
     
             // Drops (таблица MONSTER_DROPS по глифу + BOSS_DROPS).
             // drop_pct из узлов/класса повышает шанс каждой строки таблицы.
+            // Снаряжение может выпасть аффиксным (редкий/мастерский,
+            // у босса шанс ×2) — AddLootItem крутит бросок при подборе.
             string monsterKey = !string.IsNullOrEmpty(monster.MonsterKey)
                 ? monster.MonsterKey : def?.Key ?? "";
             foreach (var drop in DungeonGen.RollDrops(
                          monsterKey, monster.Ch, depth, killer.Effect("drop_pct")))
-                killer.AddItem(drop, 1);
+                killer.AddLootItem(drop, 1, boss: monster.Boss);
     
             // Mana crystal: шанс 8% с любого моба (размер по max_hp)
             var crystal = MonsterData.RollManaCrystal(monster);
@@ -508,20 +510,22 @@ using System;
         {
             if (dungeon.TileAt(x, y) != Tile.Chest) return null;
     
-            // Pre-generated loot (по стекам из ChestLoot или единичный Items-ключ)
+            // Pre-generated loot (по стекам из ChestLoot или единичный Items-ключ).
+            // Снаряжение из сундуков может получить аффиксную редкость
+            // (AddLootItem: редкий 8%, мастерский 2%).
             string? lootKey = null;
             if (dungeon.ChestLoot.TryGetValue((x, y), out var lootStack))
             {
                 foreach (var (key, count) in lootStack)
                 {
-                    if (count > 0) player.AddItem(key, count);
+                    if (count > 0) player.AddLootItem(key, count);
                     lootKey = key;
                 }
                 dungeon.ChestLoot.Remove((x, y));
             }
             else if (dungeon.Items.TryGetValue((x, y), out var key2))
             {
-                player.AddItem(key2, 1);
+                player.AddLootItem(key2, 1);
                 lootKey = key2;
             }
     

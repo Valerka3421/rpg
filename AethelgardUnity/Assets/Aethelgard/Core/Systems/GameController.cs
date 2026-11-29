@@ -27,6 +27,18 @@ using System;
     /// </summary>
     public partial class GameController
     {
+        // ── Хотбар: клавиши слотов. База — 1–8; слоты 9 и 0 доступны всегда
+        // (Unity HUD рисует 10), слоты 11–14 (QuickbarExtra) — кликами в Unity.
+        private static readonly Keys[] HotbarKeys =
+        {
+            Keys.D1, Keys.D2, Keys.D3, Keys.D4,
+            Keys.D5, Keys.D6, Keys.D7, Keys.D8, Keys.D9, Keys.D0,
+        };
+
+        /// <summary>Сколько слотов хотбара управляется клавиатурой.</summary>
+        private int HotbarKeyCount() =>
+            Math.Min(Player.HotbarSlots, HotbarKeys.Length);
+
         public Dungeon Overworld;
         public Dungeon Dungeon;
         public Dungeon CurrentMap =>
@@ -104,9 +116,19 @@ using System;
         // Run statistics (Tab) — parity python run_summary (game.run_summary)
         public int KillsTotal, GoldEarned, ItemsCrafted, QuestsDone;
         public int BossKills, PotionsUsed;
+        // C2 #5: Deaths — смерти игрока, ItemsLooted — подобранные предметы,
+        // DaysPlayed — игровых дней (сутки из Config.TimeOfDay),
+        // EliteKilled — элитки, ChampionKilled — запас под волны чемпионов.
+        public int Deaths, ItemsLooted, DaysPlayed = 1, EliteKilled, ChampionKilled;
+        private float _prevTimeOfDay = 9f;      // для ловли смены суток
+        private int _lastGold;                  // дельта золота → GoldEarned
+        private DateTime _goldRunStart;
         public Dictionary<string, int> KillsByCh = new();
         public DateTime RunStart = DateTime.Now;
         public bool Victory;
+
+        // Трофейный магазин старейшины (C2 #4): Shop-экран в режиме «Трофеи».
+        public bool TrophyShopMode = false;
 
         // Active dungeon shop (торговец на этаже)
         public Entity? DungeonMerchant;
@@ -168,8 +190,18 @@ using System;
             RunStart = DateTime.Now;
             KillsTotal = 0; BossKills = 0; PotionsUsed = 0;
             GoldEarned = 0; ItemsCrafted = 0; QuestsDone = 0;
+            Deaths = 0; ItemsLooted = 0; EliteKilled = 0; ChampionKilled = 0;
+            DaysPlayed = 1;
+            _prevTimeOfDay = Config.TimeOfDay;
+            _lastGold = Player.Gold;
+            _goldRunStart = RunStart;
             KillsByCh.Clear();
             _floorCache.Clear();
+            TrophyShopMode = false;
+
+            // Контракты ремесленника: новый пул из 3 офферов
+            Quests.Contracts.Clear();
+            Quests.EnsureContracts(0);
 
             // Initialize craft levels
             Player.CraftLevels["blacksmith"] = 1;
@@ -430,10 +462,11 @@ using System;
             // Active skills: F1–F4, F6–F8, F10
             TryCastSkillKey(keys, prevKeys);
 
-            // Hotbar 1–8: use assigned item
-            for (int i = 0; i < 8; i++)
+            // Хотбар: 1–8 базово, слоты 9–0 — докупленные у старейшины
+            // (QuickbarExtra, HotbarSlots 10..14; выше 10 — кликами в Unity).
+            for (int i = 0; i < HotbarKeyCount(); i++)
             {
-                var key = Keys.D1 + i;
+                var key = HotbarKeys[i];
                 if (keys.IsKeyDown(key) && !prevKeys.IsKeyDown(key)
                     && ScreenMode == Screens.Game)
                 {
@@ -656,6 +689,7 @@ using System;
                 if (!rec.Has) continue;
                 var hit = HarvestSystem.Hit(CurrentMap, Player, x, y, Player.Atk);
                 if (hit == null) continue;
+                ItemsLooted += hit.Items.Sum(i => i.Count);
                 string gained = string.Join(", ", hit.Items.Select(i => $"{ItemData.DisplayName(i.Key)} ×{i.Count}"));
                 ShowMessage(hit.Done ? $"Собрано: {gained}" : $"{hit.Name}: {hit.Hp}/{hit.MaxHp}");
                 Audio?.Play("pickup");
@@ -795,23 +829,23 @@ using System;
                 }
             }
 
-            // Shift+1–8: назначить предмет в хотбар
+            // Shift+1–8 (и 9/0 при расширении хотбара): назначить предмет
             bool shift = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift);
             if (shift)
             {
-                for (int i = 0; i < 8; i++)
+                for (int i = 0; i < HotbarKeyCount(); i++)
                 {
-                    var key = Keys.D1 + i;
+                    var key = HotbarKeys[i];
                     if (keys.IsKeyDown(key) && !prevKeys.IsKeyDown(key))
                         AssignQuickbarFromInventory(i);
                 }
                 return;
             }
 
-            // Number keys 1-8: use/equip item in slot
-            for (int i = 0; i < 8; i++)
+            // Number keys: use/equip item in slot (1–8 базово, 9/0 — при +слотах)
+            for (int i = 0; i < HotbarKeyCount(); i++)
             {
-                var key = Keys.D1 + i;
+                var key = HotbarKeys[i];
                 if (keys.IsKeyDown(key) && !prevKeys.IsKeyDown(key))
                 {
                     UseItemByIndex(i);
@@ -863,10 +897,22 @@ using System;
         }
 
         /// <summary>
-        /// Handle input in shop mode.
+        /// Handle input in shop mode. В режиме трофейного магазина старейшины
+        /// (TrophyShopMode) клавиши 1–4 покупают трофейные товары.
         /// </summary>
         private void HandleShopInput(KeyboardState keys, KeyboardState prevKeys)
         {
+            if (TrophyShopMode)
+            {
+                for (int i = 0; i < ShopSystem.TrophyOffers.Length; i++)
+                {
+                    var key = Keys.D1 + i;
+                    if (keys.IsKeyDown(key) && !prevKeys.IsKeyDown(key))
+                        ElderTrophyBuy(i);
+                }
+                return;
+            }
+
             // S: toggle buy/sell
             if (keys.IsKeyDown(Keys.S) && !prevKeys.IsKeyDown(Keys.S))
             {
@@ -915,6 +961,101 @@ using System;
             ShopPage = 0;
             ShowMessage($"Ассортимент обновлён (-{price} золота)");
         }
+
+        // ── Трофейный магазин старейшины (C2 #4): покупки за Player.Trophies ──
+        private static readonly Random TrophyRng = new();
+
+        /// <summary>Открыть трофейную лавку старейшины (T у Алдоса).</summary>
+        public void OpenTrophyShop()
+        {
+            DungeonShopMode = false;
+            ActiveShopNpc = null;
+            TrophyShopMode = true;
+            ShopSubMode = "buy";
+            ShopPage = 0;
+            ScreenMode = Screens.Shop;
+        }
+
+        /// <summary>Реролл стока торговца ТЕКУЩЕЙ глубины за 1 трофей.</summary>
+        public void TrophyRerollStock()
+        {
+            var map = CurrentMap;
+            map.MerchantStock = RecipeData.MakeShopStock(Math.Max(1, Depth));
+            ShopPage = 0;
+        }
+
+        /// <summary>
+        /// Покупка в трофейном магазине: Золотой глиф (3), +1 слот хотбара (2),
+        /// реролл магазина (1), древний чертёж (5). Проверяет Trophies.
+        /// </summary>
+        public void ElderTrophyBuy(int index)
+        {
+            var offers = ShopSystem.TrophyOffers;
+            if (index < 0 || index >= offers.Length) return;
+            var offer = offers[index];
+
+            if (Player.Trophies < offer.Cost)
+            {
+                ShowMessage($"Нужно трофеев: {offer.Cost} (есть {Player.Trophies}).");
+                Audio?.Play("error");
+                return;
+            }
+
+            switch (offer.Key)
+            {
+                case "gold_glyph":
+                    if (Player.GoldGlyph)
+                    {
+                        ShowMessage("Золотой глиф уже активен.");
+                        return;
+                    }
+                    Player.GoldGlyph = true;
+                    Player.Trophies -= offer.Cost;
+                    ShowMessage("Золотой глиф активирован: вы сияете золотом!");
+                    break;
+
+                case "quickbar_slot":
+                    if (Player.QuickbarExtra >= Player.QuickbarExtraMax)
+                    {
+                        ShowMessage($"Хотбар расширен до максимума (+{Player.QuickbarExtraMax}).");
+                        return;
+                    }
+                    Player.QuickbarExtra++;
+                    Player.Trophies -= offer.Cost;
+                    ShowMessage($"Слотов хотбара: {Player.HotbarSlots} (+{Player.QuickbarExtra}).");
+                    break;
+
+                case "reroll_stock":
+                    Player.Trophies -= offer.Cost;
+                    TrophyRerollStock();
+                    ShowMessage("Сток торговца перегенерирован (−1 трофей).");
+                    break;
+
+                case "ancient_blueprint":
+                    var unlearned = ItemData.All.Values
+                        .Where(d => d.Kind == ItemData.ItemType.Blueprint)
+                        .Where(d => !Player.Blueprints.Contains(BlueprintTeaches(d)))
+                        .ToList();
+                    if (unlearned.Count == 0)
+                    {
+                        ShowMessage("Старейшина: все чертежи у тебя, искатель.");
+                        return;
+                    }
+                    var bp = unlearned[TrophyRng.Next(unlearned.Count)];
+                    Player.Trophies -= offer.Cost;
+                    Player.AddItem(bp.Key, 1);
+                    ItemsLooted++;
+                    ShowMessage($"Древний чертёж: {bp.Name} (изучается в инвентаре).");
+                    break;
+            }
+            Audio?.Play("pickup");
+        }
+
+        /// <summary>Какой рецепт учит предмет-чертёж (Teaches или суффикс ключа).</summary>
+        public static string BlueprintTeaches(ItemData.Def def) =>
+            !string.IsNullOrEmpty(def.Teaches)
+                ? def.Teaches
+                : def.Key.Replace("blueprint_", "");
 
         /// <summary>Переключение покупка/продажа (кнопка режима в магазине).</summary>
         public void ToggleShopMode()
@@ -1161,7 +1302,16 @@ using System;
             // Chest — open on walk
             if (tile == Tile.Chest)
             {
+                // Сколько предметов в стеке сундука — для ItemsLooted
+                int chestCount = 1;
+                if (CurrentMap.ChestLoot.TryGetValue((nx, ny), out var cl))
+                {
+                    int sum = 0;
+                    foreach (var v in cl.Values) sum += v;
+                    if (sum > 0) chestCount = sum;
+                }
                 var loot = Rules.OpenChest(CurrentMap, Player, nx, ny);
+                ItemsLooted += chestCount;
                 if (loot != null)
                     ShowMessage($"Найдено: {ItemData.DisplayName(loot)}!");
                 return;
@@ -1193,12 +1343,14 @@ using System;
                 ShowMessage("A gate to another land... (press F to travel)");
             }
 
-            // Auto-pickup items
+            // Auto-pickup items (снаряжение может подобраться аффиксным —
+            // Player.AddLootItem крутит редкость при подборе)
             if (CurrentMap.Items.TryGetValue((nx, ny), out var itemKey))
             {
-                Player.AddItem(itemKey, 1);
+                string got = Player.AddLootItem(itemKey, 1);
                 CurrentMap.Items.Remove((nx, ny));
-                ShowMessage($"Поднято: {ItemData.DisplayName(itemKey)}");
+                ItemsLooted++;
+                ShowMessage($"Поднято: {ItemData.DisplayName(got)}");
                 Audio?.Play("pickup");
                 Quests.UpdateCollect(itemKey, Player.Inventory);
             }
@@ -1603,6 +1755,8 @@ using System;
             Audio?.Play(target.Boss ? "boss" : "death_monster");
             KillsTotal++;
             if (target.Boss) BossKills++;
+            if (target.Elite) EliteKilled++;
+            // ChampionKilled — запас под систему волн (появится позже).
             KillsByCh[target.Name] = KillsByCh.GetValueOrDefault(target.Name) + 1;
 
             // Quest kill tracking
@@ -1636,6 +1790,26 @@ using System;
             //    (учитывают GameSpeed), wrap 0..24.
             Config.TimeOfDay = (Config.TimeOfDay
                 + dt * Config.GameSpeed * 24f / Config.DayLengthSec) % 24f;
+
+            // Смена суток (wrap TimeOfDay): новый игровой день — DaysPlayed
+            // и проверка просрочки контрактов (дедлайн — абсолютные дни).
+            if (Config.TimeOfDay < _prevTimeOfDay)
+            {
+                DaysPlayed++;
+                TickContracts();
+            }
+            _prevTimeOfDay = Config.TimeOfDay;
+
+            // GoldEarned — все ПОПОЛНЕНИЯ золота за забег (убийства, квесты,
+            // продажа, сундуки): считаем положительную дельту Gold за кадр.
+            if (_goldRunStart != RunStart)
+            {
+                _goldRunStart = RunStart;
+                _lastGold = Player.Gold;
+            }
+            int goldDelta = Player.Gold - _lastGold;
+            if (goldDelta > 0) GoldEarned += goldDelta;
+            _lastGold = Player.Gold;
 
             // ── Погода: таймер, смена раз в 120–300 с РЕАЛЬНОГО времени,
             //    шансы Clear/Rain/Fog = 60/25/15.
@@ -1720,6 +1894,7 @@ using System;
         private void HandlePlayerDeath()
         {
             if (Player.Alive) return;
+            Deaths++;
             bool inVillage = _worldMode == "overworld" && _currentLocation == null;
             if (inVillage)
             {
@@ -2586,16 +2761,24 @@ using System;
         public void OpenCityShop(string npcType)
         {
             ActiveShopNpc = npcType;
+            TrophyShopMode = false;
             ShopSubMode = "buy";
             ShopPage = 0;
             ScreenMode = Screens.Shop;
         }
 
         /// <summary>
-        /// Buy item from shop by index (городская лавка или торговец подземелья).
+        /// Buy item from shop by index (городская лавка, торговец подземелья
+        /// или трофейный магазин старейшины).
         /// </summary>
         public void BuyItem(int index)
         {
+            // Трофейный магазин: покупка за трофеи (ShopScreen рисует офферы).
+            if (TrophyShopMode)
+            {
+                ElderTrophyBuy(index);
+                return;
+            }
             var stock = CurrentShopStock();
             int pageStart = ShopPage * Config.ShopPageSize;
             int idx = pageStart + index;
@@ -2608,18 +2791,15 @@ using System;
         }
 
         /// <summary>
-        /// Sell item from inventory by index (цена продажи sell + rarity*10).
+        /// Sell item from inventory by index (цена продажи sell + rarity*10 +
+        /// аффиксная редкость). Золото попадает в GoldEarned через дельту в Update.
         /// </summary>
         public void SellItem(int index)
         {
             int pageStart = ShopPage * Config.ShopPageSize;
             int idx = pageStart + index;
-            int before = Player.Gold;
             if (ShopSystem.Sell(Player, idx, out string message))
-            {
-                GoldEarned += Player.Gold - before;
                 ShowMessage(message);
-            }
             else if (message.Length > 0)
                 ShowMessage(message);
         }
@@ -2698,6 +2878,65 @@ using System;
             }
         }
 
+        // ── Контракты ремесленника (C2 #9) ──
+
+        /// <summary>Тик контрактов: достроить пул и провалить просроченные
+        /// (DaysElapsed &gt; DeadlineDay) с ротацией на новый оффер.</summary>
+        public void TickContracts()
+        {
+            int depth = Math.Max(0, Depth);
+            Quests.EnsureContracts(depth);
+            foreach (var c in Quests.OverdueContracts(DaysElapsed))
+            {
+                ShowMessage($"Контракт просрочен: {ItemData.DisplayName(c.Item)} ×{c.Count}.");
+                Quests.RotateContract(c, depth);
+            }
+        }
+
+        /// <summary>Принять контракт по индексу в Quests.Contracts. Срок — 2 дня.</summary>
+        public void AcceptContract(int index)
+        {
+            int depth = Math.Max(0, Depth);
+            Quests.EnsureContracts(depth);
+            if (index < 0 || index >= Quests.Contracts.Count) return;
+            var c = Quests.Contracts[index];
+            if (c.Accepted) return;
+            if (Quests.AcceptContract(c, DaysElapsed))
+                ShowMessage($"Контракт принят: {c.Name}. Срок: 2 дня.");
+        }
+
+        /// <summary>Сдать контракт по индексу в Quests.Contracts: списывает
+        /// предметы, золото+XP, 10% шанс чертежа; ротация на новый оффер.</summary>
+        public void TurnInContract(int index)
+        {
+            if (index < 0 || index >= Quests.Contracts.Count) return;
+            var c = Quests.Contracts[index];
+            if (!c.Accepted) return;
+            if (!Quests.TurnInContract(c, Player))
+            {
+                ShowMessage($"Нужно сдать: {ItemData.DisplayName(c.Item)} ×{c.Count}.");
+                return;
+            }
+            QuestsDone++;
+            if (TrophyRng.NextDouble() < 0.10)
+            {
+                var unlearned = ItemData.All.Values
+                    .Where(d => d.Kind == ItemData.ItemType.Blueprint)
+                    .Where(d => !Player.Blueprints.Contains(BlueprintTeaches(d)))
+                    .ToList();
+                if (unlearned.Count > 0)
+                {
+                    var bp = unlearned[TrophyRng.Next(unlearned.Count)];
+                    Player.AddItem(bp.Key, 1);
+                    ItemsLooted++;
+                    ShowMessage($"Ремесленник отдал чертёж: {bp.Name}!");
+                }
+            }
+            int rewardGold = c.Gold, rewardXp = c.Xp;
+            Quests.RotateContract(c, Math.Max(0, Depth));
+            ShowMessage($"Контракт сдан: +{rewardGold} золота, +{rewardXp} опыта.");
+        }
+
         // ── Dialogue ──
 
         /// <summary>
@@ -2712,7 +2951,9 @@ using System;
             if (npc.NpcType == "quest_board")
             {
                 // Доска: фиксированные квесты + сгенерированные (до 3 на доске)
+                // + контракты ремесленника (3 оффера, ротация при сдаче/просрочке)
                 Quests.PopulateBoard();
+                Quests.EnsureContracts(Math.Max(0, Depth));
                 Quests.GeneratedBoard = QuestData.GenerateBoardQuests(
                     Math.Max(0, Depth), Math.Min(Config.MaxDepth, Depth + 4), 3,
                     Environment.TickCount);
@@ -2722,9 +2963,11 @@ using System;
 
             if (npc.NpcType == "elder")
             {
-                DialogueNpc = npc.Name;
-                DialogueText = "Приветствую, искатель приключений. Я Алдос, старейшина Этельгарда. Подземелье на северо-востоке таит большие опасности... и большие сокровища. Загляни на доску заданий, если ищешь работу.";
-                ScreenMode = Screens.Dialogue;
+                // Старейшина: трофейная лавка (вкладка «Трофеи» магазина за
+                // Player.Trophies; SP — здесь, MP-ветка отдельно).
+                ShowMessage($"Старейшина Алдос: «За трофеи ({Player.Trophies}) " +
+                    "открою тебе свою лавку».");
+                OpenTrophyShop();
                 return;
             }
 
@@ -2733,6 +2976,7 @@ using System;
                 // Торговец подземелья
                 DungeonMerchant = npc;
                 DungeonShopMode = true;
+                TrophyShopMode = false;
                 ShopSubMode = "buy";
                 ShopPage = 0;
                 ScreenMode = Screens.Shop;
@@ -2748,6 +2992,7 @@ using System;
                 int discount = CityData.FenceDiscountPercent(Player.GoblinRep);
                 DungeonShopMode = false;
                 ActiveShopNpc = "fence";
+                TrophyShopMode = false;
                 ShopSubMode = "buy";
                 ShopPage = 0;
                 ShowMessage($"Скупщик Клык: «Слышал о тебе. Убито гоблинов в деревне: " +

@@ -126,6 +126,9 @@ using System;
             // Шрамы (смерть с последствиями): дефолт 0 — старые сейвы
             // без этого поля читаются как раньше.
             public int Scar { get; set; }
+            // Трофейная лавка старейшины: косметика и купленные слоты хотбара.
+            public bool GoldGlyph { get; set; }
+            public int QuickbarExtra { get; set; }
         }
     
         public sealed class WorldData
@@ -133,6 +136,9 @@ using System;
             public string Mode { get; set; } = "overworld";
             public int Depth { get; set; }
             public string? Location { get; set; }
+            // Игровые сутки (Config.TimeOfDay): дедлайны контрактов —
+            // абсолютные дни; дефолт 0 — старые сейвы читаются как раньше.
+            public int DaysElapsed { get; set; }
         }
     
         public sealed class QuestDataSave
@@ -141,6 +147,8 @@ using System;
             public List<ActiveQuestSave> Active { get; set; } = new();
             public List<string> Completed { get; set; } = new();
             public List<string> TurnedIn { get; set; } = new();
+            // Контракты ремесленника (пул 3, ротация при сдаче/просрочке).
+            public List<ContractSave> Contracts { get; set; } = new();
         }
     
         public sealed class ActiveQuestSave
@@ -278,6 +286,7 @@ using System;
                         Mode = game.WorldMode,
                         Depth = game.Depth,
                         Location = game.CurrentMap.LocationKey,
+                        DaysElapsed = game.DaysPlayed,
                     },
                     Quests = new QuestDataSave
                     {
@@ -297,6 +306,16 @@ using System;
                         }).ToList(),
                         Completed = game.Quests.Completed.ToList(),
                         TurnedIn = game.Quests.TurnedIn.ToList(),
+                        Contracts = game.Quests.Contracts.Select(c => new ContractSave
+                        {
+                            Item = c.Item,
+                            Count = c.Count,
+                            Gold = c.Gold,
+                            Xp = c.Xp,
+                            DeadlineDay = c.DeadlineDay,
+                            Accepted = c.Accepted,
+                            Seq = c.Seq,
+                        }).ToList(),
                     },
                 };
     
@@ -470,7 +489,11 @@ using System;
                 p.Title = pd.Title ?? "";
                 p.GoblinRep = pd.GoblinRep;
                 p.Scar = pd.Scar;
+                p.GoldGlyph = pd.GoldGlyph;
+                p.QuickbarExtra = Math.Clamp(pd.QuickbarExtra, 0, Player.QuickbarExtraMax);
                 p.Recalc();
+                // Игровые сутки: дедлайны контрактов — абсолютные дни.
+                game.DaysPlayed = Math.Max(1, data.World.DaysElapsed);
     
                 // Restore floor cache
                 foreach (var fd in data.Floors)
@@ -511,7 +534,20 @@ using System;
                 }
                 game.Quests.Completed = new HashSet<string>(data.Quests.Completed);
                 game.Quests.TurnedIn = new HashSet<string>(data.Quests.TurnedIn);
-    
+
+                // Контракты ремесленника: пул из сейва, достроить до 3 офферов
+                game.Quests.Contracts = data.Quests.Contracts.Select(c => new ContractState
+                {
+                    Item = c.Item,
+                    Count = c.Count,
+                    Gold = c.Gold,
+                    Xp = c.Xp,
+                    DeadlineDay = c.DeadlineDay,
+                    Accepted = c.Accepted,
+                    Seq = c.Seq,
+                }).ToList();
+                game.TickContracts();
+
                 return true;
             }
             catch
@@ -648,6 +684,8 @@ using System;
                 Title = p.Title,
                 GoblinRep = p.GoblinRep,
                 Scar = p.Scar,
+                GoldGlyph = p.GoldGlyph,
+                QuickbarExtra = p.QuickbarExtra,
             };
         }
     
