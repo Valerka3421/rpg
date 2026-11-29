@@ -414,6 +414,43 @@ using System;
             }
         }
     
+        // ── Скорость игры (MP, #16) ──
+
+        /// <summary>Границы множителя скорости серверных часов.</summary>
+        public const float MinSpeed = 0.25f;
+        public const float MaxSpeed = 4f;
+
+        /// <summary>
+        /// Смена скорости игры в MP: сообщение «speed» (ClientMsg.Speed) или
+        /// chat-команда «/speed N» принимаются от любого игрока (хост-поля в
+        /// протоколе нет — минимальный вариант ТЗ), в событии пишется кто и
+        /// на что сменил. null — сброс к ×1. Скорость масштабирует тик
+        /// WorldClock (время суток/погода видны по часам в снапшоте);
+        /// клиентской паузы в MP нет — симуляция на сервере.
+        /// </summary>
+        public void SetSpeed(int pid, float? speed)
+        {
+            if (!Players.TryGetValue(pid, out var player)) return;
+            float v = Math.Clamp(speed ?? 1f, MinSpeed, MaxSpeed);
+            Config.GameSpeed = v;
+            AddEvent($"Игрок P{pid} сменил скорость ×{v:0.##}");
+        }
+
+        /// <summary>
+        /// Chat-команда «/speed N» (0.25–4) или «/speed» (сброс ×1).
+        /// true — текст является командой (в чат не попадает).
+        /// </summary>
+        public static bool TryParseSpeedCommand(string text, out float speed)
+        {
+            speed = 1f;
+            if (string.IsNullOrEmpty(text)) return false;
+            if (!text.StartsWith("/speed", StringComparison.Ordinal)) return false;
+            string arg = text[6..].Trim();
+            if (arg.Length == 0) return true;   // без аргумента — сброс к ×1
+            return float.TryParse(arg, System.Globalization.CultureInfo.InvariantCulture,
+                out speed) && speed >= MinSpeed && speed <= MaxSpeed;
+        }
+
         // ── Trade sessions ──
     
         private class TradeSession
@@ -665,26 +702,75 @@ using System;
             }
     
             var tile = CurrentMap.Tiles[ny][nx];
-            if (tile == Tile.Wall || tile == Tile.LockedDoor || tile == Tile.Chest)
+
+            // Сундук — открыть при шаге на клетку (parity SP: Rules.OpenChest,
+            // лут в инвентарь, стандартный дроп из ChestLoot/Items).
+            if (tile == Tile.Chest)
+            {
+                var lootKey = Rules.OpenChest(CurrentMap, player, nx, ny);
+                if (lootKey != null)
+                    AddEvent($"{player.ClassName} открыл сундук: " +
+                        $"{ItemData.DisplayName(lootKey)}");
                 return;
-    
+            }
+
+            if (tile == Tile.Wall || tile == Tile.LockedDoor)
+                return;
+
             // Check for other players
             foreach (var other in Players.Values)
             {
                 if (other.X == nx && other.Y == ny && other != player)
                     return;
             }
-    
+
             player.Facing = (dx, dy);
             player.X = nx;
             player.Y = ny;
-    
+
+            // Кооп-рычаги (#14): активация — наступил на клетку рычага
+            // (без нового сообщения). Оба нажаты → дверь сокровищницы.
+            TryActivateLevers(player, nx, ny);
+
             // Auto-pickup
             if (CurrentMap.Items.TryGetValue((nx, ny), out var itemKey))
             {
                 player.AddItem(itemKey, 1);
                 CurrentMap.Items.Remove((nx, ny));
                 Quests.UpdateCollect(itemKey, player.Inventory);
+            }
+        }
+
+        /// <summary>
+        /// Кооп-механика «двойной рычаг» (#14): игрок наступил на клетку
+        /// рычага — помечаем активированным; когда оба рычага этажа нажаты,
+        /// дверь сокровищницы (Tile.LockedDoor) открывается в Floor, в
+        /// сокровищнице появляются 2 сундука со стандартным лутом
+        /// (ItemData.ChestLoot(depth) + gold_large, как у боссовой казны).
+        /// </summary>
+        private void TryActivateLevers(Player player, int x, int y)
+        {
+            var map = CurrentMap;
+            if (map.Levers.Count == 0 || map.VaultDoor is not { } door) return;
+            if (!map.Levers.Contains((x, y))) return;
+            if (!map.ActivatedLevers.Add((x, y))) return;   // уже нажат
+
+            AddEvent($"{player.ClassName} активировал рычаг " +
+                $"({map.ActivatedLevers.Count}/{map.Levers.Count})");
+            if (map.ActivatedLevers.Count < 2) return;
+            if (map.Tiles[door.y][door.x] != Tile.LockedDoor) return;
+
+            map.Tiles[door.y][door.x] = Tile.Floor;
+            AddEvent("Сокровищница открыта!");
+            foreach (var (cx, cy) in map.VaultChests)
+            {
+                if (map.Tiles[cy][cx] != Tile.Floor) continue;
+                map.Tiles[cy][cx] = Tile.Chest;
+                var loot = new Dictionary<string, int>();
+                foreach (var item in ItemData.ChestLoot(Math.Max(1, Depth)).Take(3))
+                    loot[item] = loot.GetValueOrDefault(item) + 1;
+                loot["gold_large"] = loot.GetValueOrDefault("gold_large") + 1;
+                map.ChestLoot[(cx, cy)] = loot;
             }
         }
     
@@ -847,6 +933,13 @@ using System;
         /// </summary>
         public void Update(float dt)
         {
+            // Мировые часы сервера (#17): время суток + погода. Клиенты
+            // получают их через снапшот (Snapshot.TimeOfDay/Weather) и
+            // применяют в RecvLoop — у гостей ночь/погода как у хоста.
+            // Скорость (msg speed/команда /speed) ускоряет именно часы:
+            // симуляция боя в MP остаётся реалтайм-серверной.
+            WorldClock.Tick(dt);
+
             // Общий ИИ монстров (тот же, что в синглплеере). Дальняя атака
             // наносит урон сразу, а снаряд летит как визуальный эффект.
             MonsterAI.Update(CurrentMap, Players.Values.ToList(), dt,
@@ -998,8 +1091,18 @@ using System;
                     ? new PointState { X = sp.Item1, Y = sp.Item2 }
                     : null,
                 MyPid = forPid,
+                // Мир сервера (#17): время/погода едут в каждом снапшоте —
+                // клиент применяет в Config и рисует ночь/погоду как хост.
+                TimeOfDay = Config.TimeOfDay,
+                Weather = (int)Config.Weather,
             };
-    
+
+            // Кооп-рычаги (#14): только ещё НЕ активированные — маркер
+            // исчезает с поля, когда рычаг нажат.
+            foreach (var (lx, ly) in CurrentMap.Levers)
+                if (!CurrentMap.ActivatedLevers.Contains((lx, ly)))
+                    snap.Levers.Add(new[] { lx, ly });
+
             // Карта тайлов (стены/лестницы/ворота рисуются как в сингле).
             // Дельта: полный список строк собирается только при смене
             // FNV-1a хэша карты, номер версии уходит в каждом снапшоте.
@@ -1190,6 +1293,32 @@ using System;
             {
                 var dir = Config.DataDir;
                 var worldPath = Path.Combine(dir, "savegame_mp_world.json");
+
+                // Мир сервера (#17): NPC ходят по расписаниям — сохраняем их
+                // фактические позиции по ВСЕМ картам (оверворлд, этажи,
+                // локации), иначе после загрузки горожане/торговцы стояли бы
+                // на дефолтных точках спавна. Ключ — NpcType (для торговца/
+                // доски/старейшины) или имя (простые горожане без типа).
+                var npcPositions = new List<object?>();
+                void CollectNpcs(string mapId, Dungeon map)
+                {
+                    foreach (var m in map.Monsters)
+                    {
+                        if (!m.IsNpc) continue;
+                        npcPositions.Add(new Dictionary<string, object?>
+                        {
+                            ["map"] = mapId,
+                            ["key"] = m.NpcType ?? m.Name,
+                            ["x"] = m.X, ["y"] = m.Y,
+                        });
+                    }
+                }
+                CollectNpcs("overworld", Overworld);
+                foreach (var (fdepth, floor) in _floorCache)
+                    CollectNpcs($"dungeon:{fdepth}", floor);
+                foreach (var (locKey, loc) in _locationCache)
+                    CollectNpcs($"loc:{locKey}", loc);
+
                 var world = new Dictionary<string, object?>
                 {
                     ["version"] = 8,
@@ -1233,6 +1362,9 @@ using System;
                         ["floor"] = SaveSystem.FloorToData(0, kv.Value),
                     }).ToList(),
                     ["current_location"] = _currentLocation?.LocationKey,
+                    // Позиции NPC всех карт (формат: [{map,key,x,y}, ...],
+                    // map = "overworld" | "dungeon:<depth>" | "loc:<key>").
+                    ["npc_positions"] = npcPositions,
                     ["saved_at"] = DateTime.UtcNow.ToString("o"),
                 };
                 File.WriteAllText(worldPath, JsonSerializer.Serialize(world, new JsonSerializerOptions { WriteIndented = true }));
@@ -1509,6 +1641,46 @@ using System;
                 // (идемпотентно, уже лежащие не дублируются).
                 SpawnRuinsEchoNotes(Overworld);
 
+                // Мир сервера (#17): позиции NPC по всем картам — после
+                // донора/спавна (replaced map) и восстановления этажей.
+                // NPC ищется по (карта, NpcType/имя); отсутствующий на карте
+                // ключ (торговец/доска/горожанин) досоздаётся — FloorFromData
+                // восстанавливает NPC, но заменённая карта могла остаться без
+                // торговца. Поля опциональны — старые сейвы читаются как раньше.
+                if (root.TryGetProperty("npc_positions", out var npcPositions)
+                    && npcPositions.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var ne in npcPositions.EnumerateArray())
+                    {
+                        try
+                        {
+                            string mapId = ne.TryGetProperty("map", out var mid)
+                                ? mid.GetString() ?? "" : "";
+                            string key = ne.TryGetProperty("key", out var nkey)
+                                ? nkey.GetString() ?? "" : "";
+                            int nx = ne.TryGetProperty("x", out var nxv) ? nxv.GetInt32() : -1;
+                            int ny = ne.TryGetProperty("y", out var nyv) ? nyv.GetInt32() : -1;
+                            if (key.Length == 0 || nx < 0 || ny < 0) continue;
+                            var target = ResolveMapById(mapId);
+                            if (target == null) continue;
+
+                            var npc = target.Monsters.FirstOrDefault(m => m.IsNpc
+                                && (m.NpcType == key || m.Name == key))
+                                ?? CreateNpcByKey(target, key);
+                            if (npc == null) continue;
+
+                            int cx = Math.Clamp(nx, 0, target.W - 1);
+                            int cy = Math.Clamp(ny, 0, target.H - 1);
+                            // Как при спавне: под NPC расчищается стена.
+                            if (target.Tiles[cy][cx] == Tile.Wall)
+                                target.Tiles[cy][cx] = Tile.Floor;
+                            npc.X = cx;
+                            npc.Y = cy;
+                        }
+                        catch { /* повреждённая запись — пропустить */ }
+                    }
+                }
+
                 // Сохранённые игроки (для восстановления при повторном входе)
                 SavedPlayers.Clear();
                 var playersPath = Path.Combine(Config.DataDir, "savegame_mp_players.json");
@@ -1598,6 +1770,52 @@ using System;
                 // Донор-генерация не удалась — загрузка продолжается,
                 // но карта останется без населения
             }
+        }
+
+        /// <summary>
+        /// Карта по идентификатору из секции npc_positions MP-сейва (#17):
+        /// «overworld» | «dungeon:&lt;depth&gt;» | «loc:&lt;key&gt;»; неизвестный
+        /// идентификатор (карта не посещалась/не восстановилась) — null.
+        /// </summary>
+        private Dungeon? ResolveMapById(string mapId)
+        {
+            if (mapId == "overworld") return Overworld;
+            if (mapId.StartsWith("dungeon:", StringComparison.Ordinal)
+                && int.TryParse(mapId["dungeon:".Length..], out int dep)
+                && _floorCache.TryGetValue(dep, out var floor))
+                return floor;
+            if (mapId.StartsWith("loc:", StringComparison.Ordinal)
+                && _locationCache.TryGetValue(mapId["loc:".Length..], out var loc))
+                return loc;
+            return null;
+        }
+
+        /// <summary>
+        /// Досоздать NPC по ключу сейва на карте, где его не оказалось
+        /// (LoadWorld, #17): торговец/доска/старейшина/горожанин из CityData.
+        /// Позицию проставит вызывающий код (npc_positions). Неизвестный
+        /// ключ — null (запись пропускается).
+        /// </summary>
+        private static Entity? CreateNpcByKey(Dungeon map, string key)
+        {
+            int cx = map.W / 2, cy = map.H / 2;
+            if (key == "merchant")
+                return new Entity(cx, cy, 10, 10, 0, 0, "Merchant", 'M',
+                    Config.ColMerch, 0)
+                { IsNpc = true, IsMerchant = true, NpcType = "merchant" };
+            if (key == "quest_board")
+                return new Entity(cx, cy, 1, 1, 0, 0, "Доска заданий", 'B',
+                    new Microsoft.Xna.Framework.Color(206, 170, 96), 0)
+                { IsNpc = true, NpcType = "quest_board" };
+            if (key == "elder")
+                return new Entity(cx, cy, 1, 1, 0, 0, "Старейшина Алдос", 'E',
+                    new Microsoft.Xna.Framework.Color(180, 160, 100), 0)
+                { IsNpc = true, NpcType = "elder" };
+            if (CityData.Npcs.TryGetValue(key, out var def))
+                return new Entity(def.Pos.X, def.Pos.Y, 10, 10, 0, 0, def.Name,
+                    def.Ch.Length > 0 ? def.Ch[0] : '?', def.Color, 0)
+                { IsNpc = true, NpcType = key };
+            return null;
         }
 
         /// <summary>Ближайший проходимый тайл в квадрате радиуса 3.</summary>

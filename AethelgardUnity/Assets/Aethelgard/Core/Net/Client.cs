@@ -260,6 +260,10 @@ using System;
         public void SendSaveWorld() =>
             SendMsg(new ClientMsg { Type = "save_world" });
 
+        /// <summary>speed — смена скорости серверных часов (MP, #16); null — сброс ×1.</summary>
+        public void SendSpeed(float? speed) =>
+            SendMsg(new ClientMsg { Type = "speed", Speed = speed });
+
         /// <summary>Изучить узел дерева навыков по индексу (0–6, как в SP).</summary>
         public void SendLearnNode(int nodeIdx) =>
             SendMsg(new ClientMsg { Type = "input", LearnNodeIdx = nodeIdx });
@@ -348,6 +352,13 @@ using System;
                                         _tileCacheVersion = snap.TilesVersion;
                                     }
                                     LatestSnapshot = snap;
+                                    // Мир сервера (#17): время/погода сервера
+                                    // применяются в Config — рендеры (ночной
+                                    // тинт/дождь, часы в HUD) и ночная логика
+                                    // расписаний NPC видят их как на хосте.
+                                    Config.TimeOfDay = snap.TimeOfDay;
+                                    Config.Weather = (Weather)Math.Clamp(
+                                        snap.Weather, 0, 2);
                                 }
                                 continue;
                             }

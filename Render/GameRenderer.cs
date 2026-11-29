@@ -74,6 +74,7 @@ public class GameRenderer
         DrawNpcs(game);
         DrawEntities(d, player);
         DrawProjectiles(game);
+        DrawChampionFloats();
         DrawWeatherOverlay();
         _sb.End();
 
@@ -223,6 +224,31 @@ public class GameRenderer
         }
     }
 
+    /// <summary>
+    /// Всплывающие тексты чемпионов (#7): «Блок!»/«ВЗРЫВ»/лечение вампира
+    /// (CombatSystem.FloatTexts, Structs.FloatText). Старение по wall-clock
+    /// (TickCount рождения — не зависит от кадровой частоты), текст
+    /// всплывает вверх.
+    /// </summary>
+    private void DrawChampionFloats()
+    {
+        if (CombatSystem.FloatTexts.Count == 0 || _font == null) return;
+        int now = Environment.TickCount;
+        for (int i = CombatSystem.FloatTexts.Count - 1; i >= 0; i--)
+        {
+            var (ft, born) = CombatSystem.FloatTexts[i];
+            float age = (now - born) / 1000f;
+            if (age >= ft.Life)
+            {
+                CombatSystem.FloatTexts.RemoveAt(i);
+                continue;
+            }
+            float sx = ft.X * Config.TileSize - _camX;
+            float sy = ft.Y * Config.TileSize - _camY - age * 16f;
+            _sb.DrawString(_font, ft.Text, new Vector2(sx, sy), ft.Color);
+        }
+    }
+
     private readonly List<(int Y, Entity M, Player? P)> _drawList = new();
 
     private void DrawEntities(Dungeon d, Player player)
@@ -257,10 +283,14 @@ public class GameRenderer
         _sb.Draw(sprTex,
             new Rectangle((int)pos.X - spr / 2, (int)pos.Y - spr / 2 + 2, spr, spr),
             Color.White);
-        // Boss outline
+        // Boss outline (красная) / чемпионская обводка (#7, фиолетовая)
         if (m.Boss)
         {
             DrawCircleOutline(pos, 30, new Color(220, 50, 50));
+        }
+        else if (m.Champion != 0)
+        {
+            DrawCircleOutline(pos, 26, new Color(160, 70, 220));
         }
 
         // HP bar above monster if damaged

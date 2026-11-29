@@ -31,6 +31,35 @@ using Microsoft.Xna.Framework;
         /// гарантированный дроп (панцирь элитной черепахи).
         /// </summary>
         public bool Elite;
+
+        // ── Чемпионские модификаторы (#7, волна чемпионов) ──
+        /// <summary>Бит-флаги чемпиона: 0 = обычная особь. Биты см. константы
+        /// ниже. Ставит MonsterFactory (ролл 10% при спавне не-элитки/не-босса)
+        /// или вручную любой системой (мини-боссы и т.п.) — поведение
+        /// (CombatSystem) и рендер (обводка) работают с ЛЮБОЙ сущностью.</summary>
+        public int Champion = 0;
+
+        /// <summary>Щитоносец: 40% шанс полностью заблокировать любой удар.</summary>
+        public const int ChampionShield = 1;
+        /// <summary>Вампир: лечится на 50% нанесённого игроку урона.</summary>
+        public const int ChampionVampire = 2;
+        /// <summary>Взрыв: при смерти взрывается — урон игрокам в радиусе 2.</summary>
+        public const int ChampionBlast = 4;
+        /// <summary>Стая: при первом ударе зовёт 2 таких же мобов рядом.</summary>
+        public const int ChampionPack = 8;
+
+        /// <summary>Внутренний маркер «усиление уже применено» (HP ×1.5 + префикс
+        /// имени, MonsterFactory.ApplyChampion). Едет в MonsterSave вместе с
+        /// флагами — после загрузки повторное усиление не срабатывает.</summary>
+        public const int ChampionBoosted = 0x100;
+
+        /// <summary>Флаги чемпиона без служебного маркера усиления.</summary>
+        public int ChampionFlags => Champion & (ChampionShield | ChampionVampire
+            | ChampionBlast | ChampionPack);
+
+        /// <summary>Стая уже звала подкрепление (первый удар засчитан).
+        /// Транзиент — после загрузки чемпион может позвать ещё раз.</summary>
+        public bool PackCalled;
     
         /// <summary>Базовые статы на момент спавна — для корректного
         /// масштабирования под размер отряда без накопления множителей.</summary>
@@ -63,6 +92,19 @@ using Microsoft.Xna.Framework;
         public bool Healer;
     
         public Entity() { }
+
+        /// <summary>
+        /// Лениво применить чемпионское усиление (HP ×1.5 + префикс имени),
+        /// если флаги чемпиона ещё не усилены (нет маркера ChampionBoosted).
+        /// Ленивость нужна потому, что MonsterFactory.Create вызывается ДО
+        /// Spawn/InitFromDef, который перезаписывает статы и имя; боевой слой
+        /// (CombatSystem) зовёт это при первом контакте. Идемпотентно.
+        /// </summary>
+        public void EnsureChampion()
+        {
+            if (Champion != 0 && (Champion & ChampionBoosted) == 0)
+                MonsterFactory.ApplyChampion(this);
+        }
     
         public Entity(int x, int y, int hp, int maxHp, int atk, int df,
                       string name, char ch, Color color, int xpValue = 0,

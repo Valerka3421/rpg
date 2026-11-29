@@ -95,10 +95,15 @@ public class MpRenderer
         DrawTiles(snap, myState);
         DrawHarvests(snap, myState);
         DrawItems(snap);
+        DrawLevers(snap);
         DrawMonsters(snap);
         DrawProjectiles(snap);
         DrawPlayers(snap, myState);
         _sb.End();
+
+        // Ночь/погода сервера (#17): Config применён из снапшота (RecvLoop) —
+        // гости видят тот же тинт, что и в сингле (паритет GameRenderer).
+        DrawWorldTint();
 
         // HUD
         DrawHud(snap, myState, game);
@@ -249,6 +254,40 @@ public class MpRenderer
         }
     }
 
+    /// <summary>Кооп-рычаги (#14): золотая точка поверх каждого ненажатого
+    /// рычага (координаты из снапшота; активация — наступанием, сервер).</summary>
+    private void DrawLevers(Snapshot snap)
+    {
+        foreach (var lever in snap.Levers)
+        {
+            if (lever == null || lever.Length < 2) continue;
+            var pos = new Vector2(lever[0] * Config.TileSize - _camX + Config.TileSize / 2,
+                                  lever[1] * Config.TileSize - _camY + Config.TileSize / 2);
+            DrawCircle(pos, 10, new Color(212, 175, 55));
+            DrawCircleOutline(pos, 12, new Color(122, 92, 24));
+        }
+    }
+
+    /// <summary>Ночь/погода сервера (#17): тинт мира как в SP — Config уже
+    /// применён из снапшота. HUD и чат не затрагиваются.</summary>
+    private void DrawWorldTint()
+    {
+        Color tint = Config.IsNight()
+            ? new Color(10, 14, 40, 90)
+            : Config.Weather switch
+            {
+                Weather.Rain => new Color(40, 60, 120, 55),
+                Weather.Fog => new Color(185, 190, 200, 70),
+                _ => default,
+            };
+        if (tint == default) return;
+        _sb.Begin(SpriteSortMode.Deferred, BlendState.AlphaBlend);
+        _sb.Draw(Blank,
+            new Rectangle(0, 0, AethelgardGame.ScreenW,
+                AethelgardGame.ScreenH - Config.HudHeight), tint);
+        _sb.End();
+    }
+
     private void DrawMonsters(Snapshot snap)
     {
         foreach (var m in snap.Monsters)
@@ -364,7 +403,10 @@ public class MpRenderer
 
         string loc = snap.WorldMode == "dungeon"
             ? $"Подземелье {snap.Depth}" : "Открытый мир";
-        _sb.DrawString(_font, $"{myState.ClassName}  Lv.{myState.Level}  [{loc}]  (MP)",
+        // Часы/погода сервера (#17): Config применён из снапшота (RecvLoop).
+        _sb.DrawString(_font,
+            $"{myState.ClassName}  Lv.{myState.Level}  [{loc}]  " +
+            $"{Config.ClockString()} · {Config.WeatherString()}  (MP)",
             new Vector2(x, y), Config.ColText);
         y += 20;
 
@@ -397,7 +439,7 @@ public class MpRenderer
 
         // Подсказки по клавишам (паритет с SP: F/E/T/I/C/N/L/B, Z/X/P, F5)
         _sb.DrawString(_font,
-            "WASD:шаг  Пробел:атака  F:лестница  E:добыча  T:говорить  I:инвентарь  C:статы  N:навыки  L:квесты  B:магазин  H:зелье  X:ждать  Z:дуэль  P:повышение  Y/Enter:чат  F5:сохранить мир  Esc:панель",
+            "WASD:шаг  Пробел:атака  F:лестница  E:добыча  T:говорить  I:инвентарь  C:статы  N:навыки  L:квесты  B:магазин  H:зелье  X:ждать  Z:дуэль  P:повышение  Y/Enter:чат  F5:сохранить мир  Esc:панель  /speed 2:скорость",
             new Vector2(16, 8), Config.ColDim);
 
         // Хотбар (1–8) — как в SP

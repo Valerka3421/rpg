@@ -298,7 +298,11 @@ using System;
                             lock (_lock)
                             {
                                 string clean = Config.SanitizeChat(msg.ChatText ?? "");
-                                if (clean.Length > 0) Core.ChatLog.Add((pid, clean));
+                                // Скорость игры (#16): chat-команда «/speed N»
+                                // (или «/speed» — сброс ×1) — не попадает в чат.
+                                if (GameCore.TryParseSpeedCommand(clean, out float cmdSpeed))
+                                    Core.SetSpeed(pid, cmdSpeed);
+                                else if (clean.Length > 0) Core.ChatLog.Add((pid, clean));
                             }
                         }
                         else if (msg.Type == "save_world")
@@ -306,6 +310,15 @@ using System;
                             lock (_lock)
                             {
                                 Core.SaveWorld();
+                            }
+                        }
+                        else if (msg.Type == "speed")
+                        {
+                            // Скорость игры (#16): принято от любого игрока,
+                            // смена пишется в общий лог событий (GameCore.SetSpeed).
+                            lock (_lock)
+                            {
+                                Core.SetSpeed(pid, msg.Speed);
                             }
                         }
                         else if (msg.Type == "disconnect")

@@ -182,6 +182,11 @@ using System;
             // 9. Руины древнего города в юго-восточном биоме 'dead'.
             BuildCityRuins(d, rng);
 
+            // 9.5. Точки интереса (POI): разрушенная башня, обелиски,
+            //      тайники и алтарь — после руин города, чтобы декорации
+            //      не перекрывались; стражи POI спавнятся здесь же.
+            BuildPois(d, rng);
+
             // 10. Cardinal gates + transitions to edge locations.
             // В py переход ведёт по стороне света ('north'/…), но C#-контроллер
             // (GameController.TravelThroughGate, вне скопа) ждёт ключ локации —
@@ -360,6 +365,148 @@ using System;
                     d.ChestLoot[(cx, cy)] = loot;
                 }
             }
+        }
+
+        // ── POI: точки интереса оверворлда (константы — Overworld.Poi*) ──
+
+        /// <summary>Лут сундука разрушенной башни: редкие находки
+        /// (ключи есть в ItemData).</summary>
+        private static readonly Dictionary<string, int> PoiTowerLoot = new()
+        {
+            ["gold_large"] = 1,
+            ["mana_crystal_large"] = 1,
+            ["magic_powder"] = 2,
+        };
+
+        /// <summary>Лут двух сундуках алтаря (первый/второй).</summary>
+        private static readonly (string Item, int Count)[][] PoiAltarLoot =
+        {
+            new[] { ("gold_medium", 2), ("potion_l", 1) },
+            new[] { ("iron_ingot", 2), ("berry", 4) },
+        };
+
+        /// <summary>
+        /// Точки интереса: разрушенная башня (сундук + скелеты-стражи),
+        /// обелиски с записками lore_note_4, тайники treasure_cache и
+        /// алтарь с двумя сундуками и гоблинами-стражами. Позиции заданы
+        /// константами Overworld.Poi* — вне дорог/деревень/гоблинов/руин;
+        /// площадки вокруг чистятся, достижимость гарантируется дорогой
+        /// (как для входа в подземелье).
+        /// </summary>
+        private static void BuildPois(Dungeon d, Random rng)
+        {
+            var poiCells = new HashSet<(int X, int Y)>();
+
+            // Разрушенная башня: стены 6×6 с входом-проёмом с юга.
+            var (tx, ty, tw, th) = Overworld.PoiTowerRect;
+            ClearCircle(d, (tx + tw / 2, ty + th / 2), 6);
+            for (int yy = ty; yy < ty + th; yy++)
+                for (int xx = tx; xx < tx + tw; xx++)
+                {
+                    bool perimeter = xx == tx || xx == tx + tw - 1
+                        || yy == ty || yy == ty + th - 1;
+                    d.Tiles[yy][xx] = perimeter && (xx, yy) != Overworld.PoiTowerGate
+                        ? Tile.Wall : Tile.Floor;
+                }
+            var (tcx, tcy) = Overworld.PoiTowerChest;
+            d.Tiles[tcy][tcx] = Tile.Chest;
+            d.ChestLoot[(tcx, tcy)] = new Dictionary<string, int>(PoiTowerLoot);
+            poiCells.Add((tcx, tcy));
+            poiCells.UnionWith(Overworld.PoiTowerGuards);
+
+            // Обелиски древнего города: стела-декор + записки lore_note_4.
+            foreach (var (ox, oy) in Overworld.PoiObelisks)
+            {
+                ClearCircle(d, (ox, oy), 3);
+                d.Tiles[oy][ox] = Tile.Wall;
+                poiCells.Add((ox, oy));
+                foreach (var (ndx, ndy) in Overworld.PoiObeliskNoteOffsets)
+                {
+                    int nx = ox + ndx, ny = oy + ndy;
+                    if (nx <= 0 || nx >= d.W || ny <= 0 || ny >= d.H) continue;
+                    if (d.Tiles[ny][nx] != Tile.Floor) continue;
+                    d.Items.Remove((nx, ny));
+                    d.Harvestables.Remove((nx, ny));
+                    d.Items[(nx, ny)] = "lore_note_4";
+                }
+            }
+
+            // Тайники: 5 предметов treasure_cache по кругу от скрытой точки.
+            foreach (var (cxp, cyp) in Overworld.PoiCaches)
+            {
+                ClearCircle(d, (cxp, cyp), 3);
+                poiCells.Add((cxp, cyp));
+                foreach (var (odx, ody) in Overworld.PoiCacheOffsets)
+                {
+                    int px = cxp + odx, py = cyp + ody;
+                    if (px <= 0 || px >= d.W || py <= 0 || py >= d.H) continue;
+                    if (d.Tiles[py][px] != Tile.Floor) continue;
+                    d.Items.Remove((px, py));
+                    d.Harvestables.Remove((px, py));
+                    d.Items[(px, py)] = "treasure_cache";
+                }
+            }
+
+            // Алтарь: стела с угловыми столбами 3×3, два сундука рядом.
+            var (ax, ay) = Overworld.PoiAltar;
+            ClearCircle(d, (ax, ay), 5);
+            d.Tiles[ay][ax] = Tile.Wall;
+            foreach (var (dxp, dyp) in new[] { (-1, -1), (1, -1), (-1, 1), (1, 1) })
+                d.Tiles[ay + dyp][ax + dxp] = Tile.Wall;
+            poiCells.Add((ax, ay));
+            for (int i = 0; i < Overworld.PoiAltarChests.Length; i++)
+            {
+                var (chx, chy) = Overworld.PoiAltarChests[i];
+                d.Tiles[chy][chx] = Tile.Chest;
+                var loot = new Dictionary<string, int>();
+                foreach (var (item, count) in PoiAltarLoot[i])
+                    loot[item] = count;
+                d.ChestLoot[(chx, chy)] = loot;
+                poiCells.Add((chx, chy));
+            }
+            poiCells.UnionWith(Overworld.PoiAltarGuards);
+
+            // Свободные клетки POI: убрать предметы/кусты и случайных лесных
+            // мобов, чтобы не перекрывали декорации и стражей.
+            foreach (var (px, py) in poiCells)
+            {
+                d.Items.Remove((px, py));
+                d.Harvestables.Remove((px, py));
+            }
+            d.Monsters.RemoveAll(m => poiCells.Contains((m.X, m.Y)));
+
+            // Стражи: три скелета у башни и три гоблина у алтаря.
+            foreach (var (gx, gy) in Overworld.PoiTowerGuards)
+                SpawnPoiGuard(d, gx, gy, "skeleton");
+            foreach (var (gx, gy) in Overworld.PoiAltarGuards)
+                SpawnPoiGuard(d, gx, gy, "goblin");
+
+            // Гарантия достижимости POI из деревни (как для входа в подземелье).
+            var (sx, sy) = Overworld.VillageCenter;
+            var reachable = FloodFillReachable(d, (sx, sy));
+            var anchors = new List<(int X, int Y)> { Overworld.PoiTowerGate };
+            foreach (var (ox, oy) in Overworld.PoiObelisks) anchors.Add((ox, oy));
+            foreach (var (cxp, cyp) in Overworld.PoiCaches) anchors.Add((cxp, cyp));
+            anchors.Add(Overworld.PoiAltar);
+            foreach (var (px, py) in anchors)
+            {
+                if (reachable.Contains((px, py))) continue;
+                CarveRoad(d, sx, sy, px, py);
+                reachable = FloodFillReachable(d, (sx, sy));
+            }
+        }
+
+        /// <summary>Страж POI (скелет у башни, гоблин у алтаря): клетка
+        /// очищается до пола, моб спавнится как обычный лесной.</summary>
+        private static void SpawnPoiGuard(Dungeon d, int x, int y, string key)
+        {
+            if (x <= 0 || x >= d.W || y <= 0 || y >= d.H) return;
+            if (!MonsterData.All.ContainsKey(key)) return;
+            if (d.Tiles[y][x] == Tile.Wall) d.Tiles[y][x] = Tile.Floor;
+            var m = MonsterData.CreateEntity(key, 1);
+            m.X = x;
+            m.Y = y;
+            d.Monsters.Add(m);
         }
 
         /// <summary>

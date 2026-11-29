@@ -229,6 +229,18 @@ using System;
     
         // ── My player ID ──
         public int MyPid { get; set; }
+
+        // ── Мир сервера (#17): время суток + погода, синхронизируются клиенту
+        // (RecvLoop применяет в Config) — гости видят ночь/дождь как хост. ──
+        /// <summary>Время суток сервера 0..24 (Config.TimeOfDay).</summary>
+        public float TimeOfDay { get; set; } = 9f;
+
+        /// <summary>Погода сервера: 0 Clear, 1 Rain, 2 Fog (Aethelgard.Systems.Weather).</summary>
+        public int Weather { get; set; } = 0;
+
+        // ── Кооп-рычаги (#14): ещё НЕ активированные рычаги текущей карты ──
+        /// <summary>Пары координат [x, y] ненажатых рычагов сокровищницы (клиент рисует золотые маркеры).</summary>
+        public List<int[]> Levers { get; set; } = new();
     }
     
     /// <summary>Состояние окна обмена (parity net/core.py:_trade_snapshot).</summary>
@@ -301,6 +313,10 @@ using System;
     
         // сохранение мира хостом (net/core.py:save_world)
         public bool? SaveWorld { get; set; }
+
+        // скорость игры (MP, #16): множитель времени сервера 0.25–4;
+        // null — сброс к ×1 (chat-команда /speed без аргумента)
+        public float? Speed { get; set; }
     
         // harvest
         public int? HarvestX { get; set; }

@@ -1719,7 +1719,7 @@ using System;
 
         private void AttackTarget(Entity target)
         {
-            var outcome = CombatSystem.Attack(Player, target);
+            var outcome = CombatSystem.Attack(Player, target, CurrentMap); // map — для зова Стаи
             var result = outcome.First;
             if (result == null) return;
 
@@ -1756,7 +1756,7 @@ using System;
             KillsTotal++;
             if (target.Boss) BossKills++;
             if (target.Elite) EliteKilled++;
-            // ChampionKilled — запас под систему волн (появится позже).
+            if (target.Champion != 0) ChampionKilled++; // волна чемпионов #7
             KillsByCh[target.Name] = KillsByCh.GetValueOrDefault(target.Name) + 1;
 
             // Quest kill tracking
@@ -1930,8 +1930,9 @@ using System;
         private void UpdateMonsters(float dt)
         {
             MonsterAI.Update(CurrentMap, new[] { Player }, dt,
-                onMelee: (_, _, result) =>
+                onMelee: (m, p, result) =>
                 {
+                    CombatSystem.OnMonsterHitPlayer(m, p, result); // вампир-чемпион
                     if (!result.Dodged && result.Damage > 0)
                         Audio?.Play("hit");
                 },

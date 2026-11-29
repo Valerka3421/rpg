@@ -179,6 +179,22 @@
             Add(all, new ItemData.Def { Key = "scroll_inferno", Ch = "&", Name = "Свиток инферно", Type = "scroll", Category = "magic_engineering", Skill = "magic_engineering", Desc = "Огонь 45 урона по области 3×3. Мана: 12.", Effect = "fireball", Tier = 3, Sell = 40, LevelReq = 12, SkillReq = 20, ManaCost = 12, Value = 45, Color = new Color(255,90,40), Recipe = new Dictionary<string, int> { ["demon_scale"] = 2, ["ore"] = 3, ["stone"] = 2 } });
             Add(all, new ItemData.Def { Key = "rune_guardian", Ch = "&", Name = "Руна стража", Type = "scroll", Category = "magic_engineering", Skill = "magic_engineering", Desc = "Восстанавливает 60 HP. Мана: 10.", Effect = "heal", Tier = 3, Sell = 34, LevelReq = 12, SkillReq = 22, ManaCost = 10, Value = 60, Color = new Color(150,240,180), Recipe = new Dictionary<string, int> { ["golem_core"] = 1, ["wraith_essence"] = 2 } });
             Add(all, new ItemData.Def { Key = "orb_arcane", Ch = "o", Name = "Тайная сфера", Type = "weapon", Category = "magic_engineering", Skill = "magic_engineering", Desc = "+4 ATK, +5% крит.", WType = "book", Tier = 3, Sell = 50, LevelReq = 12, SkillReq = 25, Value = 4, CritBonus = 0.05, Color = new Color(170,140,240), Recipe = new Dictionary<string, int> { ["golem_core"] = 2, ["wraith_essence"] = 2 } });
+            // ── Мини-боссы биомов: гарантированные редкие материалы-трофеи
+            //    (кладутся на пол рядом с мини-боссом в Locations.SpawnMiniBoss).
+            //    Sell 40–60 — заметно дороже обычных трофеев, но не ломает
+            //    экономику (1 гарантированный дроп на локацию). ──
+            Add(all, new ItemData.Def { Key = "mort_hide", Ch = "~", Name = "Шкура Морта", Type = "material", Desc = "Бурая шкура медведя-одиночки из Осеннего леса.", Tier = 3, Sell = 55, LevelReq = 1, SkillReq = 1, Color = new Color(96,62,38) });
+            Add(all, new ItemData.Def { Key = "iron_antler", Ch = "v", Name = "Железный рог", Type = "material", Desc = "Необычно твёрдый рог Рогатого Вожака.", Tier = 3, Sell = 50, LevelReq = 1, SkillReq = 1, Color = new Color(185,190,200) });
+            Add(all, new ItemData.Def { Key = "iron_fang", Ch = "v", Name = "Железный клык", Type = "material", Desc = "Клык Иглозуба — крепче стали.", Tier = 3, Sell = 50, LevelReq = 1, SkillReq = 1, Color = new Color(200,205,215) });
+            Add(all, new ItemData.Def { Key = "bog_gel", Ch = "o", Name = "Болотный студень", Type = "material", Desc = "Плотная слизь Топляка из Гиблого болота.", Tier = 3, Sell = 40, LevelReq = 1, SkillReq = 1, Color = new Color(70,120,80) });
+            Add(all, new ItemData.Def { Key = "meadow_tusk", Ch = "v", Name = "Клык лугового быка", Type = "material", Desc = "Клык старого быка с Цветущей поляны.", Tier = 3, Sell = 45, LevelReq = 1, SkillReq = 1, Color = new Color(235,225,195) });
+            Add(all, new ItemData.Def { Key = "reaper_bone", Ch = "%", Name = "Кость жнеца", Type = "material", Desc = "Древняя кость Костяного Жнеца.", Tier = 3, Sell = 60, LevelReq = 1, SkillReq = 1, Color = new Color(215,205,175) });
+            Add(all, new ItemData.Def { Key = "mine_guard_pelt", Ch = "~", Name = "Шкура сторожа шахты", Type = "material", Desc = "Густая шкура медведя-сторожа Каменного перевала.", Tier = 3, Sell = 45, LevelReq = 1, SkillReq = 1, Color = new Color(120,90,60) });
+            Add(all, new ItemData.Def { Key = "sand_shell", Ch = "*", Name = "Песчаный панцирь", Type = "material", Desc = "Панцирь Песчаного Краба, твёрдый как камень.", Tier = 3, Sell = 50, LevelReq = 1, SkillReq = 1, Color = new Color(210,190,140) });
+            // ── POI оверворлда: записка обелиска (лор о древнем городе) и
+            //    тайник с припасами (материал с приличной ценой продажи). ──
+            Add(all, new ItemData.Def { Key = "lore_note_4", Ch = "?", Name = "Записка учёного IV", Type = "lore", Desc = "«Обелиск: древний город стоял здесь задолго до гоблинских войн. Его стражи до сих пор бродят по руинам на юго-востоке...»", Tier = 1, Sell = 0, LevelReq = 1, SkillReq = 1, Color = new Color(220,205,170) });
+            Add(all, new ItemData.Def { Key = "treasure_cache", Ch = "=", Name = "Тайник с припасами", Type = "material", Desc = "Спрятанный мешок с ценными припасами.", Tier = 2, Sell = 15, LevelReq = 1, SkillReq = 1, Color = new Color(170,130,80) });
             return all;
         }
     

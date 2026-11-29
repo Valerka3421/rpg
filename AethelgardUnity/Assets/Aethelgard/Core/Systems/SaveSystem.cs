@@ -232,6 +232,10 @@ using System;
             // Флаг элитки: статы ×2/золото ×3 уже в сохранённых числах, но
             // по флагу работают бонусное золото и гарантированный панцирь
             public bool Elite { get; set; }
+            // Чемпион (#7): бит-флаги модификаторов + маркер усиления 0x100
+            // (Entity.ChampionBoosted) — усиленные HP×1.5/имя уже в числах,
+            // маркер исключает повторное умножение после загрузки. Дефолт 0.
+            public int Champion { get; set; }
             public string? Ability { get; set; }
             public string? NpcType { get; set; }
             public Dictionary<string, int> Statuses { get; set; } = new();
@@ -729,6 +733,7 @@ using System;
                     XpValue = m.XpValue,
                     Boss = m.Boss, Immortal = m.Immortal, IsNpc = m.IsNpc,
                     Elite = m.Elite,
+                    Champion = m.Champion,
                     Ability = m.Ability, NpcType = m.NpcType,
                     Statuses = new Dictionary<string, int>(m.Statuses),
                 });
@@ -825,6 +830,7 @@ using System;
                         IsNpc = m.IsNpc,
                         NpcType = m.NpcType,
                         Elite = m.Elite,
+                        Champion = m.Champion,
                     };
                     foreach (var (k, v) in m.Statuses) e.Statuses[k] = v;
                     d.Monsters.Add(e);

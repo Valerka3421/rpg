@@ -171,6 +171,41 @@ using System;
             "wood", "stone", "ore", "hide", "berry", "mushroom",
         };
 
+        // ── POI: точки интереса оверворлда (не дороги/деревни/гоблины/руины).
+        // Построение — WorldGen.BuildPois (после BuildCityRuins, до врат). ──
+
+        /// <summary>Разрушенная башня 6×6 в Мёртвом лесу (x 144..149, y 76..81):
+        /// стены по периметру, вход-проём с юга, внутри сундук с редким лутом.
+        /// Рядом — три скелета-стража (вместо урона-ловушки: GameController
+        /// вне зоны правок).</summary>
+        public static readonly (int X, int Y, int W, int H) PoiTowerRect =
+            (144, 76, 6, 6);
+        public static readonly (int X, int Y) PoiTowerGate = (146, 81);
+        public static readonly (int X, int Y) PoiTowerChest = (146, 78);
+        public static readonly (int X, int Y)[] PoiTowerGuards =
+            { (143, 77), (143, 80), (146, 84) };
+
+        /// <summary>Обелиски древнего города (осенний и сосновый края):
+        /// стела-декор (Wall) + три записки lore_note_4 рядом.</summary>
+        public static readonly (int X, int Y)[] PoiObelisks =
+            { (58, 20), (30, 12) };
+        public static readonly (int X, int Y)[] PoiObeliskNoteOffsets =
+            { (-2, -1), (-2, 1), (2, -1) };
+
+        /// <summary>Скрытые тайники: 5 предметов treasure_cache по кругу
+        /// от точки (болото и поляна).</summary>
+        public static readonly (int X, int Y)[] PoiCaches = { (105, 62), (88, 90) };
+        public static readonly (int X, int Y)[] PoiCacheOffsets =
+            { (0, -2), (2, -1), (2, 1), (0, 2), (-2, 0) };
+
+        /// <summary>Алтарь в Осеннем лесу: стела с угловыми столбами 3×3,
+        /// два сундука рядом и три гоблина-стража.</summary>
+        public static readonly (int X, int Y) PoiAltar = (25, 44);
+        public static readonly (int X, int Y)[] PoiAltarChests =
+            { (23, 42), (27, 42) };
+        public static readonly (int X, int Y)[] PoiAltarGuards =
+            { (22, 46), (28, 46), (25, 40) };
+
         /// <summary>
         /// Check if (x,y) is within the village rectangle.
         /// </summary>

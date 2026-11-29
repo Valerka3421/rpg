@@ -45,6 +45,16 @@ using Microsoft.Xna.Framework;
     
         /// <summary>Имя локации для HUD (village/pine/...), null = подземелье/оверворлд.</summary>
         public string? LocationKey;
+
+        // ── Кооп-механика «двойной рычаг» (#14, MP) ──
+        /// <summary>Кооп-рычаги (клетки пола): оба нажаты (наступить) — открыта VaultDoor.</summary>
+        public List<(int x, int y)> Levers = new();
+        /// <summary>Запертая дверь сокровищницы (Tile.LockedDoor), открывается двумя рычагами.</summary>
+        public (int x, int y)? VaultDoor;
+        /// <summary>Уже активированные рычаги (в пределах сессии).</summary>
+        public HashSet<(int x, int y)> ActivatedLevers = new();
+        /// <summary>Клетки пола внутри сокровищницы — при открытии ставятся сундуки.</summary>
+        public List<(int x, int y)> VaultChests = new();
     
         public Dungeon(int w, int h)
         {

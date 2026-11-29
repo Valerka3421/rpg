@@ -130,12 +130,28 @@ using System;
     
             // 6. Spawn monsters
             SpawnDungeonMonsters(d, depth, rooms, rng);
-    
+
             // 7. Place chests
             PlaceChests(d, depth, rooms, rng);
-    
+
+            // 8. Кооп-механика «двойной рычаг» (#14): на этажах ≥5 с шансом
+            //    25% — бонусная комната-сокровищница за запертой дверью
+            //    (Tile.LockedDoor); два рычага в обычных комнатах, оба нажаты
+            //    (наступить) → сервер открывает дверь и ставит 2 сундука.
+            //    Боссовые этажи пропускаем: там уже есть сокровищница за
+            //    дверью босса (PlaceBossComplex) — вторая запертая дверь
+            //    путала бы, что открывают рычаги.
+            if (depth >= 5 && !MonsterData.BossByDepth.ContainsKey(depth)
+                && rng.NextDouble() < CoopVaultChance)
+            {
+                PlaceCoopVault(d, depth, rooms, rng);
+            }
+
             return d;
         }
+
+        /// <summary>Шанс бонусной сокровищницы с двумя рычагами на этаже ≥5 (#14).</summary>
+        public const double CoopVaultChance = 0.25;
     
         /// <summary>
         /// Carve a 2-cell-wide L-corridor between two rooms.
@@ -361,6 +377,103 @@ using System;
             }
         }
     
+        /// <summary>
+        /// Бонусная сокровищница «двойной рычаг» (#14, MP): комната 5×5 за
+        /// запертой дверью (Tile.LockedDoor) в свободной зоне стен, короткий
+        /// коридор к ближайшему полу, два рычага в РАЗНЫХ обычных комнатах
+        /// этажа. Клетки рычагов остаются Floor — активация по факту
+        /// наступания (сервер, GameCore.TryMovePlayer); когда нажаты оба,
+        /// сервер открывает дверь и ставит 2 сундука (VaultChests) со
+        /// стандартным лутом ItemData.ChestLoot(depth) + золото.
+        /// Все проверки (зона из стен, коридор, два кандидата-рычага) — до
+        /// любых изменений тайлов: не собрали механику — этаж без сокровищницы.
+        /// </summary>
+        private static void PlaceCoopVault(Dungeon d, int depth, List<Room> rooms, Random rng)
+        {
+            // Кандидаты под рычаги: свободные клетки пола обычных комнат
+            // (лестницы/сундуки/ресурсы/мобы/предметы исключены).
+            var candidates = new List<(int RoomIdx, int X, int Y)>();
+            int roomIdx = 0;
+            foreach (var room in rooms.Skip(1))
+            {
+                for (int y = room.Y; y < room.Y + room.H; y++)
+                    for (int x = room.X; x < room.X + room.W; x++)
+                    {
+                        if (d.Tiles[y][x] != Tile.Floor) continue;
+                        if (d.MonsterAt(x, y) != null) continue;
+                        if (d.Items.ContainsKey((x, y))) continue;
+                        if (d.Harvestables.ContainsKey((x, y))) continue;
+                        if (d.StairsPos is { } sp && sp == (x, y)) continue;
+                        candidates.Add((roomIdx, x, y));
+                    }
+                roomIdx++;
+            }
+
+            // Перемешиваем — рычаги разбросаны по этажу.
+            for (int i = candidates.Count - 1; i > 0; i--)
+            {
+                int j = rng.Next(i + 1);
+                (candidates[i], candidates[j]) = (candidates[j], candidates[i]);
+            }
+
+            // Два рычага в РАЗНЫХ комнатах (кооперация двух игроков);
+            // при нехватке — любые свободные клетки.
+            var levers = new List<(int, int)>();
+            var usedRooms = new HashSet<int>();
+            foreach (var (ri, lx, ly) in candidates)
+            {
+                if (usedRooms.Contains(ri)) continue;
+                levers.Add((lx, ly));
+                usedRooms.Add(ri);
+                if (levers.Count == 2) break;
+            }
+            if (levers.Count < 2)
+                foreach (var (ri, lx, ly) in candidates)
+                {
+                    if (levers.Contains((lx, ly))) continue;
+                    levers.Add((lx, ly));
+                    if (levers.Count == 2) break;
+                }
+            if (levers.Count < 2) return;
+
+            for (int attempt = 0; attempt < 200; attempt++)
+            {
+                // Зона 9×7 из чистых стен: комната 5×5 + подход под дверь.
+                int vx = rng.Next(2, d.W - 9);
+                int vy = rng.Next(2, d.H - 8);
+                bool free = true;
+                for (int y = vy - 1; y <= vy + 5 && free; y++)
+                    for (int x = vx - 1; x <= vx + 6 && free; x++)
+                        if (d.Tiles[y][x] != Tile.Wall) free = false;
+                if (!free) continue;
+
+                // Дверь — в средней клетке западной стены комнаты; коридор
+                // на уровне двери идёт на запад до первой не-стены (≤30).
+                int doorX = vx - 1, doorY = vy + 2;
+                int reach = -1;
+                for (int x = doorX - 1; x >= Math.Max(1, doorX - 30); x--)
+                    if (d.Tiles[doorY][x] != Tile.Wall) { reach = x; break; }
+                if (reach < 0) continue;
+
+                // Комната-сокровищница 5×5 + коридор + запертая дверь.
+                for (int y = vy; y < vy + 5; y++)
+                    for (int x = vx; x < vx + 5; x++)
+                        d.Tiles[y][x] = Tile.Floor;
+                for (int x = reach + 1; x < doorX; x++)
+                    d.Tiles[doorY][x] = Tile.Floor;
+                d.Tiles[doorY][doorX] = Tile.LockedDoor;
+                d.VaultDoor = (doorX, doorY);
+
+                // Сундуки ставит сервер при открытии двери (обе рычага).
+                d.VaultChests.Add((vx + 1, vy + 1));
+                d.VaultChests.Add((vx + 3, vy + 3));
+
+                d.Levers.AddRange(levers);
+                return;
+            }
+            // Свободной зоны не нашлось — этаж без бонусной сокровищницы.
+        }
+
         /// <summary>
         /// Roll loot drops when a monster is killed.
         /// Таблица MONSTER_DROPS по глифу; у босса — BOSS_DROPS + boss_key.

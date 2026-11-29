@@ -685,8 +685,94 @@ using System;
             SpawnMonsters(d, rng, BiomePools.GetValueOrDefault(biome, new[] { "deer", "wolf" }),
                 14, new HashSet<(int, int)>(avoid.Union(roads)), center);
             FinalizeRoads(d, key);
+            // Именной мини-босс биома — ПОСЛЕ FinalizeRoads (он сносит
+            // сущности с дорог, как рейд-босс в Деревне гоблинов).
+            SpawnMiniBoss(d, key, rng, center);
             d.Rooms = new List<Room> { new(center.X - 2, center.Y - 2, 5, 5) };
             return d;
+        }
+
+        // ── Мини-боссы биомов: одна именная элитная особь на каждую биомную
+        //    локацию (8 штук). Механизм — существующий elite: MonsterData.
+        //    CreateEntity(key, 1, elite: true) внутри вызывает
+        //    MonsterFactory.ApplyElite (HP/ATK ×2, Elite=true), поверх —
+        //    своё имя (Entity.Name). Гарантированный дроп — редкий материал
+        //    на соседней клетке пола (лутается как обычный предмет:
+        //    Rules.AwardKill запрещён для правок, дроп дублируем предметом). ──
+        private static readonly Dictionary<string, (string Key, string Name, string Drop)>
+            MiniBosses = new()
+            {
+                ["autumn"] = ("bear", "Бурый Медведь Морт", "mort_hide"),
+                ["birch"] = ("deer", "Рогатый Вожак", "iron_antler"),
+                ["pine"] = ("wolf", "Иглозуб", "iron_fang"),
+                ["swamp"] = ("slime", "Топляк", "bog_gel"),
+                ["meadow"] = ("boar", "Луговой Бык", "meadow_tusk"),
+                ["dead"] = ("skeleton", "Костяной Жнец", "reaper_bone"),
+                ["rock"] = ("bear", "Сторож Шахты", "mine_guard_pelt"),
+                ["beach"] = ("crab", "Песчаный Краб", "sand_shell"),
+            };
+
+        /// <summary>
+        /// Спавнить мини-босса биома: гарантированно 1 на локацию, клетка —
+        /// на свободном полу далеко от входа-центра (сначала ≥ половины
+        /// карты — 90 тайлов, при неудаче ослабляется до 60/30, чтобы босс
+        /// появлялся на любом зерне). Дроп кладём рядом, до возврата карты.
+        /// </summary>
+        private static void SpawnMiniBoss(Dungeon d, string key, Random rng,
+            (int X, int Y) center)
+        {
+            if (!MiniBosses.TryGetValue(key, out var spec)) return;
+            if (!MonsterData.All.ContainsKey(spec.Key)) return;
+            int halfSq = (LocationW / 2) * (LocationW / 2);   // 8100 = 90²
+            var roads = RoadCells(key);
+            for (int attempt = 0; attempt < 1400; attempt++)
+            {
+                // Порог «дальше от входа»: 600 попыток ≥ половины карты,
+                // затем мягкое ослабление 60 → 30 тайлов.
+                int minSq = attempt < 600 ? halfSq
+                    : attempt < 1100 ? 3600 : 900;
+                int x = rng.Next(2, d.W - 2);
+                int y = rng.Next(2, d.H - 2);
+                if (d.Tiles[y][x] != Tile.Floor) continue;
+                if (d.MonsterAt(x, y) != null) continue;
+                if (roads.Contains((x, y)) || d.Transitions.ContainsKey((x, y)))
+                    continue;
+                if (d.Items.ContainsKey((x, y))
+                    || d.Harvestables.ContainsKey((x, y))) continue;
+                if ((x - center.X) * (x - center.X)
+                    + (y - center.Y) * (y - center.Y) < minSq) continue;
+
+                var boss = MonsterData.CreateEntity(spec.Key, 1, elite: true);
+                boss.X = x;
+                boss.Y = y;
+                boss.Name = spec.Name;      // именной мини-босс поверх EliteName
+                d.Monsters.Add(boss);
+                PlaceMiniBossDrop(d, spec.Drop, x, y, roads);
+                return;
+            }
+        }
+
+        /// <summary>Гарантированный дроп мини-босса: редкий материал на
+        /// соседней клетке пола (вне дорог) — лутается обычным подбором.</summary>
+        private static void PlaceMiniBossDrop(Dungeon d, string drop, int x, int y,
+            HashSet<(int, int)> roads)
+        {
+            var dirs = new (int DX, int DY)[]
+            {
+                (1, 0), (-1, 0), (0, 1), (0, -1),
+                (1, 1), (-1, -1), (1, -1), (-1, 1),
+            };
+            foreach (var (dx, dy) in dirs)
+            {
+                int px = x + dx, py = y + dy;
+                if (px <= 0 || px >= d.W || py <= 0 || py >= d.H) continue;
+                if (d.Tiles[py][px] != Tile.Floor) continue;
+                if (roads.Contains((px, py))) continue;
+                if (d.Items.ContainsKey((px, py))
+                    || d.Harvestables.ContainsKey((px, py))) continue;
+                d.Items[(px, py)] = drop;
+                return;
+            }
         }
 
         // ── ПЛЯЖ: волнистая береговая линия + пальмы (python _generate_beach) ──

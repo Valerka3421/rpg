@@ -23,8 +23,10 @@
     using Aethelgard.Data;
     using Aethelgard.Net;
     using Aethelgard.Audio;
-    /// <summary>Данные города (перенесены из data/city.json).</summary>
-    internal static class CityDefs
+    /// <summary>Данные города (перенесены из data/city.json). public: CityData
+    /// (public) выставляет наружу его вложенные типы BuildingDef/NpcFamilyDef —
+    /// internal-контейнер ломал сборку с CS0052.</summary>
+    public static class CityDefs
     {
         // ── РОСТЕР ГОРОЖАН («живой город») ──
         // Ключ NPC = NpcType сущности. Торговцы (IsShop) открывают лавки,

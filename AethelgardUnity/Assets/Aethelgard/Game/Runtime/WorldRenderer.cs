@@ -301,6 +301,9 @@ using System.Collections.Generic;
                     sr.transform.position = TileWorld(e.X, e.Y, mapH) +
                         new Vector3(0, bob, 0);
                     sr.gameObject.SetActive(true);
+                    // Чемпион (#7): фиолетовое кольцо-обводка (parity с красной
+                    // обводкой босса в desktop GameRenderer) — по флагу Champion
+                    DrawChampionRing(e);
                 }
             }
             // Убираем мёртвых/ушедших
@@ -313,6 +316,50 @@ using System.Collections.Generic;
                     UnityEngine.Object.Destroy(sr.gameObject);
                 _entityPool.Remove(e);
             }
+        }
+
+        /// <summary>Фиолетовое кольцо чемпиона (Champion != 0) — дочерний
+        /// SpriteRenderer под спрайтом сущности; умирает вместе с родителем.</summary>
+        private void DrawChampionRing(Entity e)
+        {
+            if (!_entityPool.TryGetValue(e, out var sr) || sr == null) return;
+            var ring = sr.transform.Find("champion_ring");
+            if (ring == null)
+            {
+                var go = new GameObject("champion_ring");
+                go.transform.SetParent(sr.transform, false);
+                var r = go.AddComponent<SpriteRenderer>();
+                r.sortingOrder = 3; // под сущностью (4), над тайлами/предметами
+                r.sprite = ChampionRingSprite();
+                ring = go.transform;
+            }
+            ring.gameObject.SetActive(true);
+        }
+
+        private static Sprite? _championRing;
+
+        /// <summary>Кольцо 96×96 (полоса ~3.5 px) — parity с
+        /// DrawCircleOutline в desktop-рендере; цвет фиолетовый (160,70,220).
+        /// Полоса рисуется по дистанции от центра: FillRect/Blend не умеет
+        /// «стирать» (α=0 сохраняет dst), поэтому пиксели ставятся напрямую.</summary>
+        private static Sprite ChampionRingSprite()
+        {
+            if (_championRing != null) return _championRing;
+            const int size = 96;
+            const float mid = (size - 1) / 2f;
+            const float rOuter = 44f, rInner = 40.5f;
+            var canvas = new PixelCanvas(size, size);
+            canvas.Clear(new Color32(0, 0, 0, 0));
+            var purple = new Color32(160, 70, 220, 255);
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float d = Mathf.Sqrt((x - mid) * (x - mid) + (y - mid) * (y - mid));
+                    if (d <= rOuter && d >= rInner) canvas.SetPixel(x, y, purple);
+                }
+            _championRing = Sprite.Create(canvas.ToTexture(),
+                new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 1f);
+            return _championRing;
         }
 
         private static readonly Dictionary<Color32, Sprite> _rectSprites = new();

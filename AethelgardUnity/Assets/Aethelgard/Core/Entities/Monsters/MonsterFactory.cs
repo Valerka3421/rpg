@@ -29,9 +29,17 @@ namespace Aethelgard.Entities.Monsters
             "boss_g_5", "boss_l_10", "boss_v_15", "boss_a_20",
         };
     
-        /// <summary>Создать монстра вида key. Неизвестный ключ → null.</summary>
-        public static Monster? Create(string key) => key switch
+        /// <summary>Создать монстра вида key. Неизвестный ключ → null.
+        /// Здесь же — ролл чемпиона (10%, флаги см. Entity.Champion*):
+        /// боссы исключаются; элитки отсеиваются в MonsterData.CreateEntity /
+        /// Create(key, elite) — если элитку применили позже, ApplyElite
+        /// затирает чемпионские флаги (чемпион — всегда не-элитка).
+        /// Флаги перезапуск Spawn не трогает; статы/имя усиливаются лениво
+        /// (Entity.EnsureChampion при первом боевом контакте).</summary>
+        public static Monster? Create(string key)
         {
+            var monster = key switch
+            {
             "rat" => new Rat(),
             "goblin" => new Goblin(),
             "archer" => new Archer(),
@@ -58,6 +66,9 @@ namespace Aethelgard.Entities.Monsters
             "boss_a_20" => new AncientDragon(),
             _ => null,
         };
+            if (monster != null && !monster.Def.Boss) RollChampion(monster);
+            return monster;
+        }
 
         /// <summary>
         /// Перегрузка с параметром elite: создаёт монстра вида key и
@@ -65,10 +76,12 @@ namespace Aethelgard.Entities.Monsters
         /// ВНИМАНИЕ: усиление ставит статы, поэтому применять нужно ПОСЛЕ
         /// Spawn (InitFromDef перезаписывает статы по данным вида) —
         /// канонический путь MonsterData.CreateEntity(key, depth, elite).
+        /// Ролл чемпиона (10%, не-босс) уже произошёл в Create(key);
+        /// для элитки ApplyElite затирает чемпионские флаги.
         /// </summary>
         public static Monster? Create(string key, bool elite)
         {
-            var monster = Create(key);
+            var monster = Create(key); // ролл чемпиона уже внутри Create(key)
             if (monster != null && elite) ApplyElite(monster);
             return monster;
         }
@@ -92,7 +105,74 @@ namespace Aethelgard.Entities.Monsters
             monster.Atk = monster.Atk * 2;
             monster.BaseAtk = monster.Atk;
             monster.Elite = true;
+            // Чемпион — всегда не-элитка (ролл был «если НЕ elite»): если
+            // флаги успели выпасть до элитного усиления, затираем их.
+            monster.Champion = 0;
+            monster.PackCalled = false;
             monster.Name = EliteName(def.Key, def.Name);
+        }
+
+        // ── Чемпионы (#7): ролл модификаторов и ленивое усиление ──
+
+        private static readonly Random Rng = new();
+
+        /// <summary>Шанс обычного спавна стать чемпионом.</summary>
+        public const double ChampionChance = 0.10;
+
+        /// <summary>Сколько модификаторов максимум на одном чемпионе.</summary>
+        public const int ChampionMaxMods = 3;
+
+        /// <summary>
+        /// Ролл чемпиона: с шансом 10% сущность получает 1..3 случайных
+        /// модификатора из набора (щит 1 / вампир 2 / взрыв 4 / стая 8).
+        /// Ставит только флаги — усиление статов и префикс имени применяются
+        /// лениво (Entity.EnsureChampion), т.к. InitFromDef (Spawn) позже
+        /// перезаписывает статы и имя по данным вида.
+        /// </summary>
+        public static void RollChampion(Entity entity)
+        {
+            if (entity.Champion != 0) return;           // уже чемпион
+            if (Rng.NextDouble() >= ChampionChance) return;
+
+            // 1..3 РАЗЛИЧНЫХ модификатора: частичное перемешивание набора.
+            int[] pool = { Entity.ChampionShield, Entity.ChampionVampire,
+                           Entity.ChampionBlast, Entity.ChampionPack };
+            int count = Math.Min(ChampionMaxMods, Rng.Next(1, pool.Length + 1));
+            for (int i = 0; i < count; i++)
+            {
+                int j = Rng.Next(i, pool.Length);
+                (pool[i], pool[j]) = (pool[j], pool[i]);
+                entity.Champion |= pool[i];
+            }
+        }
+
+        /// <summary>Префиксы имён чемпионов по флагу (первый по старшинству бит).</summary>
+        public static string ChampionPrefix(int flags) => flags switch
+        {
+            Entity.ChampionShield => "Щитоносец-",
+            Entity.ChampionVampire => "Кровопийца-",
+            Entity.ChampionBlast => "Бурный-",
+            Entity.ChampionPack => "Вожак-",
+            _ => "",
+        };
+
+        /// <summary>
+        /// Усилить сущность до чемпиона: HP ×1.5 и префикс имени по первому
+        /// флагу. Идемпотентно: маркер Entity.ChampionBoosted (едет в сейв
+        /// вместе с флагами) исключает повторное усиление после загрузки —
+        /// сохранённые статы уже умножены. XP ×2 и золото ×2 считаются в
+        /// CombatSystem.AwardKill по флагу Champion (Rules не трогаем).
+        /// </summary>
+        public static void ApplyChampion(Entity entity)
+        {
+            if (entity.Champion == 0) return;
+            if ((entity.Champion & Entity.ChampionBoosted) != 0) return;
+
+            entity.MaxHp = Math.Max(1, entity.MaxHp * 3 / 2);
+            entity.Hp = entity.MaxHp;
+            entity.BaseMaxHp = entity.MaxHp;
+            entity.Name = ChampionPrefix(entity.ChampionFlags) + entity.Name;
+            entity.Champion |= Entity.ChampionBoosted;
         }
 
         /// <summary>Имя элитной особи: персональное для rat/turtle, общий префикс для остальных.</summary>
