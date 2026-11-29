@@ -364,7 +364,6 @@ platemail) — все ключи сверены с ItemDefs.
   файлы Mp (740), World (470), City (345), Inventory (163), Craft (147),
   Skills (109), Shop (126) — ввод, мир, город, крафт и сеть разделены.
 
-## 20. Unity-порт (двойная компиляция)
 ## 20. Unity-порт (AethelgardUnity)
 
 Единая Unity-версия — `AethelgardUnity/` (6000.x, открывается через Unity Hub):
@@ -380,6 +379,12 @@ platemail) — все ключи сверены с ItemDefs.
   прямо в редакторе), `Audio/` (AudioSystem : AudioSystemCore — процедурный
   синтез через AudioClip), `Editor/` (генерация префабов, визуальный
   редактор интерфейса, превью экранов).
+
+  Примечание о палитрах: биомные палитры (WorldPalettes) и цвета большой
+  карты (MapPalette) живут ТОЛЬКО в Unity-слое — desktop их данных не
+  дублирует (у desktop-большой карты своя глиф-палитра `Render/MapPalette.cs`
+  с другим дизайном), поэтому выносить их в Core сейчас незачем. Вернуться
+  к выносу стоит, только если desktop получит биомный тайл-рендер.
 - **Тесты**: `Assets/Aethelgard/Tests/` — 34 EditMode-теста.
 
 Desktop-слой (`Desktop/`, `Systems/`, `Render/`, `Audio/`, `Program.cs`)

@@ -1,10 +1,10 @@
 using System;
     using System.Collections.Generic;
     using Microsoft.Xna.Framework;
-    
+
     namespace Aethelgard.World
     {
-    
+
     using System;
     using System.Collections.Generic;
     using System.Linq;
@@ -18,29 +18,77 @@ using System;
     using Aethelgard.Net;
     using Aethelgard.Audio;
     /// <summary>
-    /// World generation: overworld with biomes, village, roads, dungeon entrance.
-    /// Ported from Python core/world.py:generate_overworld.
+    /// World generation: overworld with biomes, villages, roads, dungeon
+    /// entrance. Ported from Python core/world.py:generate_overworld (1:1).
     /// </summary>
     public static class WorldGen
     {
-        // Forest density per biome
-        private static readonly Dictionary<string, float> BiomeDensity = new()
+        // ── Ресурсы поверхности (python OVERWORLD_RESOURCES) ──
+        private static readonly string[] OverworldResources =
+            { "mushroom", "wood", "stone", "ore" };
+
+        // Ягоды больше не лежат предметом на земле: их собирают с кустов
+        // (core.harvest). Константы для генерации.
+        private const int ResourceCount = 96;       // ресурсов по всем краям
+        private const int TreeHarvestCount = 70;    // деревьев для рубки
+        private const int BushCountMin = 36;        // кустов ягод
+        private const int MonsterLimit = 40;        // лимит лесных мобов
+        private const int GoblinMonsterCount = 14;  // мобов в Деревне гоблинов
+        private const int GoblinWildsClusters = 85; // рощ в диких землях гоблинов
+        private const double ForestFillChance = 0.58; // плотность заполнения рощи
+        private const double WildsFillChance = 0.52;  // плотность диких земель
+
+        // В лесу могут встретиться только эти обитатели. Гоблины и скелеты
+        // убраны из лесного спавна: гоблины живут в своей деревне, скелеты —
+        // в подземелье (python FOREST_MONSTERS).
+        private static readonly string[] ForestMonsters =
+            { "deer", "wolf", "bear", "slime", "boar", "rat" };
+
+        // Кто водится в каждом лесном краю (python BIOME_MONSTERS).
+        private static readonly Dictionary<string, string[]> BiomeMonsters = new()
         {
-            { "pine", 0.55f }, { "birch", 0.42f }, { "rock", 0.30f },
-            { "autumn", 0.46f }, { "swamp", 0.36f }, { "dark", 0.66f },
-            { "meadow", 0.20f }, { "dead", 0.40f },
+            ["pine"] = new[] { "deer", "wolf", "rat" },
+            ["birch"] = new[] { "deer", "slime", "rat" },
+            ["rock"] = new[] { "wolf", "bear" },
+            ["autumn"] = new[] { "deer", "boar", "wolf" },
+            ["swamp"] = new[] { "slime", "rat", "boar" },
+            ["dark"] = new[] { "wolf", "bear", "slime" },
+            ["meadow"] = new[] { "deer", "boar", "rat" },
+            ["dead"] = new[] { "wolf", "bear", "rat" },
+            // Пляж: водяные крысы, слизни, кабаны приходят из леса.
+            ["beach"] = new[] { "rat", "slime", "boar" },
         };
-    
+
+        // Спавн в Деревне гоблинов: все виды гоблинов, кабаны и волки
+        // (python GOBLIN_VILLAGE_MONSTERS).
+        private static readonly string[] GoblinVillageMonsters =
+            { "goblin", "archer", "shaman", "boar", "wolf" };
+
+        // Сколько рощ и какого размера сеять в каждом краю
+        // (python BIOME_FORESTS). Внутри круга радиуса 1..maxRadius лес
+        // заполняется с шансом ForestFillChance — кластеры, а не равномерная
+        // заливка по плотности.
+        private static readonly Dictionary<string, (int Count, int MaxRadius)> BiomeForests = new()
+        {
+            ["pine"] = (55, 3), ["birch"] = (42, 2), ["rock"] = (30, 3),
+            ["autumn"] = (46, 3), ["swamp"] = (36, 2), ["dark"] = (66, 3),
+            ["meadow"] = (20, 2), ["dead"] = (40, 2),
+            // Пляж: редкие кусты, основная полоса — песок и вода.
+            ["beach"] = (8, 1),
+        };
+
         /// <summary>
-        /// Generate the overworld map.
+        /// Generate the overworld map (140×70): деревня в центре, 8 биомов,
+        /// Деревня гоблинов на востоке и вход в подземелье.
         /// Steps:
         /// 1. Fill with Floor
-        /// 2. Plant forests (Wall tiles) in 8 biome regions
-        /// 3. Build village (houses, walls, stalls)
+        /// 2. Plant forest clusters (Wall tiles) in 8 biome regions + goblin wilds
+        /// 3. Build villages (people in the center, goblins in the east)
         /// 4. Carve roads (Wall → Floor)
-        /// 5. Clear dungeon entrance area + place stairs
-        /// 6. Place cardinal gates
-        /// 7. Clean roads (remove stray Wall tiles left by step 3-5)
+        /// 5. Clear dungeon entrance area + pillars + stairs
+        /// 6. Resources, harvestables and monsters on reachable cells
+        /// 7. City ruins in the 'dead' biome + cardinal gates
+        /// 8. Clean roads (remove stray Wall tiles left by steps 2-7)
         /// </summary>
         /// <param name="seed">Зерно генерации. null — Config.WorldSeed.
         /// Явное зерно делает карту воспроизводимой (тесты, повторный запуск).</param>
@@ -48,33 +96,96 @@ using System;
         {
             var rng = new Random(seed ?? Config.WorldSeed);
             var d = new Dungeon(Config.MapW, Config.MapH);
-    
-            // 1. Fill floor. Конструктор Dungeon создаёт карту из стен (это
-            // правильно для подземелий), поэтому оверворлд нужно явно залить
-            // полом — иначе весь мир остаётся непроходимой стеной.
+
+            // Конструктор Dungeon создаёт карту из стен (это правильно для
+            // подземелий), поэтому оверворлд нужно явно залить полом — иначе
+            // весь мир остаётся непроходимой стеной.
             for (int y = 0; y < d.H; y++)
                 for (int x = 0; x < d.W; x++)
                     d.Tiles[y][x] = Tile.Floor;
-    
-            // 2. Plant forests
+
+            // 1. Леса по краям карты и в новых восточных землях
             PlantForests(d, rng);
-    
-            // 3. Build village
+            PlantGoblinWilds(d, rng);
+
+            // 2. Деревни: люди в центре, гоблины на востоке
             BuildVillage(d);
-    
-            // 4. Carve roads
+            BuildGoblinVillage(d);
+
+            // 3. Дороги — после леса, поэтому они всегда проходимы
             foreach (var (x0, y0, x1, y1) in Overworld.RoadSegments)
                 CarveRoad(d, x0, y0, x1, y1);
-    
-            // 5. Dungeon entrance clearing + stairs
+
+            // 4. Каменистая поляна и вход в подземелье на северо-востоке
             ClearCircle(d, Overworld.DungeonPos, Overworld.DungeonRuinsRadius);
+            foreach (var (px, py) in Overworld.RuinsPillars)
+                if (px >= 0 && px < d.W && py >= 0 && py < d.H)
+                    d.Tiles[py][px] = Tile.Wall;
             var (ex, ey) = Overworld.DungeonPos;
             d.Tiles[ey][ex] = Tile.Stairs;
             d.StairsPos = (ex, ey);
-    
-            // 6. Cardinal gates + transitions to edge locations
-            // (parity: VILLAGE_GATES — north→birch, east→swamp, south→meadow,
-            //  west→autumn).
+
+            // 5. Гарантировать достижимость входа из деревни
+            var (sx, sy) = Overworld.VillageCenter;
+            var reachable = FloodFillReachable(d, (sx, sy));
+            if (!reachable.Contains(Overworld.DungeonPos))
+            {
+                CarveRoad(d, sx, sy, ex, sy);
+                CarveRoad(d, ex, sy, ex, ey);
+                reachable = FloodFillReachable(d, (sx, sy));
+            }
+
+            // 6. Ресурсы по всем краям, кроме деревень
+            var spots = new List<(int X, int Y)>();
+            foreach (var p in reachable)
+                if (!Overworld.InVillage(p.X, p.Y)
+                    && !Overworld.InGoblinVillage(p.X, p.Y)
+                    && (p.X, p.Y) != (ex, ey))
+                    spots.Add(p);
+            Shuffle(spots, rng);
+            for (int i = 0; i < spots.Count && i < ResourceCount; i++)
+            {
+                var (rx, ry) = spots[i];
+                if (!d.Items.ContainsKey((rx, ry)))
+                    d.Items[(rx, ry)] =
+                        OverworldResources[rng.Next(OverworldResources.Length)];
+            }
+
+            // Кусты ягод и деревья для рубки.
+            ScatterHarvestables(d, rng, reachable);
+
+            // 7. Лесные мобы. Деревни остаются безопасными зонами.
+            var monsterSpots = new List<(int X, int Y)>();
+            foreach (var p in spots)
+            {
+                if (d.MonsterAt(p.X, p.Y) != null) continue;
+                // Безопасная зона: не только сам город, но и полоса вокруг стен.
+                if (Overworld.InCitySafe(p.X, p.Y, Config.CitySafeMargin)) continue;
+                if ((p.X - ex) * (p.X - ex) + (p.Y - ey) * (p.Y - ey) <= 9) continue;
+                monsterSpots.Add(p);
+            }
+            Shuffle(monsterSpots, rng);
+            foreach (var (mx, my) in monsterSpots)
+            {
+                if (d.Monsters.Count >= MonsterLimit) break;
+                string? biome = Overworld.BiomeAt(mx, my);
+                SpawnForestMonster(d, rng, mx, my, biome);
+            }
+
+            // 8. Деревня гоблинов: все виды гоблинов, кабаны и волки.
+            SpawnGoblinVillageMonsters(d, rng, reachable, ex, ey);
+
+            // Комната появления = центр деревни (её использует и мультиплеер)
+            d.Rooms = new List<Room> { new Room(sx - 1, sy - 1, 3, 3) };
+
+            // 9. Руины древнего города в юго-восточном биоме 'dead'.
+            BuildCityRuins(d, rng);
+
+            // 10. Cardinal gates + transitions to edge locations.
+            // В py переход ведёт по стороне света ('north'/…), но C#-контроллер
+            // (GameController.TravelThroughGate, вне скопа) ждёт ключ локации —
+            // parity VILLAGE_GATES: north→birch, east→swamp, south→meadow,
+            // west→autumn.
             var gateTargets = new Dictionary<string, string>
             {
                 { "north", "birch" }, { "east", "swamp" },
@@ -90,80 +201,325 @@ using System;
                         d.Transitions[(gx, gy)] = (to, Overworld.VillageCenter);
                 }
             }
-    
-            // 6b. Chest in the ruins near the dungeon entrance (шанс 25%:
-            // 3 вида ресурсов по 3–8 шт.)
-            if (rng.NextDouble() < 0.25)
-            {
-                var (rx, ry) = Overworld.DungeonPos;
-                int cx = Math.Min(d.W - 2, rx + 2), cy = Math.Min(d.H - 2, ry + 2);
-                if (d.Tiles[cy][cx] == Tile.Floor)
-                {
-                    d.Tiles[cy][cx] = Tile.Chest;
-                    var resources = new[] { "wood", "stone", "ore", "berry", "mushroom" };
-                    var loot = new Dictionary<string, int>();
-                    for (int i = 0; i < 3; i++)
-                    {
-                        string key = resources[rng.Next(resources.Length)];
-                        loot[key] = loot.GetValueOrDefault(key) + rng.Next(3, 9);
-                    }
-                    d.ChestLoot[(cx, cy)] = loot;
-                }
-            }
-    
-            // 7. Clean roads — remove stray Wall tiles and items
+
+            // 11. Гарантировать, что дороги свободны от WALL-тайлов и ресурсов.
+            //     Лес может быть посажен до прорубания дорог, а некоторые
+            //     декорации (руины, колонны) ставятся после — случайно оставляя
+            //     WALL на дороге. Игрок не должен упираться в невидимые
+            //     объекты на дороге.
             CleanRoads(d);
-    
-            // 8. Spawn some monsters
-            SpawnMonsters(d, rng);
-    
+
+            Rules.InitActionTimers(d.Monsters);
+
             return d;
         }
-    
+
+        /// <summary>
+        /// Насыпать рощи в восьми внешних регионах, не заходя в деревню
+        /// (python _plant_forests): кластеры-круги радиуса 1..maxRadius,
+        /// заполненные с шансом 58%.
+        /// </summary>
         private static void PlantForests(Dungeon d, Random rng)
         {
             for (int rx = 0; rx < 3; rx++)
             {
                 for (int ry = 0; ry < 3; ry++)
                 {
-                    if (rx == 1 && ry == 1) continue; // village center
-    
                     string? biome = Overworld.BiomeNames.GetValueOrDefault((rx, ry));
-                    if (biome == null) continue;
-    
-                    float density = BiomeDensity.GetValueOrDefault(biome, 0.4f);
+                    if (biome == null) continue;                 // центр — деревня
+                    var (clusterCount, maxRadius) = BiomeForests[biome];
                     int x0 = Overworld.RegionX[rx], x1 = Overworld.RegionX[rx + 1];
                     int y0 = Overworld.RegionY[ry], y1 = Overworld.RegionY[ry + 1];
-    
-                    for (int y = y0 + 1; y < y1 - 1; y++)
+                    for (int c = 0; c < clusterCount; c++)
                     {
-                        for (int x = x0 + 1; x < x1 - 1; x++)
+                        int cx = rng.Next(x0 + 1, x1 - 1);       // randint(x0+1, x1-2)
+                        int cy = rng.Next(y0 + 1, y1 - 1);       // randint(y0+1, y1-2)
+                        int r = rng.Next(1, maxRadius + 1);      // randint(1, maxRadius)
+                        for (int yy = cy - r; yy <= cy + r; yy++)
                         {
-                            if (Overworld.InVillage(x, y)) continue;
-                            if (Overworld.IsRoad(x, y)) continue;
-                            if (rng.NextDouble() < density)
-                                d.Tiles[y][x] = Tile.Wall;
+                            for (int xx = cx - r; xx <= cx + r; xx++)
+                            {
+                                if (xx < 0 || xx >= d.W || yy < 0 || yy >= d.H) continue;
+                                if ((xx - cx) * (xx - cx) + (yy - cy) * (yy - cy) > r * r)
+                                    continue;
+                                if (Overworld.InVillage(xx, yy) || Overworld.IsRoad(xx, yy))
+                                    continue;
+                                if (Overworld.InDungeonClearing(xx, yy)) continue;
+                                if (rng.NextDouble() < ForestFillChance)
+                                    d.Tiles[yy][xx] = Tile.Wall;
+                            }
                         }
                     }
                 }
             }
         }
-    
+
+        /// <summary>
+        /// Лес вокруг Деревни гоблинов — только восточная часть карты
+        /// (python _plant_goblin_wilds).
+        /// </summary>
+        private static void PlantGoblinWilds(Dungeon d, Random rng)
+        {
+            for (int c = 0; c < GoblinWildsClusters; c++)
+            {
+                int cx = rng.Next(Overworld.LegacyMapW + 1, d.W - 1); // randint(101, W-2)
+                int cy = rng.Next(1, d.H - 1);                        // randint(1, H-2)
+                int r = rng.Next(1, 4);
+                for (int yy = cy - r; yy <= cy + r; yy++)
+                {
+                    for (int xx = cx - r; xx <= cx + r; xx++)
+                    {
+                        if (xx < 0 || xx >= d.W || yy < 0 || yy >= d.H) continue;
+                        if ((xx - cx) * (xx - cx) + (yy - cy) * (yy - cy) > r * r)
+                            continue;
+                        if (Overworld.InGoblinVillage(xx, yy) || Overworld.IsRoad(xx, yy))
+                            continue;
+                        if (rng.NextDouble() < WildsFillChance)
+                            d.Tiles[yy][xx] = Tile.Wall;
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Дома, городская стена, колодец и декор живой деревни
+        /// (python _build_village).
+        /// </summary>
         private static void BuildVillage(Dungeon d)
         {
-            // City wall ring
+            foreach (var (hx, hy, hw, hh) in Overworld.VillageHouses)
+                for (int yy = hy; yy < hy + hh; yy++)
+                    for (int xx = hx; xx < hx + hw; xx++)
+                        if (xx >= 0 && xx < d.W && yy >= 0 && yy < d.H)
+                            d.Tiles[yy][xx] = Tile.Wall;
+            // Городская стена: кольцо с воротами на четырёх дорогах.
             foreach (var (wx, wy) in Overworld.CityWallCells())
-            {
                 if (wx >= 0 && wx < d.W && wy >= 0 && wy < d.H)
                     d.Tiles[wy][wx] = Tile.Wall;
-            }
-    
-            // Well
-            var (wellX, wellY) = (Overworld.VillageCenter.Item1, Overworld.VillageCenter.Item2 - 3);
+            var (wellX, wellY) = Overworld.WellPos;
             if (wellX >= 0 && wellX < d.W && wellY >= 0 && wellY < d.H)
                 d.Tiles[wellY][wellX] = Tile.Wall;
+            foreach (var (sx, sy) in Overworld.VillageStalls) d.Tiles[sy][sx] = Tile.Wall;
+            foreach (var (sx, sy) in Overworld.VillageStatues) d.Tiles[sy][sx] = Tile.Wall;
+            foreach (var (tx, ty) in Overworld.VillageTorches) d.Tiles[ty][tx] = Tile.Wall;
         }
-    
+
+        /// <summary>
+        /// Хижины, тотемы и костёр гоблинов. Дороги прорубаются после
+        /// (python _build_goblin_village).
+        /// </summary>
+        private static void BuildGoblinVillage(Dungeon d)
+        {
+            foreach (var (hx, hy, hw, hh) in Overworld.GoblinHouses)
+                for (int yy = hy; yy < hy + hh; yy++)
+                    for (int xx = hx; xx < hx + hw; xx++)
+                        if (xx >= 0 && xx < d.W && yy >= 0 && yy < d.H)
+                            d.Tiles[yy][xx] = Tile.Wall;
+            var (cx, cy) = Overworld.GoblinCampfire;
+            d.Tiles[cy][cx] = Tile.Wall;
+            foreach (var (tx, ty) in Overworld.GoblinTotems)
+                d.Tiles[ty][tx] = Tile.Wall;
+        }
+
+        /// <summary>
+        /// Руины древнего города: разрушенные здания, статуи, заросшие дороги
+        /// (python _build_city_ruins). С 25% шансом в центре руин появляется
+        /// сундук (Tile.CHEST) с базовыми ресурсами — 3 вида по 3–8 штук.
+        /// Сундук открывается по «E», как обычно.
+        /// </summary>
+        private static void BuildCityRuins(Dungeon d, Random rng)
+        {
+            foreach (var (bx, by, bw, bh) in Overworld.CityRuinsBuildings)
+                for (int yy = by; yy < by + bh; yy++)
+                    for (int xx = bx; xx < bx + bw; xx++)
+                        if (xx >= 0 && xx < d.W && yy >= 0 && yy < d.H)
+                            d.Tiles[yy][xx] = Tile.Wall;
+            foreach (var (sx, sy) in Overworld.CityRuinsStatues)
+                if (sx >= 0 && sx < d.W && sy >= 0 && sy < d.H)
+                    d.Tiles[sy][sx] = Tile.Wall;
+            foreach (var (x0, y0, x1, y1) in Overworld.CityRuinsRoads)
+                CarveRoad(d, x0, y0, x1, y1);
+            // 25% шанс сундука с базовыми ресурсами в центре руин.
+            if (rng.NextDouble() < Overworld.CityRuinsChestChance)
+            {
+                var (rx, ry, rw, rh) = Overworld.CityRuinsRect;
+                int cx = rx + rw / 2;
+                int cy = ry + rh / 2;
+                if (cx >= 0 && cx < d.W && cy >= 0 && cy < d.H
+                    && d.Tiles[cy][cx] == Tile.Floor)
+                {
+                    d.Tiles[cy][cx] = Tile.Chest;
+                    var loot = new Dictionary<string, int>();
+                    for (int i = 0; i < 3; i++)
+                    {
+                        string key = Overworld.CityRuinsBaseResources[
+                            rng.Next(Overworld.CityRuinsBaseResources.Length)];
+                        loot[key] = rng.Next(3, 9); // randint(3, 8): вид выбирается заново
+                    }
+                    d.ChestLoot[(cx, cy)] = loot;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Деревья для рубки и кусты ягод на поверхности
+        /// (python _scatter_harvestables).
+        /// </summary>
+        private static void ScatterHarvestables(Dungeon d, Random rng,
+            HashSet<(int X, int Y)> reachable)
+        {
+            // Деревья: выбираем существующие лесные стены, чтобы текстура и
+            // проходимость остались прежними.
+            var treeSpots = new List<(int X, int Y)>();
+            foreach (var (x, y) in reachable)
+            {
+                foreach (var (nx, ny) in new[] { (x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1) })
+                {
+                    if (nx < 0 || nx >= d.W || ny < 0 || ny >= d.H) continue;
+                    if (d.Tiles[ny][nx] != Tile.Wall) continue;
+                    string kind = Overworld.WallKind(nx, ny);
+                    if (kind.StartsWith("tree", StringComparison.Ordinal) || kind == "rock")
+                        treeSpots.Add((nx, ny));
+                }
+            }
+            Shuffle(treeSpots, rng);
+            for (int i = 0; i < treeSpots.Count && i < TreeHarvestCount; i++)
+            {
+                var pos = treeSpots[i];
+                if (!d.Harvestables.ContainsKey(pos))
+                    d.Harvestables[pos] = HarvestSystem.MakeHarvestable(
+                        Overworld.InDungeonRuins(pos.X, pos.Y) ? "ore" : "tree");
+            }
+
+            // Кусты ягод — на открытой траве, подальше от деревень и дорог.
+            var bushSpots = new List<(int X, int Y)>();
+            foreach (var p in reachable)
+            {
+                if (d.Tiles[p.Y][p.X] != Tile.Floor) continue;
+                if (Overworld.InVillage(p.X, p.Y) || Overworld.InGoblinVillage(p.X, p.Y))
+                    continue;
+                if (Overworld.IsRoad(p.X, p.Y) || Overworld.InDungeonRuins(p.X, p.Y))
+                    continue;
+                if (d.Items.ContainsKey(p) || d.Harvestables.ContainsKey(p)) continue;
+                if ((p.X, p.Y) == Overworld.DungeonPos) continue;
+                bushSpots.Add(p);
+            }
+            Shuffle(bushSpots, rng);
+            for (int i = 0; i < bushSpots.Count && i < BushCountMin; i++)
+                d.Harvestables[bushSpots[i]] = HarvestSystem.MakeHarvestable("bush");
+        }
+
+        /// <summary>
+        /// Лесной моб вида key в клетке (x, y). Статы, имя, глиф, цвет и
+        /// способности берутся из классов видов через фабрику
+        /// MonsterData/MonsterFactory (parity MONSTERS[key] при depth = 1).
+        /// </summary>
+        private static void SpawnMonster(Dungeon d, int x, int y, string key)
+        {
+            if (!MonsterData.All.ContainsKey(key)) return;
+            var m = MonsterData.CreateEntity(key, 1);
+            m.X = x;
+            m.Y = y;
+            d.Monsters.Add(m);
+        }
+
+        /// <summary>
+        /// Выбор вида лесного моба по биому (python: пул BIOME_MONSTERS,
+        /// пересечённый с FOREST_MONSTERS; для диких земель — весь
+        /// FOREST_MONSTERS).
+        /// </summary>
+        private static void SpawnForestMonster(Dungeon d, Random rng, int x, int y,
+            string? biome)
+        {
+            string[] basePool = biome != null && BiomeMonsters.TryGetValue(biome, out var pool)
+                ? pool : ForestMonsters;
+            var candidates = basePool
+                .Where(k => MonsterData.All.ContainsKey(k) && ForestMonsters.Contains(k))
+                .ToArray();
+            if (candidates.Length == 0)
+                candidates = ForestMonsters
+                    .Where(k => MonsterData.All.ContainsKey(k))
+                    .ToArray();
+            SpawnMonster(d, x, y, candidates[rng.Next(candidates.Length)]);
+        }
+
+        /// <summary>
+        /// Деревня гоблинов: сначала по одному гоблину каждого вида, дальше —
+        /// случайные из пула GOBLIN_VILLAGE_MONSTERS (python, шаг 8).
+        /// </summary>
+        private static void SpawnGoblinVillageMonsters(Dungeon d, Random rng,
+            HashSet<(int X, int Y)> reachable, int ex, int ey)
+        {
+            var (gx, gy) = Overworld.GoblinVillageCenter;
+            var goblinSpots = new List<(int X, int Y)>();
+            foreach (var p in reachable)
+            {
+                if (!Overworld.InGoblinVillage(p.X, p.Y)) continue;
+                if ((p.X, p.Y) == (ex, ey)) continue;
+                if (d.MonsterAt(p.X, p.Y) != null) continue;
+                if ((p.X - gx) * (p.X - gx) + (p.Y - gy) * (p.Y - gy) <= 4) continue;
+                if (Overworld.IsGoblinTotem(p.X, p.Y)
+                    || Overworld.IsGoblinCampfire(p.X, p.Y)) continue;
+                goblinSpots.Add(p);
+            }
+            Shuffle(goblinSpots, rng);
+            // Сначала гарантируем по одному гоблину каждого вида.
+            var guaranteed = new[] { "goblin", "archer", "shaman" }
+                .Where(k => MonsterData.All.ContainsKey(k))
+                .ToArray();
+            var pool = GoblinVillageMonsters
+                .Where(k => MonsterData.All.ContainsKey(k))
+                .ToArray();
+            for (int i = 0; i < goblinSpots.Count && i < GoblinMonsterCount; i++)
+            {
+                string key = i < guaranteed.Length
+                    ? guaranteed[i]
+                    : pool[rng.Next(pool.Length)];
+                SpawnMonster(d, goblinSpots[i].X, goblinSpots[i].Y, key);
+            }
+        }
+
+        /// <summary>
+        /// Flood fill от точки появления по проходимым тайлам
+        /// (python _flood_fill_reachable): стены и запертые двери блокируют.
+        /// </summary>
+        private static HashSet<(int X, int Y)> FloodFillReachable(Dungeon d,
+            (int X, int Y) start)
+        {
+            var seen = new HashSet<(int X, int Y)> { start };
+            var queue = new Queue<(int X, int Y)>();
+            queue.Enqueue(start);
+            while (queue.Count > 0)
+            {
+                var (cx, cy) = queue.Dequeue();
+                foreach (var (dx, dy) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                {
+                    int nx = cx + dx, ny = cy + dy;
+                    if (nx < 0 || nx >= d.W || ny < 0 || ny >= d.H) continue;
+                    if (seen.Contains((nx, ny))) continue;
+                    if (d.Tiles[ny][nx] == Tile.Wall
+                        || d.Tiles[ny][nx] == Tile.LockedDoor) continue;
+                    seen.Add((nx, ny));
+                    queue.Enqueue((nx, ny));
+                }
+            }
+            return seen;
+        }
+
+        /// <summary>Тасование Фишера—Йетса (parity random.shuffle).</summary>
+        private static void Shuffle<T>(List<T> list, Random rng)
+        {
+            for (int i = list.Count - 1; i > 0; i--)
+            {
+                int j = rng.Next(i + 1);
+                (list[i], list[j]) = (list[j], list[i]);
+            }
+        }
+
+        /// <summary>
+        /// Прорубить прямую дорогу в лесу (лес уже расставлен)
+        /// (python _carve_road).
+        /// </summary>
         private static void CarveRoad(Dungeon d, int x0, int y0, int x1, int y1)
         {
             int half = Overworld.RoadHalfWidth;
@@ -184,7 +540,8 @@ using System;
                             d.Tiles[y][x] = Tile.Floor;
             }
         }
-    
+
+        /// <summary>Каменистая поляна вокруг центра (python _clear_circle).</summary>
         private static void ClearCircle(Dungeon d, (int, int) center, int radius)
         {
             var (cx, cy) = center;
@@ -197,10 +554,11 @@ using System;
                 }
             }
         }
-    
+
         /// <summary>
-        /// Remove stray Wall tiles and items from road cells.
-        /// Fixes "invisible blockers on road" bug from Python version.
+        /// Remove stray Wall tiles and items from road cells
+        /// (python generate_overworld, шаг 11).
+        /// Fixes "invisible blockers on road" bug.
         /// </summary>
         private static void CleanRoads(Dungeon d)
         {
@@ -209,18 +567,20 @@ using System;
                 if (y0 == y1)
                 {
                     for (int x = Math.Min(x0, x1); x <= Math.Max(x0, x1); x++)
-                        for (int y = y0 - 1; y <= y0 + 1; y++)
+                        for (int y = y0 - Overworld.RoadHalfWidth;
+                             y <= y0 + Overworld.RoadHalfWidth; y++)
                             CleanCell(d, x, y);
                 }
                 else if (x0 == x1)
                 {
                     for (int y = Math.Min(y0, y1); y <= Math.Max(y0, y1); y++)
-                        for (int x = x0 - 1; x <= x0 + 1; x++)
+                        for (int x = x0 - Overworld.RoadHalfWidth;
+                             x <= x0 + Overworld.RoadHalfWidth; x++)
                             CleanCell(d, x, y);
                 }
             }
         }
-    
+
         private static void CleanCell(Dungeon d, int x, int y)
         {
             if (x < 0 || x >= d.W || y < 0 || y >= d.H) return;
@@ -229,72 +589,7 @@ using System;
             d.Harvestables.Remove((x, y));
             d.Items.Remove((x, y));
         }
-    
-        private static void SpawnMonsters(Dungeon d, Random rng)
-        {
-            // Spawn a few monsters in forest areas, away from village
-            var biomeMonsters = new Dictionary<string, string[]>
-            {
-                { "pine", new[] { "deer", "wolf", "rat" } },
-                { "birch", new[] { "deer", "rat" } },
-                { "rock", new[] { "wolf", "bear" } },
-                { "autumn", new[] { "deer", "boar" } },
-                { "swamp", new[] { "slime", "rat" } },
-                { "dark", new[] { "wolf", "bear" } },
-                { "meadow", new[] { "deer", "boar" } },
-                { "dead", new[] { "wolf", "rat" } },
-            };
-    
-            var monsterData = new Dictionary<string, (int Hp, int Atk, char Ch, string Name)>
-            {
-                { "rat", (3, 1, 'r', "Rat") },
-                { "wolf", (8, 3, 'w', "Wolf") },
-                { "deer", (5, 1, 'd', "Deer") },
-                { "boar", (10, 2, 'b', "Boar") },
-                { "bear", (15, 4, 'B', "Bear") },
-                { "slime", (4, 1, 's', "Slime") },
-            };
-    
-            int spawned = 0;
-            for (int attempt = 0; attempt < 200 && spawned < 25; attempt++)
-            {
-                int x = rng.Next(1, d.W - 1);
-                int y = rng.Next(1, d.H - 1);
-                if (d.Tiles[y][x] != Tile.Floor) continue;
-                if (Overworld.InCitySafe(x, y, Config.CitySafeMargin)) continue;
-                if (Overworld.IsRoad(x, y)) continue;
-                if (d.MonsterAt(x, y) != null) continue;
-    
-                string? biome = Overworld.BiomeAt(x, y);
-                if (biome == null) continue;
-    
-                var pool = biomeMonsters.GetValueOrDefault(biome);
-                if (pool == null || pool.Length == 0) continue;
-    
-                string key = pool[rng.Next(pool.Length)];
-                if (!monsterData.ContainsKey(key)) continue;
-    
-                var (hp, atk, ch, name) = monsterData[key];
-                var color = key switch
-                {
-                    "wolf" => new Microsoft.Xna.Framework.Color(130, 130, 140),
-                    "bear" => new Microsoft.Xna.Framework.Color(100, 70, 40),
-                    "deer" => new Microsoft.Xna.Framework.Color(150, 120, 80),
-                    "boar" => new Microsoft.Xna.Framework.Color(90, 70, 50),
-                    "slime" => new Microsoft.Xna.Framework.Color(100, 180, 100),
-                    _ => new Microsoft.Xna.Framework.Color(170, 150, 130),
-                };
-    
-                d.Monsters.Add(new Entity(x, y, hp, hp, atk, 0, name, ch, color, hp)
-                {
-                    MonsterKey = key,
-                    Passive = key == "deer",
-                    Flees = key == "deer",
-                });
-                spawned++;
-            }
-        }
-    
+
         /// <summary>
         /// Compute field of view from (px,py) with given radius.
         /// Simple shadowcasting — returns set of visible (x,y).
@@ -302,24 +597,24 @@ using System;
         public static HashSet<(int, int)> ComputeFov(Dungeon d, int px, int py, int radius)
         {
             var visible = new HashSet<(int, int)> { (px, py) };
-    
+
             // Simple ray-cast FOV: 8 octants
             for (int angle = 0; angle < 360; angle += 3)
             {
                 double rad = angle * Math.PI / 180.0;
                 double dx = Math.Cos(rad), dy = Math.Sin(rad);
                 double x = px, y = py;
-    
+
                 for (int step = 0; step < radius; step++)
                 {
                     x += dx;
                     y += dy;
                     int ix = (int)Math.Round(x);
                     int iy = (int)Math.Round(y);
-    
+
                     if (ix < 0 || ix >= d.W || iy < 0 || iy >= d.H) break;
                     visible.Add((ix, iy));
-    
+
                     if (d.Tiles[iy][ix] == Tile.Wall) break;
                 }
             }
