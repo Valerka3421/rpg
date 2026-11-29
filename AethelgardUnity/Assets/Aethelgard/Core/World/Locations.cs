@@ -198,6 +198,27 @@ using System;
             ["rock"] = 0, ["graveyard"] = 0, ["beach"] = 0, ["ruins"] = 8,
         };
 
+        // ── Справка для большой карты (BigmapScreen): монстры и ресурсы
+        // биома — данные те же, что использует генерация (BiomePools и
+        // пул разбросанных предметов в GenerateLocation). ──
+
+        /// <summary>Монстры биома (BiomePools; для городских/особых
+        /// локаций таблицы нет — пусто).</summary>
+        public static string[] MonstersOf(string biome) =>
+            BiomePools.TryGetValue(biome, out var pool) ? pool : Array.Empty<string>();
+
+        /// <summary>Ресурсы биома: пул разбросанных предметов + ягоды
+        /// кустов, если биом не «обезлесен» (BiomeBushes).</summary>
+        public static string[] ItemsOf(string biome)
+        {
+            var pool = biome == "beach" ? new[] { "stone", "bone", "hide" }
+                : biome == "rock" ? new[] { "stone", "ore", "mushroom" }
+                : new[] { "mushroom", "wood", "stone" };
+            if (BiomeBushes.GetValueOrDefault(biome, 26) > 0)
+                pool = pool.Append("berry").ToArray();
+            return pool;
+        }
+
         public static readonly Dictionary<string, LocDef> All = new()
         {
             ["village"]        = new() { Key = "village", Name = "Город Этельгард", W = VillageW, H = VillageH, Biome = "village", Kind = "city" },
@@ -939,7 +960,8 @@ using System;
             // Рейд-босс сбалансирован на глубину 6: MonsterData.CreateEntity
             // масштабирует статы по глубине — раньше спавнился как глубина 1
             // и умирал от пары ударов; ×1.5 мир требует полноценного рейда.
-            const int kingX = GoblinCenter.X - 2, kingY = GoblinCenter.Y - 6;
+            // (не const: GoblinCenter — static readonly, а не константа)
+            int kingX = GoblinCenter.X - 2, kingY = GoblinCenter.Y - 6;
             d.Monsters.RemoveAll(m => m.X == kingX && m.Y == kingY);
             if (d.Tiles[kingY][kingX] == Tile.Wall) d.Tiles[kingY][kingX] = Tile.Floor;
             var king = MonsterData.CreateEntity("boss_g_5", 6);
@@ -949,7 +971,8 @@ using System;
 
             // Скупщик Клык (NpcType "fence"): у хижины №2 (x 86..94, y 36..41),
             // клетка справа от неё (95,41) — пол, не дорога, не врата.
-            const int fenceX = GoblinCenter.X + 5, fenceY = GoblinRect.Y + 8;
+            // (не const: GoblinCenter/GoblinRect — static readonly)
+            int fenceX = GoblinCenter.X + 5, fenceY = GoblinRect.Y + 8;
             d.Monsters.RemoveAll(m => m.X == fenceX && m.Y == fenceY);
             if (d.Tiles[fenceY][fenceX] == Tile.Wall) d.Tiles[fenceY][fenceX] = Tile.Floor;
             d.Monsters.Add(new Entity(fenceX, fenceY, 10, 10, 0, 0,

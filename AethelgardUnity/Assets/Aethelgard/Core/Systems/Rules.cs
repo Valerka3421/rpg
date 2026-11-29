@@ -117,7 +117,19 @@ using System;
                     result.Healed = vamp.Hp - before;
                 }
             }
-    
+
+            // Способность монстра «vampire»: высасывает 50% нанесённого урона
+            // (раньше вампир травил — Ability «poison» по переносу из JSON;
+            // чемпионский модификатор «Кровопийца» — отдельный хук
+            // CombatSystem.OnMonsterHitPlayer, обычный вампир лечится здесь).
+            if (attacker.Ability == "vampire" && result.Damage > 0 && attacker.Hp > 0)
+            {
+                int heal = Math.Max(1, result.Damage / 2);
+                int before = attacker.Hp;
+                attacker.Hp = Math.Min(attacker.MaxHp, attacker.Hp + heal);
+                result.Healed += attacker.Hp - before;
+            }
+
             // Thorns: ответный урон
             if (defender is Player dp && dp.Thorns && result.Damage > 0 && attacker.Alive)
             {

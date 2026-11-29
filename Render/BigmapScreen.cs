@@ -362,7 +362,8 @@ public class BigmapScreen
 
         if (selKey == "dungeon")
         {
-            K.Text($"Этажей: {Config.MaxDepth}, боссы на 5/10/15/20",
+            // Глубины (#13): после 20-го этажа — бесконечный эндгейм.
+            K.Text("Этажей: 20 + Глубины (без лимита), боссы 5/10/15/20 и каждые 5 глубже",
                 new Vector2(r.X + 12, y), UiKit.Theme.TextDim, 4, shadow: false);
             y += 28;
         }

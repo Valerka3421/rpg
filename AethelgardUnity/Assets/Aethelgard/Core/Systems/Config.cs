@@ -84,7 +84,15 @@ using System;
         // ── Game parameters ──
         public const int FovRadius = 9;
         public const bool FogOfWarEnabled = false;
+        // MaxDepth — конец СЮЖЕТНОГО подземелья (1..20), потолка генерации
+        // больше нет: глубже — «Глубины» (#13), бесконечный эндгейм
+        // (этажи 21, 22, … без лимита, боссы-ротация каждые 5).
         public const int MaxDepth = 20;
+        // ── Глубины (#13): каждые 5 этажей глубже MaxDepth — +1 трофей
+        // (ключи "depth_25", "depth_30"… в Player.BossTrophies). ──
+        public const int DepthsTrophyEvery = 5;
+        /// <summary>Этаж относится к «Глубинам» — бесконечной части после MaxDepth.</summary>
+        public static bool IsDepths(int depth) => depth > MaxDepth;
         public static readonly int[] MerchantFloors = { 3, 6, 9, 12, 15, 18 };
         public static readonly string[] OverworldMonsters = { "rat", "wolf", "boar" };
         public const int InventoryCols = 10;

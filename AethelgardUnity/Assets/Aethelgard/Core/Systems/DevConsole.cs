@@ -247,9 +247,11 @@ using System;
             if (args.Length < 1) return "Использование: give <gold|item|ключ> [ключ] [N]";
             if (args[0].Equals("gold", StringComparison.OrdinalIgnoreCase))
             {
-                int n = args.Length > 1 && int.TryParse(args[1], out var g) ? g : 0;
-                game.Player.Gold = Math.Max(0, game.Player.Gold + n);
-                return $"Золото: {game.Player.Gold} (+{n})";
+                // gold (не n): ниже в этом же методе объявляется `out var n`
+                // — CS0136 конфликт областей.
+                int gold = args.Length > 1 && int.TryParse(args[1], out var g) ? g : 0;
+                game.Player.Gold = Math.Max(0, game.Player.Gold + gold);
+                return $"Золото: {game.Player.Gold} (+{gold})";
             }
             if (args[0].Equals("item", StringComparison.OrdinalIgnoreCase))
             {
@@ -431,9 +433,10 @@ using System;
         private string CmdBoss(string[] args, GameController game)
         {
             if (args.Length < 1 || !int.TryParse(args[0], out int floor)) return "Использование: boss <этаж>";
-            if (!Aethelgard.Data.MonsterData.BossByDepth.ContainsKey(floor))
+            // Глубины (#13): BossKeyForDepth покрывает и ротацию 25/30/35…
+            string? bossKey = Aethelgard.Data.MonsterData.BossKeyForDepth(floor);
+            if (bossKey == null)
                 return $"На этаже {floor} нет босса";
-            string bossKey = Aethelgard.Data.MonsterData.BossByDepth[floor];
             var boss = Aethelgard.Data.MonsterData.CreateEntity(bossKey, floor);
             boss.X = game.Player.X + 2;
             boss.Y = game.Player.Y;

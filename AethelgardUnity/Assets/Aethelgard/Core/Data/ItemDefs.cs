@@ -49,6 +49,17 @@
             Add(all, new ItemData.Def { Key = "roast_boar", Ch = "%", Name = "Жареная кабанина", Type = "food", Desc = "Плотное мясо. +18 HP.", Tier = 2, Sell = 7, LevelReq = 1, SkillReq = 1, Heal = 18, Value = 16, Color = new Color(150,84,60) });
             Add(all, new ItemData.Def { Key = "roast_bear", Ch = "%", Name = "Жареная медвежатина", Type = "food", Desc = "Сытно и согревает. +24 HP.", Tier = 2, Sell = 9, LevelReq = 1, SkillReq = 1, Heal = 24, Value = 22, Color = new Color(120,70,48) });
             Add(all, new ItemData.Def { Key = "dagger", Ch = "/", Name = "Кинжал", Type = "weapon", Desc = "+1 ATK, +2% крит.", WType = "dagger", Tier = 1, Sell = 7, LevelReq = 1, SkillReq = 1, Value = 1, CritBonus = 0.02, Color = new Color(180,200,230) });
+            // Фикс P1: типы оружия, разрешённые классам, но не имевшие ни
+            // одного предмета (knife/rapier/katana/spear/halberd/crossbow/fist).
+            // Потеряны при переносе ItemDefs в ядро — возвращены как в
+            // доком-наборе (см. DataIntegrityTests.EveryClassWeaponType_*).
+            Add(all, new ItemData.Def { Key = "knife", Ch = "/", Name = "Нож", Type = "weapon", Desc = "+1 ATK.", WType = "knife", Tier = 1, Sell = 5, LevelReq = 1, SkillReq = 1, Value = 1, Color = new Color(190,190,210) });
+            Add(all, new ItemData.Def { Key = "rapier", Ch = "/", Name = "Шпага", Type = "weapon", Desc = "+2 ATK, +1% крит.", WType = "rapier", Tier = 2, Sell = 15, LevelReq = 3, SkillReq = 1, Value = 2, CritBonus = 0.01, Color = new Color(200,215,245) });
+            Add(all, new ItemData.Def { Key = "spear", Ch = "/", Name = "Копьё", Type = "weapon", Desc = "+3 ATK.", WType = "spear", Tier = 2, Sell = 17, LevelReq = 4, SkillReq = 1, Value = 3, Color = new Color(170,150,110) });
+            Add(all, new ItemData.Def { Key = "crossbow", Ch = ")", Name = "Арбалет", Type = "weapon", Desc = "+3 ATK.", WType = "crossbow", Tier = 2, Sell = 19, LevelReq = 5, SkillReq = 1, Value = 3, Color = new Color(160,125,85) });
+            Add(all, new ItemData.Def { Key = "fist_gloves", Ch = "/", Name = "Боевые перчатки", Type = "weapon", Desc = "+2 ATK, +1% крит.", WType = "fist", Tier = 2, Sell = 12, LevelReq = 2, SkillReq = 1, Value = 2, CritBonus = 0.01, Color = new Color(205,160,120) });
+            Add(all, new ItemData.Def { Key = "halberd", Ch = "/", Name = "Алебарда", Type = "weapon", Desc = "+5 ATK, −2% укл.", WType = "halberd", Tier = 3, Sell = 27, LevelReq = 8, SkillReq = 1, Value = 5, DodgeBonus = -0.02, Color = new Color(185,165,125) });
+            Add(all, new ItemData.Def { Key = "katana", Ch = "/", Name = "Катана", Type = "weapon", Desc = "+4 ATK, +2% крит.", WType = "katana", Tier = 3, Sell = 25, LevelReq = 7, SkillReq = 1, Value = 4, CritBonus = 0.02, Color = new Color(215,225,250) });
             Add(all, new ItemData.Def { Key = "shortsword", Ch = "/", Name = "Короткий меч", Type = "weapon", Desc = "+1 ATK.", WType = "sword", Tier = 1, Sell = 9, LevelReq = 2, SkillReq = 1, Value = 1, Color = new Color(190,210,240) });
             Add(all, new ItemData.Def { Key = "sword", Ch = "/", Name = "Меч", Type = "weapon", Desc = "+2 ATK.", WType = "sword", Tier = 2, Sell = 14, LevelReq = 4, SkillReq = 1, Value = 2, Color = new Color(170,200,240) });
             Add(all, new ItemData.Def { Key = "axe", Ch = "/", Name = "Топор", Type = "weapon", Desc = "+3 ATK, −2% укл.", WType = "axe", Tier = 2, Sell = 18, LevelReq = 5, SkillReq = 1, Value = 3, DodgeBonus = -0.02, Color = new Color(200,180,150) });

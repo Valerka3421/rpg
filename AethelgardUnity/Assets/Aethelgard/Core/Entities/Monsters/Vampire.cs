@@ -14,7 +14,11 @@ namespace Aethelgard.Entities.Monsters
     using Aethelgard.Net;
     using Aethelgard.Audio;
     /// <summary>
-    /// Вампир — отравляет цель (poison), глубокие этажи. Все данные вида перенесены из data/monsters.json
+    /// Вампир — высасывает 50% нанесённого урона (Ability «vampire»,
+    /// лечение в Rules.ResolveAttack), глубокие этажи. Раньше Ability был
+    /// «poison» по переносу из JSON — вампир травил вместо вампиризма
+    /// (см. SharedSimulationTests.VampireMonster_LifestealsInsteadOfPoisoning).
+    /// Все данные вида перенесены из data/monsters.json
     /// прямо в класс (архитектура «Пример»: данные живут в классе).
     /// </summary>
     public class Vampire : Monster
@@ -37,7 +41,7 @@ namespace Aethelgard.Entities.Monsters
                 Xp = 100,
                 Color = new Microsoft.Xna.Framework.Color(180,50,80),
                 MinDepth = 8,
-                Ability = "poison",
+                Ability = "vampire",
                 Boss = false,
                 BossDepth = 0,
                 OverworldOnly = false,

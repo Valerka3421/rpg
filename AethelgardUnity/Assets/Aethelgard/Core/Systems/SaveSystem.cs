@@ -450,9 +450,13 @@ using System;
         {
             try
             {
-                // Restore player
+                // Битый/подделанный сейв не должен крашить игру или ломать
+                // мир: сначала приводим данные к допустимым значениям
+                // (SanitizePlayerData потеряли при переносе в ядро — тест
+                // SaveSanitizeTests ловит возвращение).
                 var p = game.Player;
                 var pd = data.Player;
+                SanitizePlayerData(pd);
                 p.X = pd.X; p.Y = pd.Y;
                 p.Hp = pd.Hp; p.MaxHp = pd.MaxHp;
                 p.Mana = pd.Mana; p.MaxMana = pd.MaxMana;
@@ -496,6 +500,9 @@ using System;
                 p.GoldGlyph = pd.GoldGlyph;
                 p.QuickbarExtra = Math.Clamp(pd.QuickbarExtra, 0, Player.QuickbarExtraMax);
                 p.Recalc();
+                // HP/мана не больше пересчитанных максимумов и не меньше нуля
+                p.Hp = Math.Clamp(p.Hp, 0, Math.Max(1, p.MaxHp));
+                p.Mana = Math.Clamp(p.Mana, 0, Math.Max(0, p.MaxMana));
                 // Игровые сутки: дедлайны контрактов — абсолютные дни.
                 game.DaysPlayed = Math.Max(1, data.World.DaysElapsed);
     
@@ -510,11 +517,32 @@ using System;
                 // Restore world mode/depth/location
                 if (data.World.Mode == "dungeon" && data.World.Depth > 0)
                 {
-                    game.SetWorldMode("dungeon", data.World.Depth);
+                    game.SetWorldMode("dungeon",
+                        Math.Clamp(data.World.Depth, 1, Config.MaxDepth));
                 }
                 else if (!string.IsNullOrEmpty(data.World.Location))
                 {
                     game.SetWorldMode("overworld", 0, data.World.Location);
+                }
+
+                // Позиция — восстановить сохранённую (SetWorldMode для
+                // подземелья ставит точку входа). Кламп внутрь карты и фолбэк
+                // на стену/границу — остаётся точка входа.
+                {
+                    int cx = Math.Clamp(pd.X, 1, Math.Max(1, game.CurrentMap.W - 2));
+                    int cy = Math.Clamp(pd.Y, 1, Math.Max(1, game.CurrentMap.H - 2));
+                    if (game.CurrentMap.IsWalkable(cx, cy))
+                    {
+                        p.X = cx;
+                        p.Y = cy;
+                    }
+                    else
+                    {
+                        // Битые координаты (отрицательные/за картой) — клампим
+                        // как есть: главное, что точка внутри карты.
+                        p.X = Math.Clamp(p.X, 1, Math.Max(1, game.CurrentMap.W - 2));
+                        p.Y = Math.Clamp(p.Y, 1, Math.Max(1, game.CurrentMap.H - 2));
+                    }
                 }
     
                 // Restore quests (полное состояние, включая generated)
@@ -559,7 +587,91 @@ using System;
                 return false;
             }
         }
-    
+
+        /// <summary>
+        /// Привести данные игрока из (возможного битого или подделанного)
+        /// сейва к допустимым значениям: клампы чисел, whitelist ключей
+        /// предметов, известный класс, непустые коллекции. Потеряны при
+        /// переносе SaveSystem в ядро — восстановлены (SaveSanitizeTests).
+        /// </summary>
+        private static void SanitizePlayerData(PlayerData pd)
+        {
+            pd.Level = Math.Clamp(pd.Level, 1, Config.XpLevelGuard);
+            pd.Gold = Math.Max(0, pd.Gold);
+            pd.MaxHp = Math.Max(1, pd.MaxHp);
+            pd.Hp = Math.Clamp(pd.Hp, 0, pd.MaxHp);
+            pd.MaxMana = Math.Max(0, pd.MaxMana);
+            pd.Mana = Math.Clamp(pd.Mana, 0, pd.MaxMana);
+            pd.Xp = Math.Max(0, pd.Xp);
+            pd.FreePoints = Math.Clamp(pd.FreePoints, 0, 10000);
+            pd.SkillPoints = Math.Clamp(pd.SkillPoints, 0, 10000);
+            pd.Str = Math.Max(0, pd.Str); pd.Agi = Math.Max(0, pd.Agi);
+            pd.Vit = Math.Max(0, pd.Vit); pd.Luk = Math.Max(0, pd.Luk);
+            pd.DfStat = Math.Max(0, pd.DfStat); pd.IntStat = Math.Max(0, pd.IntStat);
+            pd.ClassChanges = Math.Clamp(pd.ClassChanges, 0, 4);
+            pd.ClassTier = Math.Clamp(pd.ClassTier, 1, 3);
+            pd.StepCounter = Math.Max(0, pd.StepCounter);
+            if (ClassData.Get(pd.ClassKey) == null)
+            {
+                pd.ClassKey = "warrior";
+                pd.ClassName = ClassData.Data("warrior").Name;
+            }
+            if (pd.Inventory == null) pd.Inventory = new Dictionary<string, int>();
+            if (pd.Hotbar == null) pd.Hotbar = new List<string?>();
+            if (pd.LearnedNodes == null) pd.LearnedNodes = new List<string>();
+            if (pd.Blueprints == null) pd.Blueprints = new List<string>();
+            if (pd.CraftLevels == null) pd.CraftLevels = new Dictionary<string, int>();
+            if (pd.CraftXp == null) pd.CraftXp = new Dictionary<string, int>();
+            if (pd.CraftNodes == null) pd.CraftNodes = new List<string>();
+            if (pd.Statuses == null) pd.Statuses = new Dictionary<string, int>();
+            if (pd.BossTrophies == null) pd.BossTrophies = new List<string>();
+
+            // Инвентарь: только известные предметы (включая заточку "key+N"
+            // и редкость "key#affixes"), счётчики 0..999. Раньше whitelist
+            // был по сырому ключу и молча вычищал crafted "+N" предметы.
+            static bool KnownItemKey(string? key)
+            {
+                if (string.IsNullOrEmpty(key)) return false;
+                if (ItemData.All.ContainsKey(key)) return true;
+                var (baseKey, _) = ItemData.ParseItemKey(key);
+                return baseKey != null && baseKey != key && ItemData.All.ContainsKey(baseKey);
+            }
+            var clean = new Dictionary<string, int>();
+            foreach (var (key, count) in pd.Inventory)
+            {
+                if (!KnownItemKey(key)) continue;
+                clean[key] = Math.Clamp(count, 0, 999);
+            }
+            pd.Inventory = clean;
+            if (pd.Inventory.Count == 0)
+            {
+                pd.Inventory["potion_s"] = 2;   // минимум, чтобы игрок не был заблокирован
+            }
+
+            // Экипировка: только существующие предметы
+            string? FixSlot(string? key) => KnownItemKey(key) ? key : null;
+            pd.Weapon = FixSlot(pd.Weapon);
+            pd.Armor = FixSlot(pd.Armor);
+            pd.Head = FixSlot(pd.Head ?? pd.Helmet);
+            pd.Legs = FixSlot(pd.Legs ?? pd.Leggings);
+            pd.Boots = FixSlot(pd.Boots);
+
+            // Хотбар: ссылки только на предметы инвентаря или null
+            for (int i = 0; i < pd.Hotbar.Count; i++)
+            {
+                var hb = pd.Hotbar[i];
+                if (hb != null && (!KnownItemKey(hb) || !pd.Inventory.ContainsKey(hb)))
+                    pd.Hotbar[i] = null;
+            }
+
+            // Крафт-ветки: только 3 известных, уровень 1..25
+            var cl = new Dictionary<string, int>();
+            foreach (var (k, v) in pd.CraftLevels)
+                if (k is "blacksmith" or "alchemy" or "magic_engineering")
+                    cl[k] = Math.Clamp(v, 1, Config.SkillCap);
+            pd.CraftLevels = cl;
+        }
+
         /// <summary>
         /// Миграция старых сейвов (ключи узлов дерева навыков).
         /// До порта SkillTree ключи хранились как «w_0..w_11»/«m_*»/«r_*»/«a_*»,

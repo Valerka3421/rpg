@@ -38,7 +38,9 @@ namespace Aethelgard.Entities.Monsters
         /// (Entity.EnsureChampion при первом боевом контакте).</summary>
         public static Monster? Create(string key)
         {
-            var monster = key switch
+            // Явный тип цели: без него switch с null-рукой не имеет «лучшего
+            // общего типа» (CS8506).
+            Monster? monster = key switch
             {
             "rat" => new Rat(),
             "goblin" => new Goblin(),

@@ -39,6 +39,49 @@ using System;
         private int HotbarKeyCount() =>
             Math.Min(Player.HotbarSlots, HotbarKeys.Length);
 
+        // ── Биндинги ввода + геймпад (#15) ──
+        // Биндинги действие→клавиша читаются из Settings.Bindings при первом
+        // обращении (Keys.Parse); правятся вручную в settings.json (секция
+        // "bindings"), UI не нужен. Неизвестное имя клавиши → дефолт.
+        private Dictionary<string, Keys>? _keyBindings;
+        private Dictionary<string, Keys> KeyBindings
+        {
+            get
+            {
+                if (_keyBindings != null) return _keyBindings;
+                var map = new Dictionary<string, Keys>();
+                foreach (var kv in Settings.Bindings)
+                    if (Enum.TryParse(kv.Value, true, out Keys k) && k != Keys.None)
+                        map[kv.Key] = k;
+                _keyBindings = map;
+                return map;
+            }
+        }
+
+        /// <summary>Клавиша действия по биндингу (fallback — старая раскладка).</summary>
+        public Keys KeyForAction(string action, Keys fallback) =>
+            KeyBindings.TryGetValue(action, out var k) ? k : fallback;
+
+        /// <summary>
+        /// Мост геймпада (#15): платформенный слой отдаёт «виртуальные
+        /// клавиши» пада (движение и действия через биндинги; dead zone
+        /// учитывается в слое). null/пусто — пада нет. Десктоп ставит
+        /// MonoGame GamePad-ридер в Desktop/Game.cs, Unity — маппинг
+        /// в UnityInput.ReadKeyboard.
+        /// </summary>
+        public static Func<List<Keys>?>? PadKeysProvider;
+        private readonly List<Keys> _prevPadKeys = new();
+
+        /// <summary>Слить виртуальные клавиши пада в KeyboardState — вся
+        /// ветка ввода (движение, экраны, edge-детект) работает без правок.</summary>
+        private static KeyboardState MergeKeys(KeyboardState state, List<Keys> extra)
+        {
+            var merged = new List<Keys>(extra);
+            foreach (var k in state.GetPressedKeys())
+                if (!merged.Contains(k)) merged.Add(k);
+            return new KeyboardState(merged.ToArray());
+        }
+
         public Dungeon Overworld;
         public Dungeon Dungeon;
         public Dungeon CurrentMap =>
@@ -251,6 +294,19 @@ using System;
                 return;
             }
 
+            // Геймпад (#15): кнопки пада → виртуальные клавиши поверх
+            // клавиатуры (движение/действия через биндинги). В MP — не
+            // применяется (ранний return выше), в выборе класса тоже.
+            var padKeys = PadKeysProvider?.Invoke();
+            if (padKeys is { Count: > 0 })
+            {
+                keys = MergeKeys(keys, padKeys);
+                if (_prevPadKeys.Count > 0)
+                    prevKeys = MergeKeys(prevKeys, _prevPadKeys);
+            }
+            _prevPadKeys.Clear();
+            if (padKeys != null) _prevPadKeys.AddRange(padKeys);
+
             // Dev console (F12 or `) — запрещена в мультиплеере
             if (!IsMultiplayer && keys.IsKeyDown(Keys.F12) && !prevKeys.IsKeyDown(Keys.F12))
             {
@@ -292,8 +348,9 @@ using System;
                 return;
             }
 
-            // Toggle inventory
-            if (keys.IsKeyDown(Keys.I) && !prevKeys.IsKeyDown(Keys.I))
+            // Toggle inventory (биндинг Inventory; Y на геймпаде → сюда же)
+            if (keys.IsKeyDown(KeyForAction("Inventory", Keys.I))
+                && !prevKeys.IsKeyDown(KeyForAction("Inventory", Keys.I)))
             {
                 ScreenMode = ScreenMode == Screens.Inventory ? Screens.Game : Screens.Inventory;
                 return;
@@ -337,15 +394,17 @@ using System;
                 return;
             }
 
-            // Pause menu (Esc)
-            if (keys.IsKeyDown(Keys.Escape) && !prevKeys.IsKeyDown(Keys.Escape))
+            // Pause menu (Esc; Start на геймпаде → сюда же)
+            if (keys.IsKeyDown(KeyForAction("Pause", Keys.Escape))
+                && !prevKeys.IsKeyDown(KeyForAction("Pause", Keys.Escape)))
             {
                 ScreenMode = ScreenMode == Screens.Pause ? Screens.Game : Screens.Pause;
                 return;
             }
 
-            // Talk to NPC (T)
-            if (keys.IsKeyDown(Keys.T) && !prevKeys.IsKeyDown(Keys.T))
+            // Talk to NPC (T, биндинг Talk)
+            if (keys.IsKeyDown(KeyForAction("Talk", Keys.T))
+                && !prevKeys.IsKeyDown(KeyForAction("Talk", Keys.T)))
             {
                 TalkToNpc();
                 return;
@@ -407,11 +466,13 @@ using System;
             // Game mode input
             _moveCooldown -= dt;
 
+            // Движение (биндинги Move*; стрелки — второй вариант той же оси;
+            // на геймпаде стик/крестовина приходят как виртуальные клавиши)
             int dx = 0, dy = 0;
-            if (keys.IsKeyDown(Keys.W) || keys.IsKeyDown(Keys.Up)) dy = -1;
-            else if (keys.IsKeyDown(Keys.S) || keys.IsKeyDown(Keys.Down)) dy = 1;
-            else if (keys.IsKeyDown(Keys.A) || keys.IsKeyDown(Keys.Left)) dx = -1;
-            else if (keys.IsKeyDown(Keys.D) || keys.IsKeyDown(Keys.Right)) dx = 1;
+            if (keys.IsKeyDown(KeyForAction("MoveUp", Keys.W)) || keys.IsKeyDown(Keys.Up)) dy = -1;
+            else if (keys.IsKeyDown(KeyForAction("MoveDown", Keys.S)) || keys.IsKeyDown(Keys.Down)) dy = 1;
+            else if (keys.IsKeyDown(KeyForAction("MoveLeft", Keys.A)) || keys.IsKeyDown(Keys.Left)) dx = -1;
+            else if (keys.IsKeyDown(KeyForAction("MoveRight", Keys.D)) || keys.IsKeyDown(Keys.Right)) dx = 1;
 
             if ((dx != 0 || dy != 0) && _moveCooldown <= 0)
             {
@@ -420,8 +481,9 @@ using System;
                 _moveCooldown = Config.PlayerMoveCooldown * Rules.PlayerSpeedMul;
             }
 
-            // Attack (Space)
-            if (keys.IsKeyDown(Keys.Space) && !prevKeys.IsKeyDown(Keys.Space))
+            // Attack (Space; A на геймпаде → сюда же)
+            if (keys.IsKeyDown(KeyForAction("Attack", Keys.Space))
+                && !prevKeys.IsKeyDown(KeyForAction("Attack", Keys.Space)))
                 Attack();
 
             // Статистика забега (Tab — python stats_run.open)
@@ -432,12 +494,14 @@ using System;
                 return;
             }
 
-            // F — use stairs/exit/gate (no longer auto-trigger)
-            if (keys.IsKeyDown(Keys.F) && !prevKeys.IsKeyDown(Keys.F))
+            // F — use stairs/exit/gate (no longer auto-trigger; B на геймпаде)
+            if (keys.IsKeyDown(KeyForAction("Interact", Keys.F))
+                && !prevKeys.IsKeyDown(KeyForAction("Interact", Keys.F)))
                 UseStairs();
 
-            // E — harvest / interact with resources
-            if (keys.IsKeyDown(Keys.E) && !prevKeys.IsKeyDown(Keys.E))
+            // E — harvest / interact with resources (X на геймпаде)
+            if (keys.IsKeyDown(KeyForAction("Harvest", Keys.E))
+                && !prevKeys.IsKeyDown(KeyForAction("Harvest", Keys.E)))
                 TryHarvest();
 
             // B / M — большая карта (как в python: M открывает карту).
@@ -480,8 +544,9 @@ using System;
                 }
             }
 
-            // Use quick potion (H) — только существующие зелья: s → m → l
-            if (keys.IsKeyDown(Keys.H) && !prevKeys.IsKeyDown(Keys.H))
+            // Use quick potion (H, биндинг QuickPotion) — только существующие зелья: s → m → l
+            if (keys.IsKeyDown(KeyForAction("QuickPotion", Keys.H))
+                && !prevKeys.IsKeyDown(KeyForAction("QuickPotion", Keys.H)))
             {
                 if (ItemSystem.UseBestPotion(Player, CurrentMap) != null)
                 {
@@ -1459,11 +1524,7 @@ using System;
             // Dungeon mode
             if (tile == Tile.Stairs)
             {
-                if (Depth >= Config.MaxDepth)
-                {
-                    ShowMessage("Нельзя спуститься глубже.");
-                    return;
-                }
+                // Глубины (#13): потолка нет — этажи 21+ генерируются бесконечно.
                 Audio?.Play("stairs");
                 DescendFloor();
             }
@@ -1495,7 +1556,8 @@ using System;
         }
 
         /// <summary>
-        /// Descend to next floor.
+        /// Descend to next floor. Глубины (#13): после MaxDepth этажи
+        /// продолжаются бесконечно (21, 22, …), лимит снят.
         /// </summary>
         private void DescendFloor()
         {
@@ -1503,17 +1565,26 @@ using System;
             _floorCache[Depth] = Dungeon;
 
             Depth++;
-            if (Depth > Config.MaxDepth)
-            {
-                Depth = Config.MaxDepth;
-                ShowMessage("Это самый глубокий этаж.");
-                return;
-            }
-
             Dungeon = GetOrGenerateFloor(Depth);
             PlacePlayerAtEntry();
             Quests.UpdateReach(Depth);
-            ShowMessage($"Спуск на этаж {Depth}");
+            ShowMessage(Config.IsDepths(Depth)
+                ? $"Глубины: этаж {Depth}"
+                : $"Спуск на этаж {Depth}");
+            AwardDepthsTrophy();
+        }
+
+        /// <summary>
+        /// Глубины (#13): за каждые +5 этажей глубже 20 — +1 трофей,
+        /// одноразово (ключ "depth_25"/"depth_30"/… в Player.BossTrophies) +
+        /// событие в лог. Механика та же, что у трофеев боссов.
+        /// </summary>
+        private void AwardDepthsTrophy()
+        {
+            if (!Config.IsDepths(Depth) || Depth % Config.DepthsTrophyEvery != 0) return;
+            if (!Player.BossTrophies.Add($"depth_{Depth}")) return;
+            Player.Trophies++;
+            ShowMessage($"Глубина {Depth} покорена! +1 трофей");
         }
 
         /// <summary>
@@ -1567,10 +1638,12 @@ using System;
 
         /// <summary>
         /// Телепорт в подземелье на этаж N (дев-консоль: depth <N>).
+        /// Глубины (#13): верхний предел снят — можно телепортироваться
+        /// на любой этаж 21+.
         /// </summary>
         public void GotoDungeonFloor(int depth)
         {
-            depth = Math.Clamp(depth, 1, Config.MaxDepth);
+            depth = Math.Max(1, depth);
             _worldMode = "dungeon";
             _currentLocation = null;
             Depth = depth;
@@ -2882,12 +2955,12 @@ using System;
         // ── Контракты ремесленника (C2 #9) ──
 
         /// <summary>Тик контрактов: достроить пул и провалить просроченные
-        /// (DaysElapsed &gt; DeadlineDay) с ротацией на новый оффер.</summary>
+        /// (DaysPlayed &gt; DeadlineDay) с ротацией на новый оффер.</summary>
         public void TickContracts()
         {
             int depth = Math.Max(0, Depth);
             Quests.EnsureContracts(depth);
-            foreach (var c in Quests.OverdueContracts(DaysElapsed))
+            foreach (var c in Quests.OverdueContracts(DaysPlayed))
             {
                 ShowMessage($"Контракт просрочен: {ItemData.DisplayName(c.Item)} ×{c.Count}.");
                 Quests.RotateContract(c, depth);
@@ -2902,7 +2975,7 @@ using System;
             if (index < 0 || index >= Quests.Contracts.Count) return;
             var c = Quests.Contracts[index];
             if (c.Accepted) return;
-            if (Quests.AcceptContract(c, DaysElapsed))
+            if (Quests.AcceptContract(c, DaysPlayed))
                 ShowMessage($"Контракт принят: {c.Name}. Срок: 2 дня.");
         }
 
@@ -2955,8 +3028,12 @@ using System;
                 // + контракты ремесленника (3 оффера, ротация при сдаче/просрочке)
                 Quests.PopulateBoard();
                 Quests.EnsureContracts(Math.Max(0, Depth));
+                // Глубины (#13): на этажах 21+ доска остаётся в сюжетном
+                // диапазоне 0..20 (QuestData всё равно клампит dmax=20) —
+                // инвертированный dmin>dmax дал бы битые квесты.
+                int qdmin = Math.Min(Config.MaxDepth, Math.Max(0, Depth));
                 Quests.GeneratedBoard = QuestData.GenerateBoardQuests(
-                    Math.Max(0, Depth), Math.Min(Config.MaxDepth, Depth + 4), 3,
+                    qdmin, Math.Min(Config.MaxDepth, qdmin + 4), 3,
                     Environment.TickCount);
                 ScreenMode = Screens.Quests;
                 return;

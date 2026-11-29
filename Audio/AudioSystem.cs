@@ -23,7 +23,9 @@ namespace Aethelgard.Audio;
 /// - menu_move: short click
 /// - error: descending buzz
 /// </summary>
-public class AudioSystem : IDisposable
+// Наследует AudioSystemCore (ядро ожидает именно его тип в
+// GameController.Audio); Volume/Enabled/Start/Play/Dispose — его virtuals.
+public class AudioSystem : AudioSystemCore
 {
     // Пул голосов: раньше был один DynamicSoundEffectInstance с очередью
     // буферов — звуки игрались строго по очереди (короткий «клик» откладывал
@@ -53,7 +55,7 @@ public class AudioSystem : IDisposable
         }
     }
 
-    public float Volume
+    public override float Volume
     {
         get => _volume;
         set
@@ -65,7 +67,7 @@ public class AudioSystem : IDisposable
         }
     }
 
-    public bool Enabled
+    public override bool Enabled
     {
         get => _enabled;
         set
@@ -77,7 +79,7 @@ public class AudioSystem : IDisposable
     /// <summary>
     /// Start playback (must be called after creation).
     /// </summary>
-    public void Start()
+    public override void Start()
     {
         if (!_enabled) return;
         lock (_lock)
@@ -93,7 +95,7 @@ public class AudioSystem : IDisposable
     /// <summary>
     /// Play a sound by name.
     /// </summary>
-    public void Play(string soundName)
+    public override void Play(string soundName)
     {
         if (!_enabled) return;
 
@@ -443,7 +445,7 @@ public class AudioSystem : IDisposable
         return data;
     }
 
-    public void Dispose()
+    public override void Dispose()
     {
         // Под _lock: буферы могут отправляться из любого потока
         lock (_lock)

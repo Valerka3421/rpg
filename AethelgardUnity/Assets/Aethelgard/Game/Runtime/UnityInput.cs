@@ -92,7 +92,58 @@ using System.Collections.Generic;
             var pressed = new List<XnaKeys>();
             foreach (var kv in Map)
                 if (Input.GetKey(kv.Key)) pressed.Add(kv.Value);
+            ReadPad(pressed);
             return new Microsoft.Xna.Framework.Input.KeyboardState(pressed);
+        }
+
+        // ── Геймпад (#15): маппинг в существующий ввод (legacy Input Manager).
+        // A — атака, B — интеракт (F), Y — инвентарь, X — добыча (E),
+        // Start — пауза, крестовина/левый стик (dead zone 0.3) — движение.
+        // Клавиши берутся из биндингов Settings ("bindings" в settings.json).
+
+        private static Dictionary<string, XnaKeys>? _padBindings;
+
+        /// <summary>Клавиша действия по биндингу (fallback — дефолт раскладки).</summary>
+        private static XnaKeys PadKey(string action, XnaKeys fallback)
+        {
+            if (_padBindings == null)
+            {
+                var map = new Dictionary<string, XnaKeys>();
+                try
+                {
+                    foreach (var kv in Aethelgard.Systems.Settings.Load().Bindings)
+                        if (Enum.TryParse(kv.Value, true, out XnaKeys k) && k != XnaKeys.None)
+                            map[kv.Key] = k;
+                }
+                catch { /* settings.json недоступен — работаем на дефолтах */ }
+                _padBindings = map;
+            }
+            return _padBindings.TryGetValue(action, out var key) ? key : fallback;
+        }
+
+        private static void ReadPad(List<XnaKeys> pressed)
+        {
+            if (Input.GetKey(KeyCode.JoystickButton0)) pressed.Add(PadKey("Attack", XnaKeys.Space));
+            if (Input.GetKey(KeyCode.JoystickButton1)) pressed.Add(PadKey("Interact", XnaKeys.F));
+            if (Input.GetKey(KeyCode.JoystickButton2)) pressed.Add(PadKey("Harvest", XnaKeys.E));
+            if (Input.GetKey(KeyCode.JoystickButton3)) pressed.Add(PadKey("Inventory", XnaKeys.I));
+            if (Input.GetKey(KeyCode.JoystickButton7)) pressed.Add(PadKey("Pause", XnaKeys.Escape));
+            if (Input.GetKey(KeyCode.DPadUp)) pressed.Add(PadKey("MoveUp", XnaKeys.W));
+            if (Input.GetKey(KeyCode.DPadDown)) pressed.Add(PadKey("MoveDown", XnaKeys.S));
+            if (Input.GetKey(KeyCode.DPadLeft)) pressed.Add(PadKey("MoveLeft", XnaKeys.A));
+            if (Input.GetKey(KeyCode.DPadRight)) pressed.Add(PadKey("MoveRight", XnaKeys.D));
+            // Левый стик: стандартные оси, GetAxisRaw без сглаживания,
+            // собственная dead zone 0.3 (up = +Y, right = +X).
+            try
+            {
+                float sx = Input.GetAxisRaw("Horizontal");
+                float sy = Input.GetAxisRaw("Vertical");
+                if (sy > 0.3f) pressed.Add(PadKey("MoveUp", XnaKeys.W));
+                if (sy < -0.3f) pressed.Add(PadKey("MoveDown", XnaKeys.S));
+                if (sx < -0.3f) pressed.Add(PadKey("MoveLeft", XnaKeys.A));
+                if (sx > 0.3f) pressed.Add(PadKey("MoveRight", XnaKeys.D));
+            }
+            catch { /* оси не определены в Input Manager — остаётся крестовина */ }
         }
 
         /// <summary>Мышь в дизайн-координатах 1920×1080 (начало слева-сверху).</summary>

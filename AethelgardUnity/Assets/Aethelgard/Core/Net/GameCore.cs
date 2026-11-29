@@ -809,10 +809,19 @@ using System;
                 }
                 else
                 {
+                    // Глубины (#13): потолка нет, трофей — спускающемуся
+                    // игроку (та же логика depth_N в BossTrophies, что в SP).
                     Depth++;
-                    if (Depth > Config.MaxDepth) { Depth = Config.MaxDepth; return; }
                     Dungeon = GetOrGenerateFloor(Depth);
-                    AddEvent($"Отряд спустился на этаж {Depth}");
+                    AddEvent(Config.IsDepths(Depth)
+                        ? $"Глубины: этаж {Depth}"
+                        : $"Отряд спустился на этаж {Depth}");
+                    if (Config.IsDepths(Depth) && Depth % Config.DepthsTrophyEvery == 0
+                        && player.BossTrophies.Add($"depth_{Depth}"))
+                    {
+                        player.Trophies++;
+                        AddEvent($"Глубина {Depth} покорена! +1 трофей ({player.ClassName})");
+                    }
                 }
                 PlacePlayerAtEntry(player);
                 Quests.UpdateReach(Depth);

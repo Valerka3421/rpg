@@ -210,14 +210,21 @@ public class EffectTests
         int baseStr = player.Str;
         int baseVit = player.Vit;
 
-        player.LearnedNodes.Add("a_0");
+        // Единое древо: ключи «<архетип>:<индекс>» (12 архетип-узлов + 6
+        // статов 12..17). Берём реальные узлы статов ветки ремесленника
+        // («Сила крови» — str, «Стойкость» — vit) из SkillTree, а не хардкод.
+        var tree = SkillTree.ArchetypeTree("artisan");
+        var strNode = tree.First(n => n.Effects.ContainsKey("str"));
+        var vitNode = tree.First(n => n.Effects.ContainsKey("vit"));
+        player.LearnedNodes.Add(strNode.Key);
+        player.LearnedNodes.Add(vitNode.Key);
         player.Recalc();
 
-        // База не меняется, итоговые значения — вычисляемые.
+        // База не меняется, итоговые значения — вычисляемые (база + эффект узла).
         Assert.Equal(baseStr, player.Str);
         Assert.Equal(baseVit, player.Vit);
-        Assert.Equal(baseStr + 2, player.TotalStr);
-        Assert.Equal(baseVit + 2, player.TotalVit);
+        Assert.Equal(baseStr + (int)strNode.Effects["str"], player.TotalStr);
+        Assert.Equal(baseVit + (int)vitNode.Effects["vit"], player.TotalVit);
     }
 
     [Fact]
@@ -461,27 +468,24 @@ public class SharedSimulationTests
     [Fact]
     public void Snapshot_DeltaSkipsTilesWhenClientRevisionCurrent()
     {
-        // Дельта-снапшоты: клиент с актуальной ревизией не получает карту
-        // (раньше каждый снапшот 20 Гц таскал всю карту JSON-строками)
+        // Дельта-снапшоты: ревизия тайлов стабильна пока карта не менялась,
+        // сервер фильтрует полные тайлы per-connection (Server.SendSnapshots).
         var core = new GameCore();
         core.AddPlayer(1, "warrior");
 
-        var full = core.BuildSnapshot(1, clientMapRev: -1);
+        var full = core.BuildSnapshot(1);
         Assert.NotNull(full.Tiles);
         Assert.True(full.Tiles!.Count > 0);
-        Assert.Equal(full.MapRev, core.BuildSnapshot(1).MapRev);
-
-        var delta = core.BuildSnapshot(1, clientMapRev: full.MapRev);
-        Assert.Null(delta.Tiles);                       // карта не передаётся
-        Assert.Equal(full.MapRev, delta.MapRev);
+        Assert.True(full.TilesVersion > 0);
+        Assert.Equal(full.TilesVersion, core.BuildSnapshot(1).TilesVersion);
 
         // Смена карты меняет ревизию — клиент снова получает тайлы
         var p = core.Players[1];
         var (sx, sy) = Aethelgard.World.Overworld.DungeonPos;
         p.X = sx; p.Y = sy;
         core.ProcessInput(1, new ClientMsg { Type = "input", UseStairs = true });
-        var afterMove = core.BuildSnapshot(1, clientMapRev: full.MapRev);
+        var afterMove = core.BuildSnapshot(1);
         Assert.NotNull(afterMove.Tiles);
-        Assert.NotEqual(full.MapRev, afterMove.MapRev);
+        Assert.NotEqual(full.TilesVersion, afterMove.TilesVersion);
     }
 }

@@ -185,6 +185,11 @@ public class AethelgardGame : Microsoft.Xna.Framework.Game
         _game.Audio.Start();
         _game.ApplySettings();
 
+        // Геймпад (#15): MonoGame GamePad → виртуальные клавиши GameController.
+        // Крестовина/левый стик (dead zone 0.3) — движение, A — атака,
+        // B — интеракт, Y — инвентарь, X — добыча, Start — пауза.
+        GameController.PadKeysProvider = () => DesktopPadKeys(_game);
+
         // Применяем настройки окна (разрешение / полный экран)
         var s = _game.Settings;
         _graphics.PreferredBackBufferWidth = s.Resolution[0];
@@ -325,6 +330,38 @@ public class AethelgardGame : Microsoft.Xna.Framework.Game
 
     /// <summary>Текущий масштаб мыши (для Mouse.GetState() вне Game.Update).</summary>
     public static float MouseScaleX = 1f, MouseScaleY = 1f;
+
+    /// <summary>
+    /// Состояние геймпада → «виртуальные клавиши» для GameController (#15):
+    /// DPad/левый стик (dead zone 0.3) — движение, A — атака, B — интеракт
+    /// (F), Y — инвентарь, X — добыча (E), Start — пауза. Клавиши берутся
+    /// из биндингов (Settings.Bindings); геймпад не подключён — пустой
+    /// список (все кнопки Released, стик в мёртвой зоне).
+    /// </summary>
+    private static List<Keys> DesktopPadKeys(GameController game)
+    {
+        var pad = GamePad.GetState(PlayerIndex.One);
+        var result = new List<Keys>();
+        bool up = pad.DPad.Up == ButtonState.Pressed || pad.ThumbSticks.Left.Y > 0.3f;
+        bool down = pad.DPad.Down == ButtonState.Pressed || pad.ThumbSticks.Left.Y < -0.3f;
+        bool left = pad.DPad.Left == ButtonState.Pressed || pad.ThumbSticks.Left.X < -0.3f;
+        bool right = pad.DPad.Right == ButtonState.Pressed || pad.ThumbSticks.Left.X > 0.3f;
+        if (up) result.Add(game.KeyForAction("MoveUp", Keys.Up));
+        if (down) result.Add(game.KeyForAction("MoveDown", Keys.Down));
+        if (left) result.Add(game.KeyForAction("MoveLeft", Keys.Left));
+        if (right) result.Add(game.KeyForAction("MoveRight", Keys.Right));
+        if (pad.Buttons.A == ButtonState.Pressed)
+            result.Add(game.KeyForAction("Attack", Keys.Space));
+        if (pad.Buttons.B == ButtonState.Pressed)
+            result.Add(game.KeyForAction("Interact", Keys.F));
+        if (pad.Buttons.Y == ButtonState.Pressed)
+            result.Add(game.KeyForAction("Inventory", Keys.I));
+        if (pad.Buttons.X == ButtonState.Pressed)
+            result.Add(game.KeyForAction("Harvest", Keys.E));
+        if (pad.Buttons.Start == ButtonState.Pressed)
+            result.Add(game.KeyForAction("Pause", Keys.Escape));
+        return result;
+    }
 
     protected override void Update(GameTime gameTime)
     {

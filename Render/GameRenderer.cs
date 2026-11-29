@@ -638,9 +638,12 @@ public class GameRenderer
         int y = AethelgardGame.ScreenH - Config.HudHeight + 10;
         int x = 16;
 
-        // Class + Level + Location (+ титул, если заработан)
+        // Class + Level + Location (+ титул, если заработан).
+        // Глубины (#13): этажи 21+ — «Глубины: N», потолка больше нет.
         string loc = game.WorldMode == "dungeon"
-            ? $"Подземелье {game.Depth}/{Config.MaxDepth}"
+            ? Config.IsDepths(game.Depth)
+                ? $"Глубины: {game.Depth}"
+                : $"Подземелье {game.Depth}/{Config.MaxDepth}"
             : game.CurrentMap.LocationKey != null
                 ? Locations.All.GetValueOrDefault(game.CurrentMap.LocationKey)?.Name ?? "Открытый мир"
                 : "Открытый мир";

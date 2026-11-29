@@ -37,7 +37,8 @@ using System;
         /// <summary>
         /// Generate a dungeon floor.
         /// </summary>
-        /// <param name="depth">Floor depth (1-20). Higher = more monsters, better loot.</param>
+        /// <param name="depth">Floor depth (1…∞; выше 20 — «Глубины» #13,
+        /// масштабирование мобов/лута продолжается). Higher = more monsters, better loot.</param>
         /// <param name="seed">Зерно. null — стабильное зерно от глубины, поэтому
         /// один и тот же этаж воспроизводим.</param>
         public static Dungeon Generate(int depth, int? seed = null)
@@ -111,19 +112,21 @@ using System;
             // 5. Boss floor: boss arena + treasury (5×5) behind a locked door.
             // Treasury contains a chest and the stairs down (parity with
             // core/world.py generate_dungeon boss complex).
-            if (MonsterData.BossByDepth.ContainsKey(depth))
+            // Глубины (#13): BossKeyForDepth покрывает и ротацию боссов
+            // на этажах 25/30/35/… после сюжетных 5/10/15/20.
+            if (MonsterData.BossKeyForDepth(depth) != null)
             {
                 PlaceBossComplex(d, deepestRoom, depth, rooms);
             }
-    
+
             // 5b. Merchant on floors 3/6/9/12/15/18 (MERCHANT_FLOORS)
             if (Config.MerchantFloors.Contains(depth))
             {
                 PlaceMerchant(d, rooms[0], depth);
             }
-    
+
             // 5c. Quest board on boss floors (dmin=depth, dmax=depth+4)
-            if (MonsterData.BossByDepth.ContainsKey(depth))
+            if (MonsterData.BossKeyForDepth(depth) != null)
             {
                 PlaceQuestBoard(d, entryRoom);
             }
@@ -141,7 +144,7 @@ using System;
             //    Боссовые этажи пропускаем: там уже есть сокровищница за
             //    дверью босса (PlaceBossComplex) — вторая запертая дверь
             //    путала бы, что открывают рычаги.
-            if (depth >= 5 && !MonsterData.BossByDepth.ContainsKey(depth)
+            if (depth >= 5 && MonsterData.BossKeyForDepth(depth) == null
                 && rng.NextDouble() < CoopVaultChance)
             {
                 PlaceCoopVault(d, depth, rooms, rng);
@@ -254,8 +257,9 @@ using System;
             d.Tiles[stairsY][stairsX] = Tile.Stairs;
             d.StairsPos = (stairsX, stairsY);
     
-            // Spawn boss in arena center
-            string bossKey = MonsterData.BossByDepth[depth];
+            // Spawn boss in arena center (?? — страховка: сюда зовут только
+            // после проверки BossKeyForDepth(depth) != null в Generate).
+            string bossKey = MonsterData.BossKeyForDepth(depth) ?? "boss_g_5";
             var boss = MonsterData.CreateEntity(bossKey, depth);
             boss.X = arenaRoom.CX;
             boss.Y = arenaRoom.CY;

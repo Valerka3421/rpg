@@ -58,18 +58,23 @@ namespace Aethelgard.Systems
         public void Xp(string text) => Add(Tab.Xp, text);
         public void Level(string text) => Add(Tab.Xp, text);
 
-        /// <summary>Лут: «Бой» + «Предметы».</summary>
+        /// <summary>Лут: «Бой» + «Предметы». В «Всё» — одна запись
+        /// (раньше каждое Add дописывало в «Всё» своё — событие-мультиплекс
+        /// задваивалось, см. ChatTests.Event_Multiplexes).</summary>
         public void Loot(string text)
-        {
-            Add(Tab.Combat, text);
-            Add(Tab.Items, text);
-        }
+            => Add(new[] { Tab.Combat, Tab.Items }, text);
 
-        /// <summary>Добавить в произвольный набор вкладок (+ всегда «Всё»).</summary>
+        /// <summary>Добавить в одну вкладку (+ всегда «Всё»).</summary>
         public void Add(Tab tab, string text, Color? color = null)
+            => Add(new[] { tab }, text, color);
+
+        /// <summary>Добавить в произвольный набор вкладок; в «Всё» запись
+        /// попадает ровно один раз, независимо от числа вкладок.</summary>
+        private void Add(Tab[] tabs, string text, Color? color = null)
         {
             var entry = new Entry(text, color ?? new Color(228, 220, 200));
-            Push(_tabs[(int)tab], entry);
+            foreach (var tab in tabs)
+                Push(_tabs[(int)tab], entry);
             Push(_tabs[0], entry);
         }
 

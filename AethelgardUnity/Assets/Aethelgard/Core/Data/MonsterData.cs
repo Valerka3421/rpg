@@ -187,8 +187,23 @@ using System;
         public static int ManaCrystalPowder(string? crystalKey) =>
             crystalKey != null ? ManaPowderByCrystal.GetValueOrDefault(crystalKey) : 0;
     
-        public static string? BossKeyForDepth(int depth) =>
-            BossByDepth.TryGetValue(depth, out var key) ? key : null;
+        // ── Глубины (#13): на этажах 25/30/35/… — повторный босс ротацией
+        // (25→лич, 30→вампир, 35→дракон, 40→лич…). Depth-масштаб применит
+        // Spawn/InitFromDef автоматически (ScaleBossStats). ──
+        public static readonly string[] DepthsBossRotation =
+            { "boss_l_10", "boss_v_15", "boss_a_20" };
+
+        /// <summary>
+        /// Ключ босса для этажа: сюжетные 5/10/15/20 — по BossByDepth,
+        /// глубже (25/30/35…) — ротация из DepthsBossRotation.
+        /// </summary>
+        public static string? BossKeyForDepth(int depth)
+        {
+            if (BossByDepth.TryGetValue(depth, out var key)) return key;
+            if (depth > Config.MaxDepth && depth % 5 == 0)
+                return DepthsBossRotation[(depth / 5 - 5) % DepthsBossRotation.Length];
+            return null;
+        }
     
         /// <summary>
         /// Создать масштабированного монстра/босса. Делегирует фабрике видов

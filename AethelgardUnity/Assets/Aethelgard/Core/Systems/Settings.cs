@@ -30,6 +30,33 @@ using System;
         public int[] Resolution = { 1920, 1080 };
         public string? DevConsoleSalt;
 
+        // ── Биндинги (#15): действие → имя клавиши (MonoGame Keys.Parse).
+        // Редактируются в settings.json (секция "bindings"), UI не нужен.
+        // Значения — имена enum Keys ("W", "Space", "Escape", "D1"…);
+        // неизвестные имена игнорируются → работает дефолт.
+        public Dictionary<string, string> Bindings = DefaultBindings();
+
+        /// <summary>Дефолтные биндинги — текущая раскладка GameController.</summary>
+        public static Dictionary<string, string> DefaultBindings() => new()
+        {
+            ["MoveUp"] = "W",
+            ["MoveDown"] = "S",
+            ["MoveLeft"] = "A",
+            ["MoveRight"] = "D",
+            ["Attack"] = "Space",
+            ["Interact"] = "F",
+            ["Harvest"] = "E",
+            ["QuickPotion"] = "H",
+            ["Inventory"] = "I",
+            ["Skills"] = "N",
+            ["Craft"] = "K",
+            ["Stats"] = "C",
+            ["Quests"] = "L",
+            ["Talk"] = "T",
+            ["Bigmap"] = "B",
+            ["Pause"] = "Escape",
+        };
+
         public static string SettingsFile => Path.Combine(Config.DataDir, "settings.json");
 
         public static Settings Load()
@@ -52,6 +79,17 @@ using System;
                     if (list.Count >= 2) s.Resolution = new[] { list[0], list[1] };
                 }
                 if (root.TryGetProperty("dev_console_salt", out var salt)) s.DevConsoleSalt = salt.GetString();
+                // Секция "bindings" (#15): старые settings.json без неё
+                // остаются на дефолтах, назначенных выше.
+                if (root.TryGetProperty("bindings", out var b) && b.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (var p in b.EnumerateObject())
+                    {
+                        if (p.Value.ValueKind != JsonValueKind.String) continue;
+                        var key = p.Value.GetString();
+                        if (!string.IsNullOrEmpty(key)) s.Bindings[p.Name] = key;
+                    }
+                }
                 return s;
             }
             catch
@@ -73,6 +111,7 @@ using System;
                     ["show_minimap"] = ShowMinimap,
                     ["resolution"] = Resolution,
                     ["dev_console_salt"] = DevConsoleSalt,
+                    ["bindings"] = Bindings,
                 }, new JsonSerializerOptions { WriteIndented = true });
                 File.WriteAllText(tmp, json);
                 if (File.Exists(SettingsFile)) File.Delete(SettingsFile);
