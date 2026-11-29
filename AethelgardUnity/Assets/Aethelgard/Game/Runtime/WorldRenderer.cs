@@ -39,6 +39,15 @@ using System.Collections.Generic;
         private Transform? _playerT;
         private SpriteRenderer? _darkness;
 
+        // ── Погода (дождь/туман) — оверлеи поверх мира, сортировка 7 ──
+        private GameObject? _rainGroup;
+        private readonly List<(SpriteRenderer Sr, float X, float Phase, float Speed)> _rain
+            = new();
+        private GameObject? _fogGroup;
+        private readonly SpriteRenderer[] _fog = new SpriteRenderer[2];
+        private static Sprite? _rainSprite;
+        private static Sprite? _fogSprite;
+
         public WorldRenderer(Transform parent, Camera camera)
         {
             _camera = camera;
@@ -149,22 +158,118 @@ using System.Collections.Generic;
             _playerSr.transform.position = ppos;
             _playerSr.gameObject.SetActive(true);
 
-            // ── Тьма (game_renderer._draw_darkness): оверлей (5,7,12,α135) с
-            //    радиальной «дырой» r=(FOV+1) тайлов; градиент α=α·(r/half)^1.7 ──
+            // ── Тьма (game_renderer._draw_darkness): оверлей (5,7,12) с
+            //    радиальной «дырой»; НОЧЬЮ гуще (α 200 против 135) и радиус
+            //    дыры с поправкой Rules.ViewRadiusMod (ночь −1, туман −2,
+            //    кламп ≥2 тайла) ──
             if (_darkness == null)
             {
                 var dgo = new GameObject("Darkness");
                 dgo.transform.SetParent(_root.transform, false);
                 _darkness = dgo.AddComponent<SpriteRenderer>();
                 _darkness.sortingOrder = 6;
-                var tex = UiKit.RadialGradient(256, 1.7f);
-                _darkness.sprite = tex;
-                _darkness.color = new Color(5f / 255f, 7f / 255f, 12f / 255f, 135f / 255f);
-                float diameter = 2f * (Config.FovRadius + 1) * Tile;
-                dgo.transform.localScale = new Vector3(
-                    diameter / tex.bounds.size.x, diameter / tex.bounds.size.y, 1f);
+                _darkness.sprite = UiKit.RadialGradient(256, 1.7f);
             }
+            float darkAlpha = Config.IsNight() ? 200f / 255f : 135f / 255f;
+            _darkness.color = new Color(5f / 255f, 7f / 255f, 12f / 255f, darkAlpha);
+            float darkDiameter = 2f * Math.Max(2, Config.FovRadius + 1 + Rules.ViewRadiusMod) * Tile;
+            var dbounds = _darkness.sprite.bounds;
+            _darkness.transform.localScale = new Vector3(
+                darkDiameter / dbounds.size.x, darkDiameter / dbounds.size.y, 1f);
             _darkness.transform.position = ppos;
+
+            // ── Погода: дождь (96 полос 2×12, два слоя 600/900 px/с) и туман
+            //    (два RadialGradient-пятна, медленный дрейф) ──
+            UpdateWeatherOverlay();
+        }
+
+        private void UpdateWeatherOverlay()
+        {
+            bool rain = Config.Weather == Weather.Rain;
+            bool fog = Config.Weather == Weather.Fog;
+
+            // Дождь: полосы падают вниз, слой ближе — быстрее (600/900 px/с)
+            if (rain)
+            {
+                if (_rainGroup == null) BuildRain();
+                _rainGroup.SetActive(true);
+                var camPos = _camera.transform.position;
+                float w = Config.ViewW * Tile, h = Config.ViewH * Tile;
+                float t = Time.time;
+                foreach (var (sr, x, phase, speed) in _rain)
+                {
+                    float y = camPos.y + h / 2f - ((phase + t * speed) % (h + 24f));
+                    sr.transform.position = new Vector3(camPos.x - w / 2f + x, y, 0f);
+                }
+            }
+            else if (_rainGroup != null)
+                _rainGroup.SetActive(false);
+
+            // Туман: два полупрозрачных пятна 256×256 (масштаб ×5), медленный
+            // дрейф по синусам в противофазе
+            if (fog)
+            {
+                if (_fogGroup == null) BuildFog();
+                _fogGroup.SetActive(true);
+                var camPos = _camera.transform.position;
+                float t = Time.time;
+                for (int i = 0; i < _fog.Length; i++)
+                {
+                    if (_fog[i] == null) continue;
+                    float dx = Mathf.Sin(t * (0.03f + 0.011f * i)) * 320f
+                        + (i == 0 ? -160f : 160f);
+                    float dy = Mathf.Cos(t * (0.022f + 0.009f * i)) * 180f;
+                    _fog[i].transform.position = new Vector3(camPos.x + dx, camPos.y + dy, 0f);
+                }
+            }
+            else if (_fogGroup != null)
+                _fogGroup.SetActive(false);
+        }
+
+        private void BuildRain()
+        {
+            _rainGroup = new GameObject("WeatherRain");
+            _rainGroup.transform.SetParent(_root.transform, false);
+            if (_rainSprite == null)
+            {
+                var canvas = new PixelCanvas(2, 12);
+                canvas.Clear(new Color32(170, 200, 240, 180));
+                _rainSprite = Sprite.Create(canvas.ToTexture(),
+                    new Rect(0, 0, 2, 12), new Vector2(0.5f, 0.5f), 1f);
+            }
+            var rng = new System.Random();
+            float w = Config.ViewW * Tile, h = Config.ViewH * Tile;
+            for (int i = 0; i < 96; i++)
+            {
+                var go = new GameObject($"rain_{i}");
+                go.transform.SetParent(_rainGroup.transform, false);
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = _rainSprite;
+                sr.sortingOrder = 7;
+                // Два слоя: первые 48 полос — 600 px/с, остальные — 900 px/с
+                float speed = i < 48 ? 600f : 900f;
+                _rain.Add((sr, rng.Next(0, (int)w),
+                    (float)(rng.NextDouble() * (h + 24f)), speed));
+            }
+        }
+
+        private void BuildFog()
+        {
+            _fogGroup = new GameObject("WeatherFog");
+            _fogGroup.transform.SetParent(_root.transform, false);
+            if (_fogSprite == null)
+                _fogSprite = UiKit.RadialGradient(256, 1.7f);
+            for (int i = 0; i < _fog.Length; i++)
+            {
+                var go = new GameObject($"fog_{i}");
+                go.transform.SetParent(_fogGroup.transform, false);
+                var sr = go.AddComponent<SpriteRenderer>();
+                sr.sprite = _fogSprite;
+                sr.sortingOrder = 7;
+                sr.color = new Color(200f / 255f, 205f / 255f, 215f / 255f, 70f / 255f);
+                sr.transform.localScale = new Vector3(5f, 5f, 1f); // 256 → 1280 px
+                _fog[i] = sr;
+            }
         }
 
         private void DrawEntities(List<Entity> entities, GameController game, int mapH)

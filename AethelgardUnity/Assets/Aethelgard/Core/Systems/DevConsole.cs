@@ -85,6 +85,7 @@ using System;
             "help", "give", "gold", "xp", "level", "heal", "god", "stat",
             "skill", "tp", "goto", "depth", "spawn", "boss", "killall",
             "where", "save", "fps", "clear", "lock", "close",
+            "time", "weather", "speed", "trophies",
         };
     
         /// <summary>
@@ -197,6 +198,10 @@ using System;
                     "lock" => CmdLock(),
                     "boss" => CmdBoss(args, game),
                     "close" => CloseConsole(),
+                    "time" => CmdTime(args),
+                    "weather" => CmdWeather(args),
+                    "speed" => CmdSpeed(args),
+                    "trophies" => CmdTrophies(args, game),
                     _ => $"Неизвестная команда: {command}. Введите 'help'.",
                 };
             }
@@ -223,6 +228,10 @@ using System;
                    "  spawn <моб> [N]      — создать монстра(ов)\n" +
                    "  boss <этаж>          — создать босса\n" +
                    "  killall              — убить всех монстров\n" +
+                   "  time set <0..24>     — установить время суток\n" +
+                   "  weather <clear|rain|fog> — установить погоду\n" +
+                   "  speed <множ>         — скорость игры (0.25..5)\n" +
+                   "  trophies <N>         — дать трофеи\n" +
                    "  where                — показать позицию\n" +
                    "  save                 — сохранить в текущий слот\n" +
                    "  fps                  — показ FPS вкл/выкл\n" +
@@ -230,10 +239,26 @@ using System;
                    "  lock                 — заблокировать консоль\n" +
                    "  close                — закрыть консоль";
         }
-    
+
         private string CmdGive(string[] args, GameController game)
         {
-            if (args.Length < 1) return "Использование: give <предмет> [N]";
+            // give gold <N> — золото; give item <ключ> [N] — предмет;
+            // give <ключ> [N] — легаси-форма (как раньше).
+            if (args.Length < 1) return "Использование: give <gold|item|ключ> [ключ] [N]";
+            if (args[0].Equals("gold", StringComparison.OrdinalIgnoreCase))
+            {
+                int n = args.Length > 1 && int.TryParse(args[1], out var g) ? g : 0;
+                game.Player.Gold = Math.Max(0, game.Player.Gold + n);
+                return $"Золото: {game.Player.Gold} (+{n})";
+            }
+            if (args[0].Equals("item", StringComparison.OrdinalIgnoreCase))
+            {
+                if (args.Length < 2) return "Использование: give item <ключ> [N]";
+                string itemKey = args[1];
+                int itemCount = args.Length > 2 && int.TryParse(args[2], out var m) ? m : 1;
+                game.Player.AddItem(itemKey, itemCount);
+                return $"Выдано: {ItemData.DisplayName(itemKey)} ×{itemCount}";
+            }
             string key = args[0];
             int count = args.Length > 1 && int.TryParse(args[1], out var n) ? n : 1;
             game.Player.AddItem(key, count);
@@ -319,7 +344,10 @@ using System;
     
         private string CmdSpawn(string[] args, GameController game)
         {
-            if (args.Length < 1) return "Использование: spawn <ключ_монстра> [N]";
+            // spawn boss <ключ> — босс по ключу рядом с игроком
+            if (args.Length >= 2 && args[0].Equals("boss", StringComparison.OrdinalIgnoreCase))
+                return CmdSpawnBoss(args[1], game);
+            if (args.Length < 1) return "Использование: spawn <ключ_монстра> [N] | spawn boss <ключ>";
             string key = args[0];
             if (!MonsterData.All.ContainsKey(key))
                 return $"Неизвестный монстр: {key}";
@@ -413,6 +441,90 @@ using System;
             return $"Создан босс: {boss.Name} ({boss.Hp} HP)";
         }
     
+        /// <summary>spawn boss <ключ> — создать босса рядом с игроком
+        /// (MonsterData.CreateEntity, свободная клетка рядом, как в спавне).</summary>
+        private string CmdSpawnBoss(string key, GameController game)
+        {
+            if (!MonsterData.All.ContainsKey(key))
+                return $"Неизвестный монстр: {key}";
+            var boss = MonsterData.CreateEntity(key, Math.Max(1, game.Depth));
+            var rng = new Random();
+            // Свободная проходимая клетка рядом с игроком (сперва справа —
+            // как в boss <этаж>, затем поиск в радиусе 5)
+            for (int attempt = 0; attempt < 20; attempt++)
+            {
+                int x = attempt == 0 ? game.Player.X + 2 : game.Player.X + rng.Next(-5, 6);
+                int y = attempt == 0 ? game.Player.Y : game.Player.Y + rng.Next(-5, 6);
+                if (x >= 0 && x < game.CurrentMap.W && y >= 0 && y < game.CurrentMap.H
+                    && game.CurrentMap.IsWalkable(x, y)
+                    && game.CurrentMap.MonsterAt(x, y) == null)
+                {
+                    boss.X = x;
+                    boss.Y = y;
+                    game.CurrentMap.Monsters.Add(boss);
+                    return $"Создан босс: {boss.Name} ({boss.Hp} HP)";
+                }
+            }
+            return "Нет свободной клетки рядом с игроком.";
+        }
+
+        /// <summary>time set <0..24> — установить время суток (и показать текущее).</summary>
+        private string CmdTime(string[] args)
+        {
+            if (args.Length >= 2 && args[0].Equals("set", StringComparison.OrdinalIgnoreCase))
+            {
+                string raw = args[1].Replace(',', '.');
+                if (!float.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture,
+                        out float hour) || hour < 0f || hour > 24f)
+                    return "Использование: time set <0..24>";
+                Config.TimeOfDay = hour % 24f;
+            }
+            return $"Время: {Config.ClockString()} ({(Config.IsNight() ? "ночь" : "день")})." +
+                   " Использование: time set <0..24>";
+        }
+
+        /// <summary>weather <clear|rain|fog> — установить погоду.</summary>
+        private string CmdWeather(string[] args)
+        {
+            if (args.Length < 1)
+                return $"Погода: {Config.Weather}. Использование: weather <clear|rain|fog>";
+            Config.Weather = args[0].ToLowerInvariant() switch
+            {
+                "rain" or "дождь" => Weather.Rain,
+                "fog" or "туман" => Weather.Fog,
+                "clear" or "ясно" => Weather.Clear,
+                _ => (Weather)(-1),
+            };
+            if ((int)Config.Weather < 0)
+            {
+                Config.Weather = Weather.Clear;
+                return "Неизвестная погода. Использование: weather <clear|rain|fog>";
+            }
+            return $"Погода: {Config.WeatherString()} ({Config.Weather})";
+        }
+
+        /// <summary>speed <множ> — скорость игры (кламп 0.25..5, SP-тик).</summary>
+        private string CmdSpeed(string[] args)
+        {
+            if (args.Length < 1)
+                return $"Скорость игры: {Config.GameSpeed}×. Использование: speed <0.25..5>";
+            string raw = args[0].Replace(',', '.');
+            if (!float.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture,
+                    out float speed))
+                return "Использование: speed <0.25..5>";
+            Config.GameSpeed = Math.Clamp(speed, 0.25f, 5f);
+            return $"Скорость игры: {Config.GameSpeed}× (в MP не действует)";
+        }
+
+        /// <summary>trophies <N> — прибавить трофеи (можно отрицательное).</summary>
+        private string CmdTrophies(string[] args, GameController game)
+        {
+            if (args.Length < 1 || !int.TryParse(args[0], out int n))
+                return "Использование: trophies <N>  (прибавляет N, можно отрицательное)";
+            game.Player.Trophies = Math.Max(0, game.Player.Trophies + n);
+            return $"Трофеи: {game.Player.Trophies} (+{n})";
+        }
+
         private string CmdLock()
         {
             _unlocked = false;

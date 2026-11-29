@@ -32,15 +32,45 @@ using System;
         public const float StepInterval = 0.5f;
 
         /// <summary>
+        /// Отправить NPC домой (телепорт к первому вэйпоинту маршрута = дом).
+        /// Для резких сценариев (нужный спавн, MP): обычный SP-тик ночью ведёт
+        /// NPC домой шагами (см. UpdateNpcSchedule).
+        /// </summary>
+        public static void SendHome(Entity npc)
+        {
+            var route = npc.Schedule;
+            if (route == null || route.Length == 0) return;
+            npc.WaypointIndex = 0;
+            npc.X = route[0].X;
+            npc.Y = route[0].Y;
+            npc.WaitTimer = 0f;
+            npc.StepTimer = 0f;
+            npc.ActionLabel = Config.IsNight() ? "спит" : "дома";
+        }
+
+        /// <summary>
         /// Тик расписания NPC. canWalk — проверка проходимости клетки
         /// (SP передаёт IsWalkable карты + исключение клетки игрока; MP —
         /// свою карту). Маршрут/точки — npc.Schedule (CityDefs.NpcSchedules).
+        /// Ночью (Config.IsNight) NPC с маршрутом идут к первому вэйпоинту
+        /// (дом) и спят там: подпись «спит»/«дома» в npc.ActionLabel.
         /// </summary>
         public static void UpdateNpcSchedule(Entity npc, float dt,
             Func<int, int, bool>? canWalk = null)
         {
             var route = npc.Schedule;
             if (route == null || route.Length == 0) return;
+
+            // Ночь: пока NPC не дома — идёт к первому вэйпоинту маршрута;
+            // у дома — спит (без шагов и пауз расписания).
+            bool night = Config.IsNight();
+            var wp = route[night ? 0 : npc.WaypointIndex];
+            if (night && npc.X == wp.X && npc.Y == wp.Y)
+            {
+                npc.WaypointIndex = 0;
+                npc.ActionLabel = "спит";
+                return;
+            }
 
             // Пауза на точке (или секундное ожидание, если путь перекрыт)
             if (npc.WaitTimer > 0f)
@@ -49,8 +79,7 @@ using System;
                 return;
             }
 
-            var wp = route[npc.WaypointIndex];
-            npc.ActionLabel = wp.Action;
+            npc.ActionLabel = night ? "домой" : wp.Action;
             npc.StepTimer += dt;
             while (npc.StepTimer >= StepInterval)
             {
@@ -58,11 +87,14 @@ using System;
 
                 if (npc.X == wp.X && npc.Y == wp.Y)
                 {
-                    // Точка достигнута: пауза + подпись действия, далее —
-                    // следующая точка маршрута (цикл по массиву)
+                    // Точка достигнута: пауза + подпись действия. Днём —
+                    // следующая точка маршрута (цикл по массиву); ночью —
+                    // стоим на доме (индекс 0, утром маршрут пойдёт с дома).
                     npc.WaitTimer = Math.Max(0f, wp.Wait);
-                    npc.ActionLabel = wp.Action;
-                    npc.WaypointIndex = (npc.WaypointIndex + 1) % route.Length;
+                    npc.ActionLabel = night ? "спит" : wp.Action;
+                    npc.WaypointIndex = night
+                        ? 0
+                        : (npc.WaypointIndex + 1) % route.Length;
                     break;
                 }
 

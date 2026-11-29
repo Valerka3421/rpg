@@ -113,9 +113,10 @@ using Aethelgard.Runtime;
                 if (key != null)
                 {
                     var def = ItemData.GetItemData(key);
-                    var name = UiKit.Label(slot.transform, 0, 0, slotSize, slotSize,
-                        def.Name, 11, ItemData.DisplayColor(key).U(), _t,
-                        TextAnchor.MiddleCenter, "Item");
+                    // Иконка вместо текста (процедурная/PNG), название — в
+                    // тултипе AddHover. Отступ 4: иконка 56 внутри слота 64.
+                    ItemIcons.Attach(slot.transform, key, 4, 4,
+                        slotSize - 8, slotSize - 8);
                     int captured = i;
                     var btn = slot.AddComponent<Button>();
                     btn.onClick.AddListener(() => ShowActions(key, captured));

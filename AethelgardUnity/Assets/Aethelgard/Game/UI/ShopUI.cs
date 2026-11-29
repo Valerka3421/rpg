@@ -125,7 +125,10 @@ using Aethelgard.Render;
                 {
                     var entry = stock[idx];
                     var def = ItemData.GetItemData(entry.Key);
-                    UiKit.Label(slot.transform, 0, 0, cellW, cellH - 24,
+                    // Иконка слева (32×32, по центру зоны названия), название
+                    // — правее; клики ловит ячейка (иконка raycastTarget=false).
+                    ItemIcons.Attach(slot.transform, entry.Key, 6, 20, 32, 32);
+                    UiKit.Label(slot.transform, 40, 0, cellW - 44, cellH - 24,
                         def.Name, _t.TinySize, ItemData.DisplayColor(entry.Key).U(), _t,
                         TextAnchor.MiddleCenter, "Item");
                     UiKit.Label(slot.transform, 0, cellH - 26, cellW, 22,

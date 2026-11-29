@@ -35,6 +35,11 @@ using Microsoft.Xna.Framework;
         public int XpNext = Config.XpToNext(1);
         public int FreePoints = 0;
         public int Gold = 0;
+
+        // ── Шрамы (смерть с последствиями) ──
+        // Каждый шрам −1 к MaxHp (учитывается в Recalc). Лечится у трактирщика
+        // Гуннара: 50 золота за очко. Сохранился в сейве (SaveSystem.PlayerData.Scar).
+        public int Scar = 0;
     
         // ── Базовые характеристики ──
         public int Str = 5, Agi = 5, Vit = 5, Luk = 5, DfStat = 5, IntStat = 5;
@@ -262,7 +267,8 @@ using Microsoft.Xna.Framework;
             var effects = Effects();
             var stats = ComputeStats(Str, Agi, Vit, Luk, DfStat, IntStat, Level,
                 Weapon, Armor, Head, Legs, Boots, effects);
-            MaxHp = stats.MaxHp;
+            // Шрамы: постоянный штраф −1 MaxHp за каждый (до лечения у Гуннара).
+            MaxHp = Math.Max(1, stats.MaxHp - Scar);
             MaxMana = stats.MaxMana;
             Atk = stats.Atk;
             Df = stats.Df;

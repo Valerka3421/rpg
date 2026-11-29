@@ -48,11 +48,14 @@ using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
         private Text _gold = null!;
         private readonly Text[] _hotbar = new Text[10];
         private readonly Image[] _hotbarFill = new Image[10];
+        private readonly Image?[] _hotbarIcon = new Image?[10];
         private readonly Button[] _toolbar = new Button[6];
         private Text _log = null!;
         private RawImage _minimap = null!;
         private Texture2D? _miniTex;
         private RectTransform _playerDot = null!;
+        private Text _clock = null!;   // «HH:MM» из Config.TimeOfDay
+        private Text _weather = null!; // «День/Ночь · Дождь/Туман» мелким шрифтом
 
         // История сообщений (порт лога python; Core даёт только ShowMessage)
         private readonly List<string> _history = new();
@@ -115,6 +118,10 @@ using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
             {
                 var s = UiKit.Slot(hotbarBg.transform, 6 + i * (slot + gap), 6, slot, _t, "Hotbar" + i);
                 UiKit.Frame((RectTransform)s.transform, _t.HotbarBorder, 1);
+                // Иконка 32×32 по центру слота 44 (отступ 6); цифра остаётся
+                // фолбэком пустого слота.
+                _hotbarIcon[i] = ItemIcons.Attach(s.transform, null, 6, 6, slot - 12, slot - 12,
+                    "HotbarIcon" + i);
                 var txt = UiKit.Label(s.transform, 0, 0, slot, slot, "", _t.TinySize,
                     _t.Gold, _t, TextAnchor.MiddleCenter, "Item");
                 _hotbar[i] = txt;
@@ -160,6 +167,13 @@ using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
             var fps = UiKit.Label(Root, 8, 8, 120, 22, "", _t.SmallSize,
                 _t.Text, _t, TextAnchor.UpperLeft, "Fps");
             fps.gameObject.AddComponent<FpsCounter>();
+
+            // ── Часы и погода слева сверху (под FPS): «HH:MM» и подпись
+            //    «День/Ночь · Дождь/Туман» (Config.ClockString/WeatherString) ──
+            _clock = UiKit.Label(Root, 8, 34, 120, 22, "09:00", _t.SmallSize,
+                _t.Text, _t, TextAnchor.UpperLeft, "Clock");
+            _weather = UiKit.Label(Root, 8, 56, 220, 20, "День", _t.TinySize,
+                _t.TextDim, _t, TextAnchor.UpperLeft, "Weather");
 
             // Видимость по настройкам (переключаются в «Настройки» меню)
             miniFrame.SetActive(_game.Settings.ShowMinimap);
@@ -240,9 +254,25 @@ using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
             for (int i = 0; i < 10 && i < p.Quickbar.Length; i++)
             {
                 var key = p.Quickbar[i];
-                _hotbar[i].text = key != null && ItemData.Get(key) is { } it
-                    ? it.Name : $"{i + 1}";
+                if (key != null && ItemData.Get(key) != null)
+                {
+                    _hotbar[i].text = ""; // иконка вместо названия
+                    if (_hotbarIcon[i] is { } icon)
+                    {
+                        icon.enabled = true;
+                        icon.sprite = ItemIcons.Get(key, 32);
+                    }
+                }
+                else
+                {
+                    _hotbar[i].text = $"{i + 1}";
+                    if (_hotbarIcon[i] is { } icon) icon.enabled = false;
+                }
             }
+
+            // Часы + погода (день/ночь и погода текут в GameController.Update)
+            _clock.text = Config.ClockString();
+            _weather.text = Config.WeatherString();
 
             DrawLog();
             DrawMinimap(p);

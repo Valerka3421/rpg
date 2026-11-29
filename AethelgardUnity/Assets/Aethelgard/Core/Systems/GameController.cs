@@ -384,7 +384,8 @@ using System;
             if ((dx != 0 || dy != 0) && _moveCooldown <= 0)
             {
                 TryMove(dx, dy);
-                _moveCooldown = Config.PlayerMoveCooldown;
+                // Дождь замедляет игрока (Rules.PlayerSpeedMul 0.9) — SP only.
+                _moveCooldown = Config.PlayerMoveCooldown * Rules.PlayerSpeedMul;
             }
 
             // Attack (Space)
@@ -1626,6 +1627,20 @@ using System;
         {
             if (ScreenMode != Screens.Game) return;
 
+            // ── Скорость игры (Config.GameSpeed): масштабируем dt ДО прокидывания
+            //    во все апдейты. Только SP: MP-тик идёт через UpdateMp и не
+            //    масштабируется (скорость в мультиплеере задаёт сервер).
+            float _dt = dt * Config.GameSpeed;
+
+            // ── День/ночь: сутки за Config.DayLengthSec реального времени
+            //    (учитывают GameSpeed), wrap 0..24.
+            Config.TimeOfDay = (Config.TimeOfDay
+                + dt * Config.GameSpeed * 24f / Config.DayLengthSec) % 24f;
+
+            // ── Погода: таймер, смена раз в 120–300 с РЕАЛЬНОГО времени,
+            //    шансы Clear/Rain/Fog = 60/25/15.
+            UpdateWeather(dt);
+
             // Туман войны: открываем клетки вокруг игрока (в т.ч. после телепортов,
             // загрузки, переходов между локациями — покрывает все способы перемещения)
             if (Player.X != _lastRevealX || Player.Y != _lastRevealY || CurrentMap._revealDirty)
@@ -1637,13 +1652,13 @@ using System;
             }
 
             // Guard AI (overworld only)
-            UpdateGuard(dt);
+            UpdateGuard(_dt);
 
             // Расписания горожан: вэйпоинты + подпись занятия (overworld only)
-            UpdateCitySchedules(dt);
+            UpdateCitySchedules(_dt);
 
             // Status tick
-            _statusTimer += dt;
+            _statusTimer += _dt;
             if (_statusTimer >= Config.StatusTickInterval)
             {
                 _statusTimer = 0;
@@ -1653,7 +1668,7 @@ using System;
             }
 
             // Regen tick
-            _regenTimer += dt;
+            _regenTimer += _dt;
             if (_regenTimer >= Config.RegenTickInterval)
             {
                 _regenTimer = 0;
@@ -1664,25 +1679,61 @@ using System;
             }
 
             // Skill cooldowns + craft minigame
-            TickSkillCooldowns(dt);
-            UpdateMinigame(dt);
+            TickSkillCooldowns(_dt);
+            UpdateMinigame(_dt);
 
             // Harvest regrow
             HarvestSystem.Tick(CurrentMap);
 
             // Monster AI + projectiles
-            UpdateMonsters(dt);
-            UpdateProjectiles(dt);
+            UpdateMonsters(_dt);
+            UpdateProjectiles(_dt);
 
             // Message timer
             if (MessageTimer > 0)
-                MessageTimer -= dt;
+                MessageTimer -= _dt;
         }
 
-        /// <summary>Смерть игрока — респавн с полным HP в деревне.</summary>
+        // ── День/ночь и погода ──
+
+        /// <summary>Таймер погоды (сек реального времени до следующей смены).</summary>
+        private float _weatherTimer = 180f;
+        private static readonly Random WeatherRng = new();
+
+        /// <summary>Погода: раз в 120–300 с реального времени случайный выбор
+        /// Clear/Rain/Fog с шансами 60/25/15. Ночь/погоду читают Rules и рендеры.</summary>
+        private void UpdateWeather(float dt)
+        {
+            _weatherTimer -= dt;
+            if (_weatherTimer > 0f) return;
+            _weatherTimer = 120f + (float)WeatherRng.NextDouble() * 180f;
+            double roll = WeatherRng.NextDouble();
+            Config.Weather = roll < 0.60 ? Weather.Clear
+                : roll < 0.85 ? Weather.Rain
+                : Weather.Fog;
+        }
+
+        /// <summary>Смерть игрока — респавн с полным HP в деревне.
+        /// Смерть с последствиями: вне деревни (подземелье/локации) — потеря
+        /// 10% золота (мин 0) и шрам (−1 MaxHp, Player.Scar, лечится у
+        /// трактирщика Гуннара за 50з/очко).</summary>
         private void HandlePlayerDeath()
         {
             if (Player.Alive) return;
+            bool inVillage = _worldMode == "overworld" && _currentLocation == null;
+            if (inVillage)
+            {
+                ShowMessage("Вы погибли... и очнулись в деревне.");
+            }
+            else
+            {
+                int lost = Math.Max(0, Player.Gold / 10);
+                Player.Gold -= lost;
+                Player.Scar++;
+                Player.Recalc();
+                ShowMessage($"Вы погибли... Потеряно {lost} золота, шрам (−1 MaxHp). " +
+                            "Вы очнулись в деревне. Полечить шрамы — у Гуннара (50з за очко).");
+            }
             Projectiles.Clear();
             Player.Hp = Player.MaxHp;
             Player.Mana = Player.MaxMana;
@@ -1693,7 +1744,6 @@ using System;
             Dungeon = Overworld;
             Player.X = Aethelgard.World.Overworld.VillageCenter.Item1;
             Player.Y = Aethelgard.World.Overworld.VillageCenter.Item2;
-            ShowMessage("Вы погибли... и очнулись в деревне.");
         }
 
         /// <summary>
@@ -2709,6 +2759,24 @@ using System;
             // Городские NPC «живого города» (CityDefs.Npcs): торговцы
             // (blacksmith/alchemist/innkeeper/trader) открывают лавки,
             // стража и члены семей говорят реплики из NpcDialogs
+            // Гуннар Хмель (innkeeper): лечит шрамы — 50 золота за очко,
+            // по одному за разговор (шрамы от смерти в подземелье/локациях).
+            if (npc.NpcType == "innkeeper" && Player.Scar > 0)
+            {
+                if (Player.Gold >= 50)
+                {
+                    Player.Gold -= 50;
+                    Player.Scar--;
+                    Player.Recalc();
+                    ShowMessage($"Гуннар Хмель полечил шрам: −50 золота. " +
+                                $"Осталось шрамов: {Player.Scar}.");
+                }
+                else
+                {
+                    ShowMessage("Гуннар Хмель: «Полечить шрамы — 50з за очко. " +
+                                "Приходи, когда будут деньги».");
+                }
+            }
             if (npc.NpcType != null && CityData.Npcs.TryGetValue(npc.NpcType, out var cityDef))
             {
                 if (cityDef.IsShop)

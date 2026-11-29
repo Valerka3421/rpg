@@ -17,12 +17,32 @@ using System;
     using Aethelgard.Data;
     using Aethelgard.Net;
     using Aethelgard.Audio;
+    /// <summary>Погода: ясно (0), дождь (1), туман (2).</summary>
+    public enum Weather
+    {
+        Clear = 0,
+        Rain = 1,
+        Fog = 2,
+    }
+
     /// <summary>
     /// Central configuration: constants, colors, balance.
     /// Ported from Python core/config.py.
     /// </summary>
     public static class Config
     {
+        // ── День/ночь, погода, скорость игры ──
+        /// <summary>Время суток 0..24 (часы; 9.0 = 09:00). Течёт в GameController.Update.</summary>
+        public static float TimeOfDay = 9f;
+        /// <summary>Длина суток в секундах РЕАЛЬНОГО времени (1200 = 20 минут).</summary>
+        public const float DayLengthSec = 1200f;
+        /// <summary>Ночь: до 6:00 и с 20:00. Используется Rules/рендером/расписаниями NPC.</summary>
+        public static bool IsNight() => TimeOfDay < 6f || TimeOfDay >= 20f;
+
+        /// <summary>Текущая погода (меняется таймером GameController, шансы 60/25/15).</summary>
+        public static Weather Weather = Aethelgard.Systems.Weather.Clear;
+        /// <summary>Множитель скорости игры (дев-команда speed; применяется к dt в SP-тике).</summary>
+        public static float GameSpeed = 1f;
         // ── Paths ──
         public static readonly string BaseDir = AppContext.BaseDirectory;
         public static readonly string DataDir = Environment.GetEnvironmentVariable("ETHELGARD_DATA_DIR")
@@ -250,6 +270,30 @@ using System;
             var parts = text.Split(' ', StringSplitOptions.RemoveEmptyEntries);
             string cleaned = string.Join(" ", parts);
             return cleaned.Length <= ChatMaxLength ? cleaned : cleaned[..ChatMaxLength];
+        }
+
+        // ── Часы/погода для HUD (Unity HudUI и десктоп DrawHud) ──
+
+        /// <summary>Время суток строкой «HH:MM» (TimeOfDay → часы/минуты).</summary>
+        public static string ClockString()
+        {
+            float t = TimeOfDay - MathF.Floor(TimeOfDay);
+            int hh = (int)TimeOfDay % 24;
+            int mm = (int)(t * 60f) % 60;
+            return $"{hh:D2}:{mm:D2}";
+        }
+
+        /// <summary>Подпись погоды/времени суток для HUD: «День»/«Ночь» +
+        /// « · Дождь»/« · Туман» (без эмодзи — не в атласе).</summary>
+        public static string WeatherString()
+        {
+            string dayPart = IsNight() ? "Ночь" : "День";
+            return Weather switch
+            {
+                Aethelgard.Systems.Weather.Rain => $"{dayPart} · Дождь",
+                Aethelgard.Systems.Weather.Fog => $"{dayPart} · Туман",
+                _ => dayPart,
+            };
         }
     }
 }

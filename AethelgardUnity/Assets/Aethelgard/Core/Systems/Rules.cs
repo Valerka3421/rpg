@@ -26,6 +26,21 @@ using System;
     public static class Rules
     {
         private static readonly Random Rng = new();
+
+        // ── Модификаторы окружения (день/ночь, погода) ──
+
+        /// <summary>Ночью монстры бьют на +20% (применяется в ResolveAttack
+        /// к урону по игроку; днём — 1).</summary>
+        public static float NightAtkMul => Config.IsNight() ? 1.2f : 1f;
+
+        /// <summary>Скорость движения игрока: в дождь −10% (применяется к
+        /// кулдауну шага в SP; иначе — 1).</summary>
+        public static float PlayerSpeedMul => Config.Weather == Weather.Rain ? 0.9f : 1f;
+
+        /// <summary>Поправка радиуса видимости/тьмы: ночь −1, туман −2
+        /// (сумма; кламп ≥2 — в месте применения).</summary>
+        public static int ViewRadiusMod =>
+            (Config.IsNight() ? -1 : 0) + (Config.Weather == Weather.Fog ? -2 : 0);
     
         public class AttackResult
         {
@@ -58,7 +73,12 @@ using System;
             // Base damage: max(1, atk - df + randint(-1, 1))
             int baseDmg = Math.Max(1, attacker.Atk - defender.Df);
             baseDmg += Rng.Next(-Config.DmgSpread, Config.DmgSpread + 1);
-    
+
+            // Ночь: монстры бьют больнее (NightAtkMul ×1.2) — только урон
+            // ПО ИГРОКУ от неигрового атакующего (ближний бой и снаряды).
+            if (defender is Player && attacker is not Player)
+                baseDmg = (int)(baseDmg * NightAtkMul);
+
             // Crit (only player attacker)
             float crit = 0f;
             if (attacker is Player ap) crit = ap.CritChance;

@@ -123,6 +123,9 @@ using System;
             public List<string> BossTrophies { get; set; } = new();
             public string Title { get; set; } = "";
             public int GoblinRep { get; set; }
+            // Шрамы (смерть с последствиями): дефолт 0 — старые сейвы
+            // без этого поля читаются как раньше.
+            public int Scar { get; set; }
         }
     
         public sealed class WorldData
@@ -466,6 +469,7 @@ using System;
                 p.BossTrophies = new HashSet<string>(pd.BossTrophies);
                 p.Title = pd.Title ?? "";
                 p.GoblinRep = pd.GoblinRep;
+                p.Scar = pd.Scar;
                 p.Recalc();
     
                 // Restore floor cache
@@ -643,6 +647,7 @@ using System;
                 BossTrophies = p.BossTrophies.ToList(),
                 Title = p.Title,
                 GoblinRep = p.GoblinRep,
+                Scar = p.Scar,
             };
         }
     

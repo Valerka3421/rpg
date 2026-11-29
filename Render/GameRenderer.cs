@@ -21,11 +21,30 @@ public class GameRenderer
     // Camera offset (pixels)
     private int _camX, _camY;
 
+    // ── Погода/время суток (анимация оверлеев) ──
+    private readonly System.Diagnostics.Stopwatch _anim =
+        System.Diagnostics.Stopwatch.StartNew();
+    private readonly List<(int X, float Phase, float Speed)> _rainStripes = new();
+    private Texture2D? _fogTexValue;
+
     public GameRenderer(GraphicsDevice device, SpriteBatch sb)
     {
         _device = device;
         _sb = sb;
         _tiles = new TileRenderer(device);
+        BuildRainStripes();
+    }
+
+    /// <summary>96 полос дождя 2×12 px: два слоя (48×600 и 48×900 px/с),
+    /// детерминированный раскид по экрану.</summary>
+    private void BuildRainStripes()
+    {
+        var rng = new Random(12345);
+        int loopH = Config.ScreenH - Config.HudHeight + 24;
+        for (int i = 0; i < 96; i++)
+            _rainStripes.Add((rng.Next(0, Config.ScreenW),
+                (float)(rng.NextDouble() * loopH),
+                i < 48 ? 600f : 900f));
     }
 
     /// <summary>
@@ -55,6 +74,7 @@ public class GameRenderer
         DrawNpcs(game);
         DrawEntities(d, player);
         DrawProjectiles(game);
+        DrawWeatherOverlay();
         _sb.End();
 
         // Draw HUD + minimap (собственный Begin/End — раньше здесь был
@@ -94,6 +114,9 @@ public class GameRenderer
         int endX = Math.Min(d.W, startX + Config.ViewW + 2);
         int endY = Math.Min(d.H, startY + Config.ViewH + 2);
 
+        // Радиус видимости с поправкой окружения (ночь −1, туман −2; кламп ≥2)
+        int fov = Math.Max(2, Config.FovRadius + Rules.ViewRadiusMod);
+
         for (int y = startY; y < endY; y++)
         {
             for (int x = startX; x < endX; x++)
@@ -103,16 +126,87 @@ public class GameRenderer
                 string kind = TileRenderer.TileKindAt(d, x, y);
                 int variant = Config.HashInt(x, y, 13, GetVariantCount(kind));
 
-                // Lighting: distance from player
+                // Lighting: distance from player (радиус — fov с поправкой)
                 float dist = MathF.Sqrt((x - player.X) * (x - player.X)
                     + (y - player.Y) * (y - player.Y));
-                float light = Math.Max(0.35f, 1.0f - dist / Config.FovRadius);
+                float light = Math.Max(0.35f, 1.0f - dist / fov);
+                // Ночью — дополнительный уровень затемнения (мин 0.20)
+                if (Config.IsNight())
+                    light = Math.Max(0.20f, light * 0.55f);
 
                 var tex = _tiles.GetTile(kind, variant, light);
                 var pos = new Vector2(x * Config.TileSize - _camX,
                                        y * Config.TileSize - _camY);
                 _sb.Draw(tex, pos, Color.White);
             }
+        }
+    }
+
+    /// <summary>
+    /// Оверлеи погоды в экранных координатах: дождь — 96 полос 2×12 px,
+    /// два слоя (600/900 px/с); туман — два 256×256 RadialGradient-пятна
+    /// (масштаб ×5), медленный дрейф по синусам.
+    /// </summary>
+    private void DrawWeatherOverlay()
+    {
+        if (Config.Weather == Weather.Rain)
+        {
+            float t = (float)_anim.Elapsed.TotalSeconds;
+            int loopH = Config.ScreenH - Config.HudHeight + 24;
+            var rainColor = new Color(170, 200, 240, 150);
+            foreach (var (x, phase, speed) in _rainStripes)
+            {
+                float y = ((phase + t * speed) % loopH) - 12f;
+                _sb.Draw(_blankTex, new Rectangle(x, (int)y, 2, 12), rainColor);
+            }
+        }
+        else if (Config.Weather == Weather.Fog)
+        {
+            float t = (float)_anim.Elapsed.TotalSeconds;
+            const int size = 1280; // 256×256 × 5
+            var fogColor = new Color(200, 205, 215, 70);
+            int cx = AethelgardGame.ScreenW / 2;
+            int cy = (Config.ScreenH - Config.HudHeight) / 2;
+            for (int i = 0; i < 2; i++)
+            {
+                float dx = MathF.Sin(t * (0.03f + 0.011f * i)) * 320f
+                    + (i == 0 ? -160f : 160f);
+                float dy = MathF.Cos(t * (0.022f + 0.009f * i)) * 180f;
+                _sb.Draw(FogTex, new Rectangle((int)(cx + dx) - size / 2,
+                    (int)(cy + dy) - size / 2, size, size), fogColor);
+            }
+        }
+    }
+
+    /// <summary>Радиальный градиент 256×256 (α = (1−r)^1.7) для тумана,
+    /// создаётся лениво и пере-создаётся после сброса GPU.</summary>
+    private Texture2D FogTex
+    {
+        get
+        {
+            if (_fogTexValue != null) return _fogTexValue;
+            const int s = 256;
+            _fogTexValue = new Texture2D(_device, s, s);
+            var data = new Color[s * s];
+            float half = s / 2f;
+            for (int y = 0; y < s; y++)
+            {
+                for (int x = 0; x < s; x++)
+                {
+                    float dx = (x + 0.5f - half) / half;
+                    float dy = (y + 0.5f - half) / half;
+                    float r = MathF.Sqrt(dx * dx + dy * dy);
+                    float a = MathF.Pow(MathF.Max(0f, 1f - r), 1.7f);
+                    data[y * s + x] = new Color(255, 255, 255, (int)(255 * a));
+                }
+            }
+            _fogTexValue.SetData(data);
+            GpuReset.Register(_device, () =>
+            {
+                try { _fogTexValue?.Dispose(); } catch { }
+                _fogTexValue = null;
+            });
+            return _fogTexValue;
         }
     }
 
@@ -563,6 +657,10 @@ public class GameRenderer
         // FPS (top right) — только при включённой настройке show_fps
         if (game.ShowFps)
             _sb.DrawString(_font, $"FPS: {game.Fps:F0}", new Vector2(AethelgardGame.ScreenW - 80, 8), Config.ColDim);
+
+        // Часы и погода (день/ночь · дождь/туман) — верх справа, левее FPS
+        _sb.DrawString(_font, $"{Config.ClockString()} · {Config.WeatherString()}",
+            new Vector2(AethelgardGame.ScreenW - 240, 8), Config.ColDim);
 
         // Controls hint — убран (просили); вместо него — кликабельные кнопки UI
         DrawHudButtons(game, mouse);
