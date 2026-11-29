@@ -644,9 +644,16 @@ public class MpRenderer
         // Город: находим смежного лавочника и берём его фиксированный сток
         foreach (var npc in snap.Npcs)
         {
-            if (npc.NpcType is "blacksmith" or "alchemist" or "innkeeper"
+            if (npc.NpcType is "blacksmith" or "alchemist" or "innkeeper" or "trader"
                 && CityData.Npcs.TryGetValue(npc.NpcType, out var def))
                 return def.ShopStock
+                    .Select(e => new Snapshot.ShopEntry { Key = e.Key, Price = e.Price })
+                    .ToList();
+            // Скупщик Клык (Деревня гоблинов): цены со скидкой по репутации
+            // игрока — репутация приходит в снапшоте (PlayerState.GoblinRep);
+            // авторитетная проверка золота/скидки — на сервере (MpBuy).
+            if (npc.NpcType == "fence")
+                return CityData.GetFenceStock(CityData.FenceDiscountPercent(my.GoblinRep))
                     .Select(e => new Snapshot.ShopEntry { Key = e.Key, Price = e.Price })
                     .ToList();
         }

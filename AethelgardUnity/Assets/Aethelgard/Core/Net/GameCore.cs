@@ -74,6 +74,13 @@ using System;
             Overworld = WorldGen.GenerateOverworld();
             Dungeon = Overworld;
             SpawnWorldNpcs();
+            // Доска заданий заполняется сразу (parity SP-инициализации):
+            // иначе статические квесты (включая «Эхо руин») появляются в
+            // панели L только после разговора с доской.
+            Quests.PopulateBoard();
+            // Квест «Эхо руин»: гарантированные записки в Руинах древнего
+            // города на оверворлде (мир MP генерируется без привязки к квесту).
+            SpawnRuinsEchoNotes(Overworld);
             Rules.InitActionTimers(Overworld.Monsters);
         }
     
@@ -106,7 +113,9 @@ using System;
                 new Microsoft.Xna.Framework.Color(206, 170, 96), "quest_board");
 
             var (ex, ey) = CityData.ElderPos;
-            Place(ex, ey, 1, "Старейшина", 'E',
+            // Имя синхронизировано с SP («Старейшина Алдос», GameController);
+            // отдельного def для elder в CityData.Npcs нет — литерал.
+            Place(ex, ey, 1, "Старейшина Алдос", 'E',
                 new Microsoft.Xna.Framework.Color(180, 160, 100), "elder");
 
             foreach (var def in CityData.Npcs.Values)
@@ -196,14 +205,35 @@ using System;
                         break;
                     case "elder":
                         if (NearElder(player))
-                            AddEvent("Старейшина: задания берут и сдают здесь.");
+                            AddEvent("Старейшина Алдос: задания берут и сдают здесь.");
                         else AddEvent("Старейшина — в деревне.");
                         break;
                     case "merchant":
                         AddEvent("Торговец путешествует по этажам 3, 6, 9, 12, 15, 18.");
                         break;
+                    case "fence":
+                        // Скупщик Клык (Деревня гоблинов, NpcType "fence"):
+                        // реплика с текущей скидкой — parity SP TalkToNpc.
+                        // Магазин клиент открывает клавишей B рядом с NPC,
+                        // как у городских лавочников в MP.
+                        if (NearShopNpc(player)?.NpcType == "fence")
+                        {
+                            int rep = player.GoblinRep;
+                            int discount = CityData.FenceDiscountPercent(rep);
+                            AddEvent($"Скупщик Клык: «Слышал о тебе. Убито гоблинов " +
+                                $"в деревне: {rep} — твоя скидка {discount}%». " +
+                                "Магазин — B рядом со мной.");
+                        }
+                        else AddEvent("Скупщик Клык — в Деревне гоблинов.");
+                        break;
                     default:
-                        AddEvent($"Вы говорите с: {msg.QuestTalk}.");
+                        // Простые горожане («живой город»): стража, члены семей,
+                        // фермер/прачка/рыбак и т.п. — реплика из
+                        // CityData.NpcDialogs (NpcDef.Dialog). Лавочные NPC
+                        // (blacksmith/alchemist/innkeeper/trader) и особые
+                        // (elder/fence/quest_board/merchant) обрабатываются
+                        // ветками выше — сюда попадают не-лавочные ключи.
+                        AddEvent(MpNpcTalkLine(msg.QuestTalk));
                         break;
                 }
             }
@@ -305,7 +335,18 @@ using System;
                     else if (msg.QuestTurnIn == true)
                     {
                         if (Quests.Completed.Contains(msg.QuestKey))
-                            Quests.TurnIn(msg.QuestKey, player);
+                        {
+                            if (Quests.TurnIn(msg.QuestKey, player)
+                                && msg.QuestKey == "ruins_echo")
+                            {
+                                // «Эхо руин»: +1 трофей за лор-квест — parity
+                                // SP GameController.TurnInQuest. Золото/
+                                // чертёж/XP начисляются внутри QuestLog.TurnIn.
+                                player.Trophies++;
+                                AddEvent("Старейшина Алдос: «Эхо руин умолкло. " +
+                                    "Ты — часть новой истории города».");
+                            }
+                        }
                         else
                             Quests.TurnInGenerated(msg.QuestKey, player);
                     }
@@ -519,12 +560,18 @@ using System;
             }
             else
             {
-                // Городская лавка: нужно стоять рядом с NPC-лавочником
+                // Лавка на поверхности: городские лавочники — на оверворлде,
+                // Скупщик Клык — в локации Деревни гоблинов; оба на текущей
+                // карте, нужно стоять рядом с NPC-лавочником.
                 Entity? npc = NearShopNpc(player);
-                if (npc == null || npc.NpcType == null
-                    || !CityData.Npcs.ContainsKey(npc.NpcType))
-                    return;
-                stock = ShopSystem.CityStock(npc.NpcType);
+                if (npc?.NpcType == null) return;
+                stock = npc.NpcType == "fence"
+                    // Сток скупщика зависит от репутации игрока:
+                    // цены уже со скидкой 0/5/10/15% (GetFenceStock).
+                    ? CityData.GetFenceStock(
+                        CityData.FenceDiscountPercent(player.GoblinRep))
+                    : ShopSystem.CityStock(npc.NpcType);
+                if (stock.Count == 0) return;
             }
             if (ShopSystem.Buy(player, stock, idx, out string message) && message.Length > 0)
                 AddEvent(message);
@@ -564,11 +611,40 @@ using System;
     
         private Entity? NearShopNpc(Player player)
         {
-            foreach (var m in Overworld.Monsters)
-                if (m.IsNpc && m.Alive && m.NpcType is "blacksmith" or "alchemist" or "innkeeper"
+            // Лавочники стоят на оверворлде, Скупщик Клык — в Деревне
+            // гоблинов (локация): ищем на текущей карте. Раньше поиск шёл
+            // всегда по оверворлду и мог ложно совпадать по координатам,
+            // когда отряд был в локации.
+            foreach (var m in CurrentMap.Monsters)
+                if (m.IsNpc && m.Alive
+                    && m.NpcType is "blacksmith" or "alchemist" or "innkeeper" or "fence"
                     && Math.Max(Math.Abs(m.X - player.X), Math.Abs(m.Y - player.Y)) <= 1)
                     return m;
             return null;
+        }
+
+        /// <summary>
+        /// Реплика простого горожанина по клавише T (MP-вариант диалога из
+        /// SP TalkToNpc): строка из CityData.NpcDialogs (NpcDef.Dialog),
+        /// при пустых репликах — fallback «<Имя>: приветствует тебя.»;
+        /// неизвестный/лавочный ключ — прежний общий текст. Выбор реплики —
+        /// как в SP, по тику процесса. Лавочные NPC (blacksmith/alchemist/
+        /// innkeeper/trader) остаются без реплик — их обработку не трогаем.
+        /// </summary>
+        private static string MpNpcTalkLine(string npcType)
+        {
+            if (CityData.Npcs.TryGetValue(npcType, out var def) && !def.IsShop)
+            {
+                var lines = def.Dialog;
+                if (lines.Length > 0)
+                {
+                    int pick = ((Environment.TickCount % lines.Length) + lines.Length)
+                        % lines.Length;
+                    return lines[pick];
+                }
+                return $"{def.Name}: приветствует тебя.";
+            }
+            return $"Вы говорите с: {npcType}.";
         }
     
         private void TryMovePlayer(Player player, int dx, int dy)
@@ -783,7 +859,12 @@ using System;
                 onBreath: (m, _, _) => AddEvent($"{m.Name} выдыхает огонь!"));
     
             UpdateProjectiles(dt);
-    
+
+            // Расписания горожан («живой город», общий хелпер с SP):
+            // NPC ходят по маршрутам CityDefs.NpcSchedules, занятие пишется
+            // в ActionLabel и уходит в снапшот (NpcEntry.ActionLabel).
+            UpdateNpcSchedules(dt);
+
             // Status tick
             _statusAccum += dt;
             if (_statusAccum >= Config.StatusTickInterval)
@@ -841,6 +922,39 @@ using System;
                 if (ProjectileSystem.Update(p, dt, CurrentMap, targets))
                     Projectiles.RemoveAt(i);
             }
+        }
+
+        /// <summary>
+        /// Тик расписаний горожан (NpcSchedule.UpdateNpcSchedule — общий с SP).
+        /// Городские NPC лежат в Overworld.Monsters (IsNpc; те же, что спавнит
+        /// SpawnWorldNpcsOn) и тикают всегда: отряд может быть в подземелье/
+        /// локации, город живёт серверно, позиции приходят в снапшот, когда
+        /// игроки возвращаются. NPC текущей карты (локации/подземелье, в т.ч.
+        /// восстановленные из сейва) — тоже: маршрут подтягивается по NpcType,
+        /// у большинства (торговец/доска/Клык) его нет → no-op. Стража в бой
+        /// не привлекается — только расписание (бой стражи остаётся SP-only).
+        /// canWalk исключает клетки всех игроков: горожанин не шагает на игрока.
+        /// </summary>
+        private void UpdateNpcSchedules(float dt)
+        {
+            var playerCells = new HashSet<(int, int)>(
+                Players.Values.Select(p => (p.X, p.Y)));
+
+            void TickMapNpcs(Dungeon map)
+            {
+                foreach (var m in map.Monsters)
+                {
+                    if (!m.IsNpc || !m.Alive || m.NpcType == null) continue;
+                    if (m.Schedule == null
+                        && CityData.NpcSchedules.TryGetValue(m.NpcType, out var route))
+                        m.Schedule = route;
+                    NpcSchedule.UpdateNpcSchedule(m, dt,
+                        (x, y) => map.IsWalkable(x, y) && !playerCells.Contains((x, y)));
+                }
+            }
+
+            TickMapNpcs(Overworld);
+            if (!ReferenceEquals(CurrentMap, Overworld)) TickMapNpcs(CurrentMap);
         }
     
         private float _statusAccum;
@@ -934,6 +1048,7 @@ using System;
                     Weapon = p.Weapon, Armor = p.Armor, Head = p.Head,
                     Legs = p.Legs, Boots = p.Boots,
                     Quickbar = p.Quickbar.ToArray(),
+                    GoblinRep = p.GoblinRep,
                 });
             }
     
@@ -970,6 +1085,7 @@ using System;
                     {
                         X = m.X, Y = m.Y, Ch = m.Ch, Color = m.Color,
                         Name = m.Name, NpcType = m.NpcType ?? "",
+                        ActionLabel = m.ActionLabel ?? "",
                     });
             }
     
@@ -1096,6 +1212,13 @@ using System;
                     {
                         ["key"] = kv.Key, ["progress"] = kv.Value.Progress, ["count"] = kv.Value.Count,
                     }).ToList(),
+                    // Полный журнал квестов: без available/completed/turned_in
+                    // после перезагрузки мира выполненные квесты (включая
+                    // «Эхо руин») становились доступными заново. Поля
+                    // опциональны — старые сейвы без них читаются как раньше.
+                    ["quests_available"] = Quests.Available.ToList(),
+                    ["quests_completed"] = Quests.Completed.ToList(),
+                    ["quests_turned_in"] = Quests.TurnedIn.ToList(),
                     // Полное состояние всех посещённых этажей и локаций: без этого
                     // после загрузки терялись открытые сундуки, лут, ресурсы и
                     // ассортимент торговцев на других картах.
@@ -1134,6 +1257,14 @@ using System;
                         ["skill_nodes"] = p.LearnedNodes.ToList(),
                         ["skill_points"] = p.SkillPoints,
                         ["blueprints"] = p.Blueprints.ToList(),
+                        // Трофеи/титул/репутация гоблинов: без них после
+                        // перезагрузки мира сбрасывались бы скидка Скупщика
+                        // Клыка и награды квестов. Поля опциональные — старые
+                        // сейвы без них читаются как раньше.
+                        ["goblin_rep"] = p.GoblinRep,
+                        ["trophies"] = p.Trophies,
+                        ["boss_trophies"] = p.BossTrophies.ToList(),
+                        ["title"] = p.Title,
                     };
                 }
                 File.WriteAllText(playersPath, JsonSerializer.Serialize(players, new JsonSerializerOptions { WriteIndented = true }));
@@ -1350,7 +1481,34 @@ using System;
                         };
                     }
                 }
+
+                // Остальной журнал квестов (available/completed/turned_in —
+                // опционально, поля появились вместе с квестом «Эхо руин»).
+                Quests.Available.Clear();
+                Quests.Completed.Clear();
+                Quests.TurnedIn.Clear();
+                if (root.TryGetProperty("quests_available", out var qAvailable)
+                    && qAvailable.ValueKind == JsonValueKind.Array)
+                    foreach (var v in qAvailable.EnumerateArray())
+                        Quests.Available.Add(v.GetString() ?? "");
+                if (root.TryGetProperty("quests_completed", out var qCompleted)
+                    && qCompleted.ValueKind == JsonValueKind.Array)
+                    foreach (var v in qCompleted.EnumerateArray())
+                        Quests.Completed.Add(v.GetString() ?? "");
+                if (root.TryGetProperty("quests_turned_in", out var qTurnedIn)
+                    && qTurnedIn.ValueKind == JsonValueKind.Array)
+                    foreach (var v in qTurnedIn.EnumerateArray())
+                        Quests.TurnedIn.Add(v.GetString() ?? "");
+                // Доска дозаполняется статическими квестами: у сейвов без
+                // quests_available список available пуст. AddAvailable не
+                // трогает active/completed/turned_in — дублей не будет.
+                Quests.PopulateBoard();
     
+                // Квест «Эхо руин»: сейвы, сделанные до появления квеста,
+                // записок на руинах не содержат — досыпаем недостающие
+                // (идемпотентно, уже лежащие не дублируются).
+                SpawnRuinsEchoNotes(Overworld);
+
                 // Сохранённые игроки (для восстановления при повторном входе)
                 SavedPlayers.Clear();
                 var playersPath = Path.Combine(Config.DataDir, "savegame_mp_players.json");
@@ -1465,6 +1623,59 @@ using System;
             }
             return false;
         }
+
+        /// <summary>
+        /// Квест «Эхо руин» в MP: гарантированные записки lore_note_1..3 в
+        /// Руинах древнего города (биом «dead», Overworld.CityRuinsRect).
+        /// Мир MP генерируется/загружается без привязки к квесту (WorldGen
+        /// вне зоны правки), а сейвы, сделанные до появления квеста, записок
+        /// вообще не содержат — досыпаем недостающие при создании мира и в
+        /// LoadWorld. Идемпотентно: уже лежащие записки не дублируются,
+        /// три ключа кладутся по одному на свободную клетку (Items не
+        /// затираются). Пол ищется helper'ом NearbyFloor — точка может
+        /// попасть в стену руин; запасной круг — клетки биома «dead»
+        /// (Overworld.BiomeAt) на случай карты меньше стандартной.
+        /// </summary>
+        private void SpawnRuinsEchoNotes(Dungeon map)
+        {
+            string[] notes = { "lore_note_1", "lore_note_2", "lore_note_3" };
+            var present = new HashSet<string>(map.Items.Values);
+            var rng = new Random();
+            var taken = new HashSet<(int, int)>();
+            var (rx, ry, rw, rh) = Aethelgard.World.Overworld.CityRuinsRect;
+
+            foreach (string note in notes)
+            {
+                if (present.Contains(note)) continue;
+
+                // 1) Прямоугольник руин: случайная точка + вытягивание на пол.
+                bool placed = false;
+                for (int attempt = 0; attempt < 200 && !placed; attempt++)
+                {
+                    int x = rx + rng.Next(Math.Max(1, rw));
+                    int y = ry + rng.Next(Math.Max(1, rh));
+                    if (x < 0 || y < 0 || x >= map.W || y >= map.H) continue;
+                    if (!NearbyFloor(map, ref x, ref y)) continue;
+                    if (taken.Contains((x, y)) || map.Items.ContainsKey((x, y))) continue;
+                    map.Items[(x, y)] = note;
+                    taken.Add((x, y));
+                    placed = true;
+                }
+
+                // 2) Запасной поиск по биому «dead» (заменённая по размеру
+                //    карта может остаться без руин в границах).
+                for (int attempt = 0; attempt < 200 && !placed; attempt++)
+                {
+                    int x = rng.Next(map.W), y = rng.Next(map.H);
+                    if (Aethelgard.World.Overworld.BiomeAt(x, y) != "dead") continue;
+                    if (!NearbyFloor(map, ref x, ref y)) continue;
+                    if (taken.Contains((x, y)) || map.Items.ContainsKey((x, y))) continue;
+                    map.Items[(x, y)] = note;
+                    taken.Add((x, y));
+                    placed = true;
+                }
+            }
+        }
     
         /// <summary>
         /// Восстановить сохранённого игрока по PID (вызывается из AddPlayer).
@@ -1505,18 +1716,44 @@ using System;
                         player.Boots = eqDict.GetValueOrDefault("boots");
                     }
                 }
+                int skillRefund = 0;
                 if (s.TryGetValue("skill_nodes", out var sn) && sn is JsonElement snEl)
                 {
                     var nodes = JsonSerializer.Deserialize<List<string>>(snEl.GetRawText());
-                    if (nodes != null) player.LearnedNodes = new HashSet<string>(nodes);
+                    if (nodes != null)
+                    {
+                        // Миграция старых сейвов (parity SaveSystem.ApplyLoad):
+                        // легаси-ключи узлов «w_0..w_11»/«m_*»/«r_*»/«a_*» →
+                        // «<archetype>:<idx>»; за выброшенные легаси-ключи
+                        // возвращаются очки.
+                        var (migratedNodes, refund) = SaveSystem.MigrateLearnedNodes(nodes);
+                        player.LearnedNodes = new HashSet<string>(migratedNodes);
+                        skillRefund = refund;
+                    }
                 }
                 if (s.TryGetValue("skill_points", out var sp))
-                    player.SkillPoints = int.Parse(sp?.ToString() ?? "0");
+                    player.SkillPoints = int.Parse(sp?.ToString() ?? "0") + skillRefund;
+                else
+                    player.SkillPoints += skillRefund;
                 if (s.TryGetValue("blueprints", out var bp) && bp is JsonElement bpEl)
                 {
                     var bps = JsonSerializer.Deserialize<List<string>>(bpEl.GetRawText());
                     if (bps != null) player.Blueprints = new HashSet<string>(bps);
                 }
+                // Трофеи/титул/репутация (опциональные поля MP-сейва, см.
+                // SaveWorld): репутация задаёт скидку Скупщика Клыка, трофеи —
+                // награды боссов и лор-квестов.
+                if (s.TryGetValue("goblin_rep", out var gr))
+                    player.GoblinRep = int.Parse(gr?.ToString() ?? "0");
+                if (s.TryGetValue("trophies", out var tr))
+                    player.Trophies = int.Parse(tr?.ToString() ?? "0");
+                if (s.TryGetValue("boss_trophies", out var bt) && bt is JsonElement btEl)
+                {
+                    var bossKeys = JsonSerializer.Deserialize<List<string>>(btEl.GetRawText());
+                    if (bossKeys != null) player.BossTrophies = new HashSet<string>(bossKeys);
+                }
+                if (s.TryGetValue("title", out var ti))
+                    player.Title = ti?.ToString() ?? "";
                 player.Recalc();
             }
             catch

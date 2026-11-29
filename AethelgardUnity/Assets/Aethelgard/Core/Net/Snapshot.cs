@@ -73,6 +73,11 @@ using System;
     
             // Хотбар (Shift+1–8 в инвентаре, 1–8 — использование)
             public string?[] Quickbar { get; set; } = new string?[8];
+
+            // Репутация с Деревней гоблинов (скидка Скупщика Клыка 0/5/10/15%).
+            // MP-клиент по ней показывает цены в магазине скупщика; авторитетная
+            // проверка золота/скидки — на сервере (GameCore.MpBuy).
+            public int GoblinRep { get; set; }
         }
     
         public List<PlayerState> Players { get; set; } = new();
@@ -159,6 +164,10 @@ using System;
             public Color Color { get; set; }
             public string Name { get; set; } = "";
             public string NpcType { get; set; } = "";
+
+            // Занятие горожанина из расписания (NpcSchedule → Entity.ActionLabel,
+            // «куёт мечи» и т.п.); пусто — NPC без маршрута/паузы без действия.
+            public string ActionLabel { get; set; } = "";
         }
     
         public List<NpcEntry> Npcs { get; set; } = new();

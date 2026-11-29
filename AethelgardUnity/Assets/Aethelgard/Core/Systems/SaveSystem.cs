@@ -449,7 +449,12 @@ using System;
                 p.Vampire = pd.Vampire; p.Thorns = pd.Thorns; p.Greedy = pd.Greedy;
                 p.SkillPoints = pd.SkillPoints;
                 p.StepCounter = pd.StepCounter;
-                p.LearnedNodes = new HashSet<string>(pd.LearnedNodes);
+                // Миграция старых сейвов: легаси-ключи узлов «w_0..w_11»/
+                // «m_*»/«r_*»/«a_*» → «<archetype>:<idx>»; неизвестные ключи
+                // выбрасываются, за каждый выброшенный легаси-ключ — +1 очко.
+                var (migratedNodes, migratedRefund) = MigrateLearnedNodes(pd.LearnedNodes);
+                p.LearnedNodes = new HashSet<string>(migratedNodes);
+                p.SkillPoints += migratedRefund;
                 p.Blueprints = new HashSet<string>(pd.Blueprints);
                 for (int i = 0; i < pd.Hotbar.Count && i < p.Quickbar.Length; i++)
                     p.Quickbar[i] = pd.Hotbar[i];
@@ -511,6 +516,73 @@ using System;
             }
         }
     
+        /// <summary>
+        /// Миграция старых сейвов (ключи узлов дерева навыков).
+        /// До порта SkillTree ключи хранились как «w_0..w_11»/«m_*»/«r_*»/«a_*»,
+        /// новый формат — «<archetype>:<idx>» (warrior:0 … artisan:11, по 12
+        /// узлов 0..11 на ветку; у специализаций tier 2-3 префикс — их classKey).
+        /// Легаси-ключи конвертируются; ключи, не распознанные ни в одном
+        /// формате (узла нет), молча выбрасываются. Чтобы игрок не потерял
+        /// заплаченные очки, за каждый выброшенный легаси-ключ возвращается
+        /// +1 SkillPoint (узел стоил 1 очко — см. SkillTree.LearnNode).
+        /// Возвращает список ключей после миграции и число возвращённых очков.
+        /// Используется в ApplyLoad (SP) и GameCore.RestoreSavedPlayer (MP).
+        /// </summary>
+        public static (List<string> Nodes, int RefundedPoints) MigrateLearnedNodes(
+            IEnumerable<string>? raw)
+        {
+            var result = new List<string>();
+            int refunded = 0;
+            if (raw == null) return (result, 0);
+
+            var seen = new HashSet<string>();
+            foreach (var key in raw)
+            {
+                if (string.IsNullOrEmpty(key)) continue;
+
+                var legacy = System.Text.RegularExpressions.Regex.Match(
+                    key, "^([wmra])_([0-9]{1,2})$");
+                if (legacy.Success)
+                {
+                    int idx = int.Parse(legacy.Groups[2].Value,
+                        System.Globalization.CultureInfo.InvariantCulture);
+                    if (idx > 11)
+                    {
+                        // Ветка — ровно 12 узлов (0..11): такого узла нет.
+                        // Легаси-ключ выбрасывается, очко возвращается.
+                        refunded++;
+                        continue;
+                    }
+                    string archetype = legacy.Groups[1].Value switch
+                    {
+                        "w" => "warrior",
+                        "m" => "mage",
+                        "r" => "rogue",
+                        _ => "artisan",   // a
+                    };
+                    string converted = $"{archetype}:{idx}";
+                    if (seen.Add(converted)) result.Add(converted);
+                    continue;
+                }
+
+                var modern = System.Text.RegularExpressions.Regex.Match(
+                    key, "^([a-z]+):([0-9]{1,2})$");
+                if (modern.Success
+                    && int.Parse(modern.Groups[2].Value,
+                        System.Globalization.CultureInfo.InvariantCulture) <= 11)
+                {
+                    // Уже новый формат (включая специализации tier 2-3) — как есть.
+                    if (seen.Add(key)) result.Add(key);
+                    continue;
+                }
+
+                // Неизвестный ключ — узла нет, молча выбрасываем
+                // (это не легаси-ключ, очко за него не возвращаем).
+            }
+
+            return (result, refunded);
+        }
+
         private static PlayerData PlayerToData(Player p)
         {
             return new PlayerData
