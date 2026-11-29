@@ -78,8 +78,9 @@ using System;
         };
 
         /// <summary>
-        /// Generate the overworld map (140×70): деревня в центре, 8 биомов,
-        /// Деревня гоблинов на востоке и вход в подземелье.
+        /// Generate the overworld map (210×105, ×1.5 к историческим 140×70):
+        /// деревня в центре, 8 биомов, Деревня гоблинов на востоке и вход
+        /// в подземелье.
         /// Steps:
         /// 1. Fill with Floor
         /// 2. Plant forest clusters (Wall tiles) in 8 biome regions + goblin wilds
@@ -262,7 +263,7 @@ using System;
         {
             for (int c = 0; c < GoblinWildsClusters; c++)
             {
-                int cx = rng.Next(Overworld.LegacyMapW + 1, d.W - 1); // randint(101, W-2)
+                int cx = rng.Next(Overworld.LegacyMapW + 1, d.W - 1); // randint(151, W-2)
                 int cy = rng.Next(1, d.H - 1);                        // randint(1, H-2)
                 int r = rng.Next(1, 4);
                 for (int yy = cy - r; yy <= cy + r; yy++)

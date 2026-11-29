@@ -18,8 +18,9 @@ using System;
     using Aethelgard.Audio;
     /// <summary>
     /// Система локаций — порт core/locations.py python-final.
-    /// Каждая локация — своя карта: деревня 100×70 (исторический размер),
-    /// остальные — 120×70. Между ними каменные врата (Tile.Gate) со
+    /// Каждая локация — своя карта: деревня 150×105 (исторический размер
+    /// 100×70, масштабирован ×1.5 вместе с миром), остальные — 180×105
+    /// (были 120×70). Между ними каменные врата (Tile.Gate) со
     /// сторонами света (SIDE_POS/SIDE_ENTRY). Карты кэшируются в
     /// GameController._locationCache.
     /// </summary>
@@ -34,11 +35,12 @@ using System;
             public string Kind = "biome"; // city | biome | goblin | mine | ruins
         }
 
-        // ── Размеры (python: VILLAGE_W/H, LOCATION_W/H) ──
-        public const int VillageW = 100;
-        public const int VillageH = 70;
-        public const int LocationW = 120;
-        public const int LocationH = 70;
+        // ── Размеры (python: VILLAGE_W/H, LOCATION_W/H). Мир ×1.5:
+        // деревня 150×105, биомные локации 180×105 ──
+        public const int VillageW = 150;
+        public const int VillageH = 105;
+        public const int LocationW = 180;
+        public const int LocationH = 105;
 
         // ── Сетка позиций врат локаций ──
         public static readonly Dictionary<string, (int X, int Y)> GridPos = new()
@@ -68,13 +70,13 @@ using System;
         };
 
         // Врата деревни и точки появления при возврате из биома
-        // (python VILLAGE_GATES / VILLAGE_GATE_ENTRY)
+        // (python VILLAGE_GATES / VILLAGE_GATE_ENTRY) — ×1.5
         public static readonly Dictionary<string, (int X, int Y)> VillageGates = new()
         {
-            ["birch"] = (50, 1),     // север
-            ["swamp"] = (98, 35),    // восток
-            ["meadow"] = (50, 68),   // юг
-            ["autumn"] = (1, 35),    // запад
+            ["birch"] = (75, 1),      // север
+            ["swamp"] = (147, 53),    // восток
+            ["meadow"] = (75, 103),   // юг
+            ["autumn"] = (1, 53),     // запад
         };
         public static readonly Dictionary<string, (int X, int Y)> VillageGateEntry =
             new()
@@ -90,10 +92,10 @@ using System;
         public static readonly Dictionary<string, (int X, int Y)> VillageInward =
             new()
             {
-                ["birch"] = (50, 2),
-                ["swamp"] = (97, 35),
-                ["meadow"] = (50, 67),
-                ["autumn"] = (2, 35),
+                ["birch"] = (75, 2),
+                ["swamp"] = (146, 53),
+                ["meadow"] = (75, 102),
+                ["autumn"] = (2, 53),
             };
 
         // Точка появления в биоме при выходе из деревни (у его врат)
@@ -115,7 +117,7 @@ using System;
             ["pine"] = new()
             {
                 [SidePos["e"]] = ("birch", SideEntry["w"]),
-                [(40, LocationH - 4)] = ("autumn", SideEntry["n"]),
+                [(60, LocationH - 4)] = ("autumn", SideEntry["n"]),
             },
             ["birch"] = new()
             {
@@ -126,17 +128,17 @@ using System;
             ["rock"] = new()
             {
                 [SidePos["w"]] = ("birch", SideEntry["e"]),
-                [(80, LocationH - 4)] = ("swamp", SideEntry["n"]),
+                [(120, LocationH - 4)] = ("swamp", SideEntry["n"]),
             },
             ["autumn"] = new()
             {
-                [SidePos["n"]] = ("pine", (40, LocationH - 6)),
+                [SidePos["n"]] = ("pine", (60, LocationH - 6)),
                 [SidePos["s"]] = ("beach", SideEntry["n"]),
                 [SidePos["e"]] = ("village", VillageInward["autumn"]),
             },
             ["swamp"] = new()
             {
-                [SidePos["n"]] = ("rock", (80, LocationH - 6)),
+                [SidePos["n"]] = ("rock", (120, LocationH - 6)),
                 [SidePos["s"]] = ("dead", SideEntry["n"]),
                 [SidePos["w"]] = ("village", VillageInward["swamp"]),
                 [SidePos["e"]] = ("goblin_village", (LocationW / 2, 4)),
@@ -241,7 +243,7 @@ using System;
             }
             else if (key == "mine")
             {
-                roads = LPath((60, 60), (60, LocationH - 4));
+                roads = LPath((90, 90), (90, LocationH - 5));
             }
             else
             {
@@ -345,7 +347,9 @@ using System;
                 int y = rng.Next(2, d.H - 2);
                 if (d.Tiles[y][x] != Tile.Floor) continue;
                 if ((x, y) == center || avoid.Contains((x, y))) continue;
-                if ((x - center.X) * (x - center.X) + (y - center.Y) * (y - center.Y) < 25)
+                // Не ближе 7.5 тайлов к центру (было 5 при карте ×1):
+                // квадрат расстояния масштабирован ×2.25 (56 = 25 × 2.25).
+                if ((x - center.X) * (x - center.X) + (y - center.Y) * (y - center.Y) < 56)
                     continue;
                 if (d.Items.ContainsKey((x, y))) continue;
                 d.Items[(x, y)] = pool[rng.Next(pool.Length)];
@@ -431,7 +435,8 @@ using System;
             Rules.InitActionTimers(d.Monsters);
         }
 
-        // ── ДЕРЕВНЯ (100×70 — исторический размер, python _generate_village) ──
+        // ── ДЕРЕВНЯ (150×105 — исторический размер 100×70, ×1.5,
+        //    python _generate_village) ──
 
         private static Dungeon GenerateVillage(Random rng)
         {
@@ -457,7 +462,7 @@ using System;
                 }
             }
 
-            Clear(d, center, 7);
+            Clear(d, center, 11);
 
             // Дома и площадь — координаты исторического города (VILLAGE_HOUSES)
             foreach (var (hx, hy, hw, hh) in Overworld.VillageHouses)
@@ -535,7 +540,7 @@ using System;
             d.Items.Remove((x, y));
         }
 
-        // ── БИОМЫ (120×70, python _generate_biome) ──
+        // ── БИОМЫ (180×105, python _generate_biome; было 120×70, ×1.5) ──
 
         private static Dungeon GenerateBiome(string key, Random rng)
         {
@@ -544,7 +549,7 @@ using System;
             var d = new Dungeon(LocationW, LocationH) { LocationKey = key };
             FillFloor(d);
             var center = (X: LocationW / 2, Y: LocationH / 2);
-            Clear(d, center, 10);
+            Clear(d, center, 15);
 
             if (biome == "beach")
             {
@@ -556,7 +561,9 @@ using System;
             }
             else
             {
-                // 120 лесных кластеров-кружков (как в python: range(120))
+                // 120 лесных кластеров-кружков (как в python: range(120));
+                // лес не ближе ~15.7 тайла к центру (было ~10.5 при карте ×1:
+                // квадрат расстояния 110 масштабирован ×2.25 → 248)
                 float density = BiomeDensity.GetValueOrDefault(biome, 0.4f);
                 for (int i = 0; i < 120; i++)
                 {
@@ -570,7 +577,7 @@ using System;
                             if ((xx - cx) * (xx - cx) + (yy - cy) * (yy - cy) > radius * radius)
                                 continue;
                             if ((xx - center.X) * (xx - center.X) +
-                                (yy - center.Y) * (yy - center.Y) < 110)
+                                (yy - center.Y) * (yy - center.Y) < 248)
                                 continue;
                             if (rng.NextDouble() < density)
                                 d.Tiles[yy][xx] = Tile.Wall;
@@ -591,21 +598,21 @@ using System;
 
             if (biome == "rock")
             {
-                // Вход в шахту — на склоне горы (север карты)
-                var minePos = (X: 86, Y: 12);
-                Clear(d, minePos, 5);
+                // Вход в шахту — на склоне горы (север карты); ×1.5: (86,12)→(129,18)
+                var minePos = (X: 129, Y: 18);
+                Clear(d, minePos, 8);
                 Carve(d, center, minePos);
                 d.Tiles[minePos.Y][minePos.X] = Tile.Gate;
-                d.Transitions[minePos] = ("mine", (60, LocationH - 6));
+                d.Transitions[minePos] = ("mine", (90, LocationH - 6));
                 avoid.Add(minePos);
                 AddOre(d, rng, 40);
             }
 
             if (biome == "graveyard")
             {
-                // Вход в главное подземелье — в центре кладбища
-                var dungeonPos = (X: 60, Y: 33);
-                Clear(d, dungeonPos, 4);
+                // Вход в главное подземелье — в центре кладбища; ×1.5: (60,33)→(90,50)
+                var dungeonPos = (X: 90, Y: 50);
+                Clear(d, dungeonPos, 6);
                 d.Tiles[dungeonPos.Y][dungeonPos.X] = Tile.Stairs;
                 d.StairsPos = dungeonPos;
                 avoid.Add(dungeonPos);
@@ -650,18 +657,19 @@ using System;
             for (int y = 0; y < d.H; y++)
                 for (int x = 0; x < d.W; x++)
                     d.Tiles[y][x] = BeachSea(x, y) ? Tile.Wall : Tile.Floor;
-            Clear(d, center, 9);
+            Clear(d, center, 14);
 
             var roads = RoadCells("beach");
             var blocked = new HashSet<(int, int)>(roads) { center };
             // Пальмы: одиночные WALL на песке, ближе к линии прибоя
+            // (не ближе 12 тайлов к центру — квадрат 8² = 64 × 2.25 = 144)
             var spots = new List<(int X, int Y)>();
             for (int y = 2; y < d.H - 2; y++)
                 for (int x = 2; x < d.W - 2; x++)
                 {
                     if (d.Tiles[y][x] != Tile.Floor || blocked.Contains((x, y))) continue;
                     if ((x - center.X) * (x - center.X) +
-                        (y - center.Y) * (y - center.Y) < 64) continue;
+                        (y - center.Y) * (y - center.Y) < 144) continue;
                     if (BeachSea(x, y + 1) || BeachSea(x - 1, y))
                         spots.Add((x, y));
                 }
@@ -688,9 +696,11 @@ using System;
                 {
                     int wx = horizontal ? x + j : x;
                     int wy = horizontal ? y : y + j;
+                    // Обломки не ближе ~11.6 тайла к центру (было ~7.75 при
+                    // карте ×1: квадрат расстояния 60 масштабирован ×2.25 → 135)
                     if (wx < d.W && wy < d.H &&
                         (wx - center.X) * (wx - center.X) +
-                        (wy - center.Y) * (wy - center.Y) >= 60)
+                        (wy - center.Y) * (wy - center.Y) >= 135)
                         d.Tiles[wy][wx] = Tile.Wall;
                 }
             }
@@ -698,9 +708,12 @@ using System;
 
         // ── ДЕРЕВНЯ ГОБЛИНОВ (python _generate_goblin_village) ──
 
-        private static readonly (int X, int Y) GoblinCenter = (LocationW / 2, LocationH / 2);
+        // Центр карты с округлением вверх (105/2 = 52.5 → 53, правило
+        // координат ×1.5), чтобы смещения декора масштабировались точно ×1.5
+        private static readonly (int X, int Y) GoblinCenter =
+            (LocationW / 2, (LocationH + 1) / 2);
         private static readonly (int X, int Y, int W, int H) GoblinRect =
-            (GoblinCenter.X - 16, GoblinCenter.Y - 13, 33, 27);
+            (GoblinCenter.X - 24, GoblinCenter.Y - 20, 50, 41);
 
         private static bool InLocalGoblinVillage(int x, int y) =>
             x >= GoblinRect.X && x < GoblinRect.X + GoblinRect.W &&
@@ -711,7 +724,7 @@ using System;
             var d = new Dungeon(LocationW, LocationH) { LocationKey = "goblin_village" };
             FillFloor(d);
             var (cx, cy) = GoblinCenter;
-            Clear(d, GoblinCenter, 15);
+            Clear(d, GoblinCenter, 23);
 
             // Лес вокруг деревни (кластеры), кроме самой деревни и центральной
             // дороги по x = cx
@@ -733,23 +746,24 @@ using System;
                     }
             }
 
-            // Хижины, тотемы, костёр (локальные координаты относительно центра)
+            // Хижины, тотемы, костёр (локальные координаты относительно
+            // центра; смещения ×1.5 вместе с прямоугольником деревни)
             var houses = new (int, int, int, int)[]
             {
-                (GoblinRect.X + 2, GoblinRect.Y + 2, 5, 4),
-                (GoblinRect.X + 13, GoblinRect.Y + 2, 6, 4),
-                (GoblinRect.X + 25, GoblinRect.Y + 2, 5, 4),
-                (GoblinRect.X + 2, GoblinRect.Y + 21, 5, 4),
-                (GoblinRect.X + 13, GoblinRect.Y + 21, 6, 4),
-                (GoblinRect.X + 25, GoblinRect.Y + 21, 5, 4),
+                (GoblinRect.X + 3, GoblinRect.Y + 3, 8, 6),
+                (GoblinRect.X + 20, GoblinRect.Y + 3, 9, 6),
+                (GoblinRect.X + 38, GoblinRect.Y + 3, 8, 6),
+                (GoblinRect.X + 3, GoblinRect.Y + 32, 8, 6),
+                (GoblinRect.X + 20, GoblinRect.Y + 32, 9, 6),
+                (GoblinRect.X + 38, GoblinRect.Y + 32, 8, 6),
             };
             foreach (var (hx, hy, hw, hh) in houses)
                 for (int yy = hy; yy < hy + hh; yy++)
                     for (int xx = hx; xx < hx + hw; xx++)
                         d.Tiles[yy][xx] = Tile.Wall;
-            var campfire = (X: cx, Y: cy - 4);
+            var campfire = (X: cx, Y: cy - 6);
             d.Tiles[campfire.Y][campfire.X] = Tile.Wall;
-            foreach (var (tx, ty) in new[] { (cx - 9, cy - 3), (cx + 9, cy - 3) })
+            foreach (var (tx, ty) in new[] { (cx - 14, cy - 5), (cx + 14, cy - 5) })
                 d.Tiles[ty][tx] = Tile.Wall;
 
             // Северные врата ведут к болоту
@@ -769,8 +783,8 @@ using System;
             for (int i = 0; i < 3; i++)
             {
                 string key = new[] { "goblin", "archer", "shaman" }[i];
-                int mx = cx - 6 + i * 6;
-                int my = cy - 8;
+                int mx = cx - 9 + i * 9;
+                int my = cy - 12;
                 if (d.Tiles[my][mx] == Tile.Floor && d.MonsterAt(mx, my) == null)
                 {
                     var m = MonsterData.CreateEntity(key, 1);
@@ -782,22 +796,25 @@ using System;
             FinalizeRoads(d, "goblin_village");
 
             // ── Рейд-босс и скупщик: добавляем ПОСЛЕ FinalizeRoads — он
-            // сносит все сущности с дорожных клеток (дорога — x 59..61). ──
+            // сносит все сущности с дорожных клеток (дорога — x 89..91). ──
 
             // Король гоблинов (MonsterData "boss_g_5", класс GoblinKing) у
-            // костра: клетка левее костра (60,31), вне дороги. Убийство в
+            // костра: клетка левее костра (88,47), вне дороги. Убийство в
             // goblin_village даёт 3 трофея/титул (CombatSystem.AwardTrophiesAndRep).
-            const int kingX = GoblinCenter.X - 2, kingY = GoblinCenter.Y - 4;
+            // Рейд-босс сбалансирован на глубину 6: MonsterData.CreateEntity
+            // масштабирует статы по глубине — раньше спавнился как глубина 1
+            // и умирал от пары ударов; ×1.5 мир требует полноценного рейда.
+            const int kingX = GoblinCenter.X - 2, kingY = GoblinCenter.Y - 6;
             d.Monsters.RemoveAll(m => m.X == kingX && m.Y == kingY);
             if (d.Tiles[kingY][kingX] == Tile.Wall) d.Tiles[kingY][kingX] = Tile.Floor;
-            var king = MonsterData.CreateEntity("boss_g_5", 1);
+            var king = MonsterData.CreateEntity("boss_g_5", 6);
             king.X = kingX;
             king.Y = kingY;
             d.Monsters.Add(king);
 
-            // Скупщик Клык (NpcType "fence"): у хижины №2 (x 57..62, y 24..27),
-            // клетка справа от неё (63,27) — пол, не дорога, не врата.
-            const int fenceX = GoblinCenter.X + 3, fenceY = GoblinRect.Y + 5;
+            // Скупщик Клык (NpcType "fence"): у хижины №2 (x 86..94, y 36..41),
+            // клетка справа от неё (95,41) — пол, не дорога, не врата.
+            const int fenceX = GoblinCenter.X + 5, fenceY = GoblinRect.Y + 8;
             d.Monsters.RemoveAll(m => m.X == fenceX && m.Y == fenceY);
             if (d.Tiles[fenceY][fenceX] == Tile.Wall) d.Tiles[fenceY][fenceX] = Tile.Floor;
             d.Monsters.Add(new Entity(fenceX, fenceY, 10, 10, 0, 0,
@@ -824,10 +841,12 @@ using System;
                 int w = rng.Next(6, 13);
                 int h = rng.Next(4, 9);
                 int x = rng.Next(4, d.W - w - 4);
-                int y = rng.Next(4, 59 - h);
+                // 89: комнаты не залезают в зону выхода (90,90) — было 59 при 120×70
+                int y = rng.Next(4, 89 - h);
                 var room = new Room(x, y, w, h);
                 if (rooms.Any(r => room.Intersects(r))) continue;
-                if (room.X < 64 && room.X + room.W > 56 && room.Y + room.H > 54) continue;
+                // Зона выхода ×1.5 (было 64/56/54 при 120×70)
+                if (room.X < 96 && room.X + room.W > 84 && room.Y + room.H > 81) continue;
                 rooms.Add(room);
                 for (int yy = y; yy < y + h; yy++)
                     for (int xx = x; xx < x + w; xx++)
@@ -835,18 +854,18 @@ using System;
             }
             if (rooms.Count == 0)
             {
-                rooms.Add(new Room(54, 54, 9, 6));
-                rooms.Add(new Room(20, 20, 9, 6));
+                rooms.Add(new Room(81, 81, 14, 9));
+                rooms.Add(new Room(30, 30, 14, 9));
                 foreach (var room in rooms)
                     for (int yy = room.Y; yy < room.Y + room.H; yy++)
                         for (int xx = room.X; xx < room.X + room.W; xx++)
                             d.Tiles[yy][xx] = Tile.Floor;
             }
 
-            // Коридоры: комнаты от нижних к верхним + путь к выходу (60,60)
+            // Коридоры: комнаты от нижних к верхним + путь к выходу (90,90)
             rooms.Sort((a, b) => b.Center.Y.CompareTo(a.Center.Y));
             var prev = rooms[0].Center;
-            Carve(d, prev, (60, 60));
+            Carve(d, prev, (90, 90));
             foreach (var room in rooms.Skip(1))
             {
                 var rc = room.Center;
@@ -854,17 +873,18 @@ using System;
                 prev = rc;
             }
 
-            var gatePos = (X: 60, Y: LocationH - 4);
-            Clear(d, (60, 60), 3);
-            Carve(d, (60, 60), gatePos);
+            // Врата шахты на юге: (60,66) при 120×70 → (90,100) при 180×105
+            var gatePos = (X: 90, Y: LocationH - 5);
+            Clear(d, (90, 90), 5);
+            Carve(d, (90, 90), gatePos);
             d.Tiles[gatePos.Y][gatePos.X] = Tile.Gate;
-            d.Transitions[gatePos] = ("rock", (86, 14));
+            d.Transitions[gatePos] = ("rock", (129, 21));
 
             var roads = RoadCells("mine");
             AddOre(d, rng, 70);
             var avoid = new HashSet<(int, int)> { gatePos };
             avoid.UnionWith(roads);
-            ScatterItems(d, rng, 14, (60, 60), avoid,
+            ScatterItems(d, rng, 14, (90, 90), avoid,
                 new[] { "stone", "ore", "mushroom" });
             SpawnMonsters(d, rng, new[] { "rat", "goblin" }, 12, avoid);
             Rules.InitActionTimers(d.Monsters);
@@ -893,7 +913,7 @@ using System;
             var d = new Dungeon(LocationW, LocationH) { LocationKey = "ruins" };
             FillFloor(d);
             var center = (X: LocationW / 2, Y: LocationH / 2);
-            Clear(d, center, 12);
+            Clear(d, center, 18);
 
             var roads = RoadCells("ruins");
             var avoid = new HashSet<(int, int)>(roads) { center };
@@ -919,8 +939,9 @@ using System;
                     int cy = rng.Next(6, d.H - 6);
                     if (avoid.Contains((cx, cy)) || d.Transitions.ContainsKey((cx, cy)))
                         continue;
+                    // Квадрат расстояния ×2.25: 60 → 135 (карта ×1.5)
                     if ((cx - center.X) * (cx - center.X) +
-                        (cy - center.Y) * (cy - center.Y) < 60) continue;
+                        (cy - center.Y) * (cy - center.Y) < 135) continue;
                     if (d.Tiles[cy][cx] != Tile.Floor) continue;
                     d.Tiles[cy][cx] = Tile.Chest;
                     var loot = new Dictionary<string, int>();

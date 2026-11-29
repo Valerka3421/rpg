@@ -24,62 +24,64 @@ using System;
     public static class Overworld
     {
         // ── Исторический размер мира. Слева от этой границы — прежние 8 биомов,
-        // справа — Дикие земли гоблинов (core/overworld.py LEGACY_MAP_W/H) ──
-        public const int LegacyMapW = 100;
-        public const int LegacyMapH = 70;
+        // справа — Дикие земли гоблинов (core/overworld.py LEGACY_MAP_W/H).
+        // Мир ×1.5: 150×105 (был 100×70), высота масштабируется тоже ──
+        public const int LegacyMapW = 150;
+        public const int LegacyMapH = 105;
 
-        // ── Grid 3×3 for biome regions ──
-        public static readonly int[] RegionX = { 0, 33, 66, 100 };
-        public static readonly int[] RegionY = { 0, 23, 46, 70 };
+        // ── Grid 3×3 for biome regions (масштаб ×1.5 вместе с картой) ──
+        public static readonly int[] RegionX = { 0, 50, 99, 150 };
+        public static readonly int[] RegionY = { 0, 35, 69, 105 };
 
         // ── Village ──
-        public static readonly (int, int) VillageCenter = (50, 35);
+        public static readonly (int, int) VillageCenter = (75, 53);
         public static readonly (int X, int Y, int W, int H) VillageRect =
-            (34, 24, 32, 21);
+            (51, 36, 48, 32);
 
         // ── City wall gate ──
         public const int CityGateWidth = 3;
 
         // ── Живая деревня: декор и горожане (python overworld.py, 1:1) ──
 
-        /// <summary>Дома города — сплошные стены-крыши (декорации, не интерьеры).</summary>
+        /// <summary>Дома города — сплошные стены-крыши (декорации, не интерьеры).
+        /// Координаты ×1.5 вместе с картой.</summary>
         public static readonly (int X, int Y, int W, int H)[] VillageHouses =
         {
-            (36, 25, 5, 4), (43, 25, 6, 4), (53, 25, 6, 4), (61, 25, 4, 4),
-            (36, 40, 5, 4), (44, 40, 6, 4), (54, 40, 6, 4), (61, 40, 4, 4),
+            (54, 38, 8, 6), (65, 38, 9, 6), (80, 38, 9, 6), (92, 38, 6, 6),
+            (54, 60, 8, 6), (66, 60, 9, 6), (81, 60, 9, 6), (92, 60, 6, 6),
         };
 
-        public static readonly (int X, int Y) WellPos = (VillageCenter.Item1, VillageCenter.Item2 - 3);
-        public static readonly (int X, int Y) ElderPos = (VillageCenter.Item1 + 2, VillageCenter.Item2);
+        public static readonly (int X, int Y) WellPos = (VillageCenter.Item1, VillageCenter.Item2 - 5);
+        public static readonly (int X, int Y) ElderPos = (VillageCenter.Item1 + 3, VillageCenter.Item2);
 
         /// <summary>Рыночные прилавки, статуи героев и факельные столбы.</summary>
-        public static readonly (int X, int Y)[] VillageStalls = { (40, 30), (58, 30) };
-        public static readonly (int X, int Y)[] VillageStatues = { (46, 30) };
-        public static readonly (int X, int Y)[] VillageTorches = { (42, 33), (57, 33) };
+        public static readonly (int X, int Y)[] VillageStalls = { (60, 45), (87, 45) };
+        public static readonly (int X, int Y)[] VillageStatues = { (69, 45) };
+        public static readonly (int X, int Y)[] VillageTorches = { (63, 50), (86, 50) };
 
         /// <summary>Посты стражников — в самих воротах; южный — «главный».</summary>
-        public static readonly (int X, int Y) GuardPos = (50, 44);
+        public static readonly (int X, int Y) GuardPos = (75, 66);
         public static readonly Dictionary<string, (int X, int Y)> CityNpcPos = new()
         {
             ["guard"] = GuardPos,
-            ["blacksmith"] = (40, 32),
-            ["alchemist"] = (60, 32),
-            ["innkeeper"] = (48, 31),
+            ["blacksmith"] = (60, 48),
+            ["alchemist"] = (90, 48),
+            ["innkeeper"] = (72, 47),
         };
 
         /// <summary>Доска поручений в деревне.</summary>
-        public static readonly (int X, int Y) QuestBoardVillagePos = (48, 37);
+        public static readonly (int X, int Y) QuestBoardVillagePos = (72, 56);
 
         // ── Dungeon entrance ──
-        public static readonly (int, int) DungeonPos = (83, 10);
-        public const int DungeonRuinsRadius = 10;   // расширенная археозона
-        public const int DungeonClearingRadius = 6; // зона, где лес не сеется
+        public static readonly (int, int) DungeonPos = (125, 15);
+        public const int DungeonRuinsRadius = 15;   // расширенная археозона
+        public const int DungeonClearingRadius = 9; // зона, где лес не сеется
 
         /// <summary>Сломанные колонны по периметру входа в подземелье.</summary>
         public static readonly (int X, int Y)[] RuinsPillars =
         {
-            (75, 6), (91, 6), (75, 14), (91, 14),
-            (73, 10), (93, 10),
+            (113, 9), (137, 9), (113, 21), (137, 21),
+            (110, 15), (140, 15),
         };
 
         // ── Road width (half) ──
@@ -100,10 +102,10 @@ using System;
             { (2, 2), "dead" },
         };
 
-        // ── Деревня гоблинов (восточное расширение карты) ──
-        public static readonly (int X, int Y) GoblinVillageCenter = (120, 35);
+        // ── Деревня гоблинов (восточное расширение карты, ×1.5) ──
+        public static readonly (int X, int Y) GoblinVillageCenter = (180, 53);
         public static readonly (int X, int Y, int W, int H) GoblinVillageRect =
-            (106, 24, 28, 21);
+            (159, 36, 42, 32);
         public const string GoblinVillageTitle = "Деревня гоблинов";
         public const string GoblinWildsTitle = "Дикие земли гоблинов";
 
@@ -113,52 +115,52 @@ using System;
         /// </summary>
         public static readonly (int X, int Y, int W, int H)[] GoblinHouses =
         {
-            (108, 25, 5, 4), (116, 25, 6, 4), (126, 25, 5, 4),
-            (108, 41, 5, 4), (116, 41, 6, 4), (126, 41, 5, 4),
+            (162, 38, 8, 6), (174, 38, 9, 6), (189, 38, 8, 6),
+            (162, 62, 8, 6), (174, 62, 9, 6), (189, 62, 8, 6),
         };
-        public static readonly (int X, int Y)[] GoblinTotems = { (111, 32), (129, 32) };
-        public static readonly (int X, int Y) GoblinCampfire = (120, 31);
+        public static readonly (int X, int Y)[] GoblinTotems = { (167, 48), (194, 48) };
+        public static readonly (int X, int Y) GoblinCampfire = (180, 47);
 
-        // ── Road segments: (x0, y0, x1, y1) ──
+        // ── Road segments: (x0, y0, x1, y1) — ×1.5 вместе с картой ──
         public static readonly (int, int, int, int)[] RoadSegments = {
             // West: village to left edge
-            (33, 35, 0, 35),
+            (50, 53, 0, 53),
             // East: village to right edge of legacy map
-            (65, 35, 99, 35),
+            (98, 53, 149, 53),
             // North: village to top edge
-            (50, 23, 50, 0),
+            (75, 35, 75, 0),
             // South: village to bottom edge
-            (50, 45, 50, 69),
+            (75, 68, 75, 104),
             // Road to dungeon entrance
-            (65, 30, 83, 30),
-            (83, 30, 83, 10),
+            (98, 45, 125, 45),
+            (125, 45, 125, 15),
         };
 
         // ── Cardinal gates on map edges ──
         public static readonly Dictionary<string, (int, int)> GatePositions = new()
         {
-            { "north", (50, 0) },
-            { "south", (50, 69) },
-            { "west", (0, 35) },
-            { "east", (99, 35) },
+            { "north", (75, 0) },
+            { "south", (75, 104) },
+            { "west", (0, 53) },
+            { "east", (149, 53) },
         };
 
         // ── Руины древнего города в биоме 'dead' (юго-восток) ──
         // С 25% шансом при генерации мира здесь появляется сундук с базовыми
         // ресурсами. Здания — разрушенные стены, статуи — целые декорации.
         public static readonly (int X, int Y, int W, int H) CityRuinsRect =
-            (75, 50, 20, 15);                       // в координатах карты
+            (113, 75, 30, 23);                      // в координатах карты
         public static readonly (int X, int Y, int W, int H)[] CityRuinsBuildings =
         {
-            (77, 52, 4, 3), (82, 52, 5, 3), (88, 52, 4, 3),
-            (77, 57, 5, 3), (83, 57, 6, 3),
-            (78, 62, 4, 2), (84, 62, 5, 2),
+            (116, 78, 6, 5), (123, 78, 8, 5), (132, 78, 6, 5),
+            (116, 86, 8, 5), (125, 86, 9, 5),
+            (117, 93, 6, 3), (126, 93, 8, 3),
         };
-        public static readonly (int X, int Y)[] CityRuinsStatues = { (80, 56), (87, 56), (80, 60) };
+        public static readonly (int X, int Y)[] CityRuinsStatues = { (120, 84), (131, 84), (120, 90) };
         public static readonly (int, int, int, int)[] CityRuinsRoads =
         {
-            (76, 56, 94, 56),                       // главная дорога через руины — горизонталь
-            (82, 51, 82, 64),                       // вертикальная дорога
+            (114, 84, 141, 84),                     // главная дорога через руины — горизонталь
+            (123, 77, 123, 96),                     // вертикальная дорога
         };
         public const double CityRuinsChestChance = 0.25;
         public static readonly string[] CityRuinsBaseResources =
@@ -327,9 +329,11 @@ using System;
         private static string GoblinGroundKind(int x, int y)
         {
             var (cx, cy) = GoblinVillageCenter;
-            if ((x - cx) * (x - cx) + (y - (cy - 1)) * (y - (cy - 1)) <= 16)
+            // Площадь и тропы — относительно центра деревни (масштабируются
+            // сами); радиус площади 6 тайлов (было 4 при карте ×1)
+            if ((x - cx) * (x - cx) + (y - (cy - 1)) * (y - (cy - 1)) <= 36)
                 return "goblin_plaza";
-            if (y == 34 || y == 35 || y == 36
+            if (y == cy - 1 || y == cy || y == cy + 1
                 || x == cx - 1 || x == cx || x == cx + 1)
                 return "goblin_path";
             return "goblin_grass";
@@ -360,8 +364,9 @@ using System;
             string biome = BiomeAt(x, y) ?? "pine";
             if (biome == "beach")
             {
-                // Полоса воды на западном краю пляжа, дальше — прибрежные кусты.
-                return x < 4 ? "water" : "beach_tree";
+                // Полоса воды на западном краю пляжа (6 тайлов при карте ×1.5,
+                // было 4), дальше — прибрежные кусты.
+                return x < 6 ? "water" : "beach_tree";
             }
             return biome == "rock" ? "rock" : $"tree_{biome}";
         }

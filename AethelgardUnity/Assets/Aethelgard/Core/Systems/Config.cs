@@ -35,10 +35,19 @@ using System;
         // ── Map dimensions ──
         public const int TileSize = 64;
         public const int HudHeight = 170;
-        public const int MapW = 140;
-        public const int MapH = 70;
-        public const int LegacyMapW = 100;
-        public const int LegacyMapH = 70;
+        // Мир ×1.5 («открытый мир»): оверворлд 210×105 (был 140×70),
+        // высота масштабируется вместе с шириной. Все захардкоженные
+        // позиции мира масштабированы ×1.5 с округлением.
+        public const int MapW = 210;
+        public const int MapH = 105;
+        // Исторический размер старой зоны 8 биомов (запад карты,
+        // восточнее — Дикие земли гоблинов): 150×105 (был 100×70).
+        public const int LegacyMapW = 150;
+        public const int LegacyMapH = 105;
+        // Подземелья не масштабируем (ТЗ: «подземелья НЕ трогать») —
+        // отдельный размер, чтобы DungeonGen не вырос вместе с оверворлдом.
+        public const int DungeonMapW = 140;
+        public const int DungeonMapH = 70;
     
         // ── Resolution ──
         // Дизайн-разрешение рендер-таргета. 1920×1080 — 1:1 с типичным окном,

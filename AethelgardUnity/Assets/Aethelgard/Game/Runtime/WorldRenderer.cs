@@ -57,7 +57,10 @@ using System.Collections.Generic;
         {
             var map = game.CurrentMap;
             if (map == null || game.Player == null) return;
-            int mapH = Config.MapH;
+            // Размер текущей карты (оверворлд 210×105, деревня 150×105,
+            // биомы 180×105) — окно рендера и координаты считаем по ней
+            int mapH = map.H;
+            int mapW = map.W;
 
             // Камера на игроке
             var ppos = TileWorld(game.Player.X, game.Player.Y, mapH);
@@ -68,9 +71,9 @@ using System.Collections.Generic;
                 _camera.transform.position = new Vector3(pt.x, pt.y, -10f);
             }
 
-            // ── Тайлы видимого окна ──
-            int x0 = Mathf.Clamp(game.Player.X - Config.ViewW / 2 - 1, 0, Config.MapW - 1);
-            int x1 = Mathf.Min(Config.MapW, x0 + Config.ViewW + 2);
+            // ── Тайлы видимого окна (culling по размеру текущей карты) ──
+            int x0 = Mathf.Clamp(game.Player.X - Config.ViewW / 2 - 1, 0, mapW - 1);
+            int x1 = Mathf.Min(mapW, x0 + Config.ViewW + 2);
             int y0 = Mathf.Clamp(game.Player.Y - Config.ViewH / 2 - 1, 0, mapH - 1);
             int y1 = Mathf.Min(mapH, y0 + Config.ViewH + 2);
 

@@ -43,8 +43,11 @@ using System;
         public static Dungeon Generate(int depth, int? seed = null)
         {
             var rng = new Random(seed ?? (Config.WorldSeed + depth * 7919));
-            // Use full 140×70 map (was 60×40 — right half was empty)
-            int w = Config.MapW, h = Config.MapH;
+            // Use full 140×70 map (was 60×40 — right half was empty).
+            // Подземелья не масштабируются вместе с миром (ТЗ: «подземелья
+            // НЕ трогать»): собственный размер 140×70, оверворлд ×1.5 живёт
+            // в Config.MapW/MapH.
+            int w = Config.DungeonMapW, h = Config.DungeonMapH;
             var d = new Dungeon(w, h);
     
             // 1. Fill with walls

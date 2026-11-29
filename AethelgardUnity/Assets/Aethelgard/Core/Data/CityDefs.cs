@@ -31,12 +31,14 @@
             ["innkeeper"] = new CityData.NpcDef { Key = "innkeeper", Name = "Трактирщик", Ch = "I", Color = new Color(214,172,112), IsGuard = false, IsShop = true },
         };
     
+        // Позиции горожан на карте города — ×1.5 вместе с картой
+        // (были (50,44)/(40,32)/(60,32)/(48,31) при 100×70)
         public static readonly Dictionary<string, (int X, int Y)> NpcPositions = new()
         {
-            ["guard"] = (50, 44),
-            ["blacksmith"] = (40, 32),
-            ["alchemist"] = (60, 32),
-            ["innkeeper"] = (48, 31),
+            ["guard"] = (75, 66),
+            ["blacksmith"] = (60, 48),
+            ["alchemist"] = (90, 48),
+            ["innkeeper"] = (72, 47),
         };
     
         public static readonly Dictionary<string, (string Key, int Price)[]> CityShopStock = new()
@@ -69,7 +71,8 @@
             ["innkeeper"] = "Трактирщик",
         };
     
-        public static readonly (int X, int Y) QuestBoardPos = (48, 37);
-        public static readonly (int X, int Y) ElderPos = (52, 35);
+        // Доска поручений и старейшина — ×1.5 (были (48,37)/(52,35))
+        public static readonly (int X, int Y) QuestBoardPos = (72, 56);
+        public static readonly (int X, int Y) ElderPos = (78, 53);
     }
 }
