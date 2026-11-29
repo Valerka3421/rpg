@@ -37,6 +37,7 @@ using System;
     {
         public const int DefaultPort = 9000;
         public const int MaxPlayers = 4;
+        public const int MaxConnections = 16;  // жёсткий потолок сокетов (DoS-щит)
         public const int MaxMsgSize = Config.MaxMsgSize;  // 65536
         public const float SnapshotInterval = 0.05f;  // 20 Hz
 
@@ -48,6 +49,9 @@ using System;
         private readonly Dictionary<int, TcpClient> _clients = new();
         private readonly Dictionary<int, byte[]> _sessionKeys = new();
         private readonly Dictionary<int, bool> _authenticated = new();
+        // Последняя доставленная клиенту версия тайлов (дельта снапшотов).
+        // 0 — «клиент ещё ничего не получал», первый снапшот всегда с Tiles.
+        private readonly Dictionary<int, int> _lastTilesVersion = new();
         private readonly object _lock = new();
 
         public GameCore Core { get; } = new();
@@ -120,10 +124,22 @@ using System;
                 try
                 {
                     var client = _listener!.AcceptTcpClient();
+                    // Дешёвый DoS-щит: сверх потолка сокет закрывается сразу,
+                    // без потока и welcome. Лимит игроков (MaxPlayers)
+                    // проверяется позже, на hello.
+                    lock (_lock)
+                    {
+                        if (_clients.Count >= MaxConnections)
+                        {
+                            try { client.Close(); } catch { }
+                            continue;
+                        }
+                    }
                     var pid = _nextPid++;
                     lock (_lock)
                     {
                         _clients[pid] = client;
+                        _lastTilesVersion[pid] = 0;
                     }
                     var thread = new Thread(() => HandleClient(pid, client))
                     {
@@ -312,6 +328,7 @@ using System;
                     _clients.Remove(pid);
                     _sessionKeys.Remove(pid);
                     _authenticated.Remove(pid);
+                    _lastTilesVersion.Remove(pid);
                 }
                 try { client.Close(); } catch { }
             }
@@ -343,7 +360,9 @@ using System;
             while (_running)
             {
                 var now = DateTime.UtcNow;
-                float dt = (float)(now - lastTime).TotalSeconds;
+                // Cap dt: после паузы системы/отладчика гигантский шаг сломал
+                // бы симуляцию и копил очередь снапшотов.
+                float dt = Math.Min((float)(now - lastTime).TotalSeconds, 0.1f);
                 lastTime = now;
 
                 lock (_lock)
@@ -351,10 +370,13 @@ using System;
                     Core.Update(dt);
                 }
 
+                // Аккумулятор вместо сброса в 0: при dt > интервала догоняем
+                // пропущенные тики, средняя частота остаётся ровно 20 Гц.
+                // (dt ограничен 0.1 с = максимум 2 догоняющих снапшота.)
                 snapshotTimer += dt;
-                if (snapshotTimer >= SnapshotInterval)
+                while (snapshotTimer >= SnapshotInterval)
                 {
-                    snapshotTimer = 0;
+                    snapshotTimer -= SnapshotInterval;
                     SendSnapshots();
                 }
 
@@ -366,24 +388,39 @@ using System;
         {
             // Собираем DTO под lock (читаем живое состояние), но сериализуем
             // и пишем в сокет уже вне блокировки — сеть не тормозит симуляцию.
-            var snapshots = new List<(TcpClient Client, Snapshot Snap)>();
+            var snapshots = new List<(TcpClient Client, int Pid, Snapshot Snap)>();
             lock (_lock)
             {
                 foreach (var (pid, client) in _clients)
                 {
                     if (!client.Connected) continue;
-                    try { snapshots.Add((client, Core.BuildSnapshot(pid))); }
+                    try
+                    {
+                        var snap = Core.BuildSnapshot(pid);
+                        // Дельта тайлов: полная карта уходит только клиентам
+                        // с устаревшей версией; остальные получают пустой
+                        // Tiles и подставляют свой кэш по TilesVersion.
+                        if (snap.TilesVersion == _lastTilesVersion.GetValueOrDefault(pid))
+                            snap.Tiles.Clear();
+                        snapshots.Add((client, pid, snap));
+                    }
                     catch { }
                 }
             }
 
-            foreach (var (client, snap) in snapshots)
+            foreach (var (client, pid, snap) in snapshots)
             {
                 try
                 {
                     var json = Protocol.Serialize(snap) + "\n";
                     var bytes = Encoding.UTF8.GetBytes(json);
                     client.GetStream().Write(bytes, 0, bytes.Length);
+                    // Версия считается доставленной только после успешной
+                    // записи: при сбое следующий тик пошлёт тайлы снова.
+                    lock (_lock)
+                    {
+                        _lastTilesVersion[pid] = snap.TilesVersion;
+                    }
                 }
                 catch { }
             }

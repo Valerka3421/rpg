@@ -57,6 +57,17 @@ using System;
         private readonly Dictionary<string, Dungeon> _locationCache = new();
         private Dungeon? _currentLocation;
         private float _regenTimer;
+
+        // ── Дельта тайлов ──
+        // Снапшоты идут 20 Гц на каждого клиента, а карта — до 140×70 строк.
+        // Версия тайлов растёт при смене FNV-1a хэша строк (правка тайла,
+        // спуск на этаж, смена локации, LoadWorld); строки собираются один
+        // раз на смену карты, сервер рассылает их только клиентам с
+        // устаревшей версией (см. GameServer.SendSnapshots).
+        private int _tilesVersion;
+        private uint _lastTilesHash;
+        private bool _tilesHashValid;
+        private readonly List<string> _tilesStrings = new();
     
         public GameCore()
         {
@@ -69,27 +80,38 @@ using System;
         /// <summary>Старейшина, доска заданий и городские NPC на оверворлде.</summary>
         private void SpawnWorldNpcs()
         {
-            var (bx, by) = CityData.QuestBoardPos;
-            Overworld.Monsters.Add(new Entity(bx, by, 1, 1, 0, 0, "Доска заданий", 'B',
-                new Microsoft.Xna.Framework.Color(206, 170, 96), 0)
-            { IsNpc = true, NpcType = "quest_board" });
-            if (Overworld.Tiles[by][bx] == Tile.Wall) Overworld.Tiles[by][bx] = Tile.Floor;
-    
-            var (ex, ey) = CityData.ElderPos;
-            Overworld.Monsters.Add(new Entity(ex, ey, 1, 1, 0, 0, "Старейшина", 'E',
-                new Microsoft.Xna.Framework.Color(180, 160, 100), 0)
-            { IsNpc = true, NpcType = "elder" });
-            if (Overworld.Tiles[ey][ex] == Tile.Wall) Overworld.Tiles[ey][ex] = Tile.Floor;
-    
-            foreach (var def in CityData.Npcs.Values)
+            SpawnWorldNpcsOn(Overworld);
+        }
+
+        /// <summary>
+        /// Те же NPC на произвольной карте: обычный старт и замена карты в
+        /// LoadWorld (несовпадение размеров сохранения). Позиции CityData
+        /// клампятся в границы — заменённая карта может быть меньше
+        /// стандартной, а под NPC, как и при старте, расчищается стена.
+        /// </summary>
+        private void SpawnWorldNpcsOn(Dungeon map)
+        {
+            void Place(int x, int y, int hp, string name, char ch,
+                Microsoft.Xna.Framework.Color color, string npcType)
             {
-                var npc = new Entity(def.Pos.X, def.Pos.Y, 10, 10, 0, 0, def.Name,
-                    def.Ch.Length > 0 ? def.Ch[0] : '?', def.Color, 0)
-                { IsNpc = true, NpcType = def.Key };
-                Overworld.Monsters.Add(npc);
-                if (Overworld.Tiles[def.Pos.Y][def.Pos.X] == Tile.Wall)
-                    Overworld.Tiles[def.Pos.Y][def.Pos.X] = Tile.Floor;
+                x = Math.Clamp(x, 0, map.W - 1);
+                y = Math.Clamp(y, 0, map.H - 1);
+                map.Monsters.Add(new Entity(x, y, hp, hp, 0, 0, name, ch, color, 0)
+                { IsNpc = true, NpcType = npcType });
+                if (map.Tiles[y][x] == Tile.Wall) map.Tiles[y][x] = Tile.Floor;
             }
+
+            var (bx, by) = CityData.QuestBoardPos;
+            Place(bx, by, 1, "Доска заданий", 'B',
+                new Microsoft.Xna.Framework.Color(206, 170, 96), "quest_board");
+
+            var (ex, ey) = CityData.ElderPos;
+            Place(ex, ey, 1, "Старейшина", 'E',
+                new Microsoft.Xna.Framework.Color(180, 160, 100), "elder");
+
+            foreach (var def in CityData.Npcs.Values)
+                Place(def.Pos.X, def.Pos.Y, 10, def.Name,
+                    def.Ch.Length > 0 ? def.Ch[0] : '?', def.Color, def.Key);
         }
     
         /// <summary>
@@ -827,6 +849,24 @@ using System;
         {
             Events.Add(msg);
         }
+
+        /// <summary>
+        /// Быстрый FNV-1a хэш карты тайлов: размер + все символы строк.
+        /// Любая смена карты (этаж/локация/правка тайла/LoadWorld) меняет
+        /// хэш → растёт TilesVersion → клиенты получают полный Tiles один
+        /// раз, а не 20 раз в секунду.
+        /// </summary>
+        private uint HashTiles()
+        {
+            var map = CurrentMap;
+            uint hash = 2166136261;
+            hash = (hash ^ (uint)map.W) * 16777619;
+            hash = (hash ^ (uint)map.H) * 16777619;
+            foreach (var row in map.Tiles)
+                foreach (var t in row)
+                    hash = (hash ^ (uint)t) * 16777619;
+            return hash;
+        }
     
         /// <summary>
         /// Build a snapshot for a specific client (their view).
@@ -846,9 +886,21 @@ using System;
                 MyPid = forPid,
             };
     
-            // Карта тайлов (стены/лестницы/ворота рисуются как в сингле)
-            foreach (var row in CurrentMap.Tiles)
-                snap.Tiles.Add(new string(row.Select(t => (char)('0' + (int)t)).ToArray()));
+            // Карта тайлов (стены/лестницы/ворота рисуются как в сингле).
+            // Дельта: полный список строк собирается только при смене
+            // FNV-1a хэша карты, номер версии уходит в каждом снапшоте.
+            uint tilesHash = HashTiles();
+            if (!_tilesHashValid || tilesHash != _lastTilesHash)
+            {
+                _lastTilesHash = tilesHash;
+                _tilesHashValid = true;
+                _tilesVersion++;
+                _tilesStrings.Clear();
+                foreach (var row in CurrentMap.Tiles)
+                    _tilesStrings.Add(new string(row.Select(t => (char)('0' + (int)t)).ToArray()));
+            }
+            snap.TilesVersion = _tilesVersion;
+            snap.Tiles.AddRange(_tilesStrings);
     
             // Живые узлы ресурсов (E — добыть)
             foreach (var ((hx, hy), rec) in CurrentMap.Harvestables)
@@ -1176,10 +1228,12 @@ using System;
                         : null;
     
                 var map = CurrentMap;
+                bool replacedMap = false;
                 if (root.TryGetProperty("map_w", out var mw) && root.TryGetProperty("map_h", out var mh)
                     && (mw.GetInt32() != map.W || mh.GetInt32() != map.H))
                 {
                     map = new Dungeon(mw.GetInt32(), mh.GetInt32()) { LocationKey = currentLocation };
+                    replacedMap = true;
                     if (_worldMode == "dungeon")
                         Dungeon = map;
                     else if (_currentLocation != null && currentLocation != null)
@@ -1205,6 +1259,13 @@ using System;
                         y++;
                     }
                 }
+
+                // Карта была заменена новой (несовпадение размеров): новый
+                // Dungeon пуст — одни стены без существ. Население восстанав-
+                // ливается до разбора «monsters», чтобы сохранённые HP/позиции
+                // легли на свежих существ по MonsterKey.
+                if (replacedMap)
+                    PopulateReplacedMap(map, currentLocation);
     
                 // Монстры: HP/позиции по ключу вида
                 if (root.TryGetProperty("monsters", out var monsters) && monsters.ValueKind == JsonValueKind.Array)
@@ -1310,6 +1371,99 @@ using System;
             {
                 return false;
             }
+        }
+
+        /// <summary>
+        /// Население заменённой карты (LoadWorld, несовпадение размеров
+        /// сохранения). Новый Dungeon пуст — одни стены, и монстры из сейва
+        /// не с кем матчить. Генерируем «донора» того же типа теми же
+        /// методами, что при обычном старте (WorldGen / Locations /
+        /// DungeonGen), и переносим его монстров/NPC/сток на карту с
+        /// сохранёнными тайлами. Оверворлд дополнительно получает NPC
+        /// через SpawnWorldNpcsOn — их донор не создаёт.
+        /// </summary>
+        private void PopulateReplacedMap(Dungeon map, string? locationKey)
+        {
+            try
+            {
+                Dungeon donor;
+                bool overworldNpcs;
+                if (_worldMode == "dungeon")
+                {
+                    // Торговец, доска заданий и монстры этажа + сток лавки
+                    donor = DungeonGen.Generate(Math.Max(1, Depth));
+                    overworldNpcs = false;
+                }
+                else if (!string.IsNullOrEmpty(locationKey)
+                         && Locations.All.ContainsKey(locationKey))
+                {
+                    donor = Locations.GenerateLocation(locationKey);
+                    overworldNpcs = false;
+                }
+                else
+                {
+                    donor = WorldGen.GenerateOverworld();
+                    overworldNpcs = true;
+                }
+
+                // Сток торговца (подземелье); у оверворлда/локации его нет
+                map.MerchantStock = donor.MerchantStock;
+
+                foreach (var e in donor.Monsters)
+                {
+                    int x = Math.Clamp(e.X, 0, map.W - 1);
+                    int y = Math.Clamp(e.Y, 0, map.H - 1);
+                    if (e.IsNpc)
+                    {
+                        // NPC ставим как при обычном старте: под ним
+                        // расчищается стена (SpawnWorldNpcsOn)
+                        if (map.Tiles[y][x] == Tile.Wall) map.Tiles[y][x] = Tile.Floor;
+                        e.X = x;
+                        e.Y = y;
+                        map.Monsters.Add(e);
+                    }
+                    else
+                    {
+                        // Дикого монстра не оставляем в стене — ищем пол рядом
+                        if (!NearbyFloor(map, ref x, ref y)) continue;
+                        e.X = x;
+                        e.Y = y;
+                        map.Monsters.Add(e);
+                    }
+                }
+
+                if (overworldNpcs)
+                    SpawnWorldNpcsOn(map);
+            }
+            catch
+            {
+                // Донор-генерация не удалась — загрузка продолжается,
+                // но карта останется без населения
+            }
+        }
+
+        /// <summary>Ближайший проходимый тайл в квадрате радиуса 3.</summary>
+        private static bool NearbyFloor(Dungeon map, ref int x, ref int y)
+        {
+            if (map.IsWalkable(x, y)) return true;
+            for (int r = 1; r <= 3; r++)
+            {
+                for (int dy = -r; dy <= r; dy++)
+                {
+                    for (int dx = -r; dx <= r; dx++)
+                    {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx < 0 || ny < 0 || nx >= map.W || ny >= map.H) continue;
+                        if (map.IsWalkable(nx, ny))
+                        {
+                            x = nx;
+                            y = ny;
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
         }
     
         /// <summary>

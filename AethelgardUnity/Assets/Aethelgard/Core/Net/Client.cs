@@ -51,6 +51,13 @@ using System;
         private readonly StringBuilder _lineBuf = new();
         private readonly Decoder _decoder = Encoding.UTF8.GetDecoder();
 
+        // ── Дельта тайлов ──
+        // Сервер шлёт полную карту только при смене (TilesVersion растёт);
+        // пустой Tiles в снапшоте означает «без изменений» — подставляем
+        // кэш, чтобы рендеры продолжали читать snap.Tiles.
+        private readonly List<string> _tileCache = new();
+        private int _tileCacheVersion;
+
         /// <summary>
         /// Токен игрока: ~/.ethelgard_player_id, при создании chmod 0600
         /// (net/client.py:16-38).
@@ -77,7 +84,10 @@ using System;
 
         /// <summary>
         /// Валидация хоста: срезает http://, порт, слеши; проверяет IP/имя
-        /// (net/client.py:41-71).
+        /// (net/client.py:41-71). IPv6: "[::1]:9000" — скобки снимаются,
+        /// порт отбрасывается; голый v6-литерал (больше одного ':') — это
+        /// хост без порта: срез «порта» по LastIndexOf(':') портил
+        /// «2001:db8::1» → «2001:db8:».
         /// </summary>
         public static string ValidateHost(string raw)
         {
@@ -85,9 +95,31 @@ using System;
             host = host.Replace("http://", "").Replace("https://", "");
             int slash = host.IndexOf('/');
             if (slash >= 0) host = host[..slash];
-            int colon = host.LastIndexOf(':');
-            if (colon > 0 && int.TryParse(host[(colon + 1)..], out _))
-                host = host[..colon];
+
+            if (host.StartsWith('['))
+            {
+                // Скобочная форма: "[v6]" или "[v6]:порт"; после ']'
+                // допускается только ":порт".
+                int close = host.IndexOf(']');
+                if (close < 0) throw new ArgumentException("Invalid host");
+                if (close + 1 < host.Length
+                    && (host[close + 1] != ':'
+                        || !int.TryParse(host[(close + 2)..], out _)))
+                    throw new ArgumentException("Invalid host");
+                host = host[1..close];
+            }
+            else if (host.Count(c => c == ':') > 1)
+            {
+                // Голый IPv6 без порта (::1, 2001:db8::1) — оставляем как есть
+            }
+            else
+            {
+                // IPv4/имя хоста, возможно с ":порт"
+                int colon = host.LastIndexOf(':');
+                if (colon > 0 && int.TryParse(host[(colon + 1)..], out _))
+                    host = host[..colon];
+            }
+
             host = host.Trim();
             if (host.Length == 0) throw new ArgumentException("Empty host");
             if (host.Contains(' ')) throw new ArgumentException("Invalid host");
@@ -241,13 +273,23 @@ using System;
             SendMsg(new ClientMsg { Type = "input", QuickbarSlot = slot, QuickbarKey = itemKey });
 
         /// <summary>
-        /// Get the latest snapshot (thread-safe).
+        /// Get the latest snapshot (thread-safe). Дельта тайлов: если сервер
+        /// прислал пустой Tiles при версии, совпадающей с кэшем, — подставляем
+        /// кэшированные строки прямо в снапшот. Мутация на месте сохраняет
+        /// ссылочное равенство объектов снапшотов (дедупликация рендера в
+        /// GameController), а рендеры продолжают читать snap.Tiles.
         /// </summary>
         public Snapshot? GetSnapshot()
         {
             lock (_snapLock)
             {
-                return LatestSnapshot;
+                var snap = LatestSnapshot;
+                if (snap != null && snap.Tiles.Count == 0 && _tileCache.Count > 0
+                    && snap.TilesVersion == _tileCacheVersion)
+                {
+                    snap.Tiles.AddRange(_tileCache);
+                }
+                return snap;
             }
         }
 
@@ -296,6 +338,15 @@ using System;
                             {
                                 lock (_snapLock)
                                 {
+                                    // Дельта тайлов: полный список строк
+                                    // приходит только при смене карты
+                                    // (TilesVersion растёт) — обновляем кэш.
+                                    if (snap.TilesVersion > 0 && snap.Tiles.Count > 0)
+                                    {
+                                        _tileCache.Clear();
+                                        _tileCache.AddRange(snap.Tiles);
+                                        _tileCacheVersion = snap.TilesVersion;
+                                    }
                                     LatestSnapshot = snap;
                                 }
                                 continue;
