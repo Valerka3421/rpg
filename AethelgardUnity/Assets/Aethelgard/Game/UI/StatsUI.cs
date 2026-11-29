@@ -126,6 +126,7 @@ using System.Linq;
                 ("Крит. удар", $"{Mathf.RoundToInt(stats.Crit * 100)}%"),
                 ("Золото", p.Gold.ToString()),
                 ("Опыт", $"{p.Xp}/{p.XpNext}"),
+                ("Трофеи", p.Trophies.ToString()), // одной строкой: боссы + рейд + «Эхо руин»
             };
             int dy = 128;
             foreach (var (name, val) in derived)

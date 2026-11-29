@@ -282,12 +282,13 @@ public class SkillScreen
 
         K.Text(branch.Name, new Vector2(headerX, y + 10), UiKit.Theme.GoldBright, 3);
         K.Text(branch.Desc, new Vector2(headerX, y + 36), UiKit.Theme.TextDim, 4, shadow: false);
-        K.Text($"Уровень: {lvl}/25   Опыт: {player.CraftXp.GetValueOrDefault(branchKey, 0)}/{branch.XpNext * lvl}",
+        // XP ветки — Player.CraftXp, кривая — RecipeData.SkillXpToNext (26·lvl^1.28)
+        K.Text($"Уровень: {lvl}/25   Опыт: {player.CraftXp.GetValueOrDefault(branchKey, 0)}/{RecipeData.SkillXpToNext(lvl)}",
             new Vector2(headerX, y + 56), UiKit.Theme.Text, 4, shadow: false);
 
         // XP-бар через кит
         int xp = player.CraftXp.GetValueOrDefault(branchKey, 0);
-        int xpNext = branch.XpNext * lvl;
+        int xpNext = RecipeData.SkillXpToNext(lvl);
         K.Bar(x + 10, y + 84, w - 20, 12, xpNext > 0 ? (double)xp / xpNext : 0, UiKit.Theme.Xp);
 
         // Список рецептов

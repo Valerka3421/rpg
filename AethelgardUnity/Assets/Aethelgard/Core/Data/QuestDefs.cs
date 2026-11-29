@@ -31,6 +31,12 @@
             ["q_goblin_king"] = new QuestData.Def { Key = "q_goblin_king", Name = "Голова короля", Desc = "Убей Короля гоблинов на глубине 5.", Type = "kill", Target = "G", Count = 1, RewardGold = 100, RewardXp = 100, RewardItems = new Dictionary<string, int> { ["book_str"] = 1 }, Giver = "merchant", DepthMin = 0, DepthMax = 0, Generated = false },
             ["q_craft_bone"] = new QuestData.Def { Key = "q_craft_bone", Name = "Кузнец из тебя", Desc = "Создай костяной меч (2 кости + 1 дерево).", Type = "craft", Target = "bone_sword", Count = 1, RewardGold = 40, RewardXp = 30, RewardItems = new(), Giver = "merchant", DepthMin = 0, DepthMax = 0, Generated = false },
             ["q_dragon"] = new QuestData.Def { Key = "q_dragon", Name = "Убить дракона", Desc = "Победи Древнего дракона на глубине 20.", Type = "kill", Target = "A", Count = 1, RewardGold = 500, RewardXp = 1000, RewardItems = new Dictionary<string, int> { ["book_double"] = 1 }, Giver = "merchant", DepthMin = 0, DepthMax = 0, Generated = false },
+            // Лор-квест «Эхо руин»: три записки учёных в Мёртвом лесу (по одной
+            // гарантированно при генерации, Locations.GenerateBiome). Collect
+            // по трём разным предметам — QuestData.Def.MultiTargets. Награда:
+            // 100 золота (≈ q_goblin_king, лор-квест с путешествием) + чертёж
+            // панцирной кирасы; +1 трофей доначисляет GameController.TurnInQuest.
+            ["ruins_echo"] = new QuestData.Def { Key = "ruins_echo", Name = "Эхо руин", Desc = "Старейшина ищет записи о падении города. Собери три записки учёных в Мёртвом лесу.", Type = "collect", Target = "lore_note_1", MultiTargets = new[] { "lore_note_1", "lore_note_2", "lore_note_3" }, Count = 3, RewardGold = 100, RewardXp = 80, RewardItems = new Dictionary<string, int> { ["blueprint_shell_cuirass"] = 1 }, Giver = "elder", DepthMin = 0, DepthMax = 0, Generated = false },
         };
     }
 }

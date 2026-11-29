@@ -112,6 +112,10 @@ using System;
             "rune" => ItemType.Rune,
             "resource" => ItemType.Resource,
             "material" => ItemType.Material,
+            // Лор-предметы (записки квестов): Kind = Material, чтобы UseItem
+            // отказывался их «использовать» (иначе записка удалялась бы из
+            // инвентаря без эффекта) и чтобы их нельзя было надеть.
+            "lore" => ItemType.Material,
             "book" => ItemType.Book,
             "key" => ItemType.Key,
             "blueprint" => ItemType.Blueprint,

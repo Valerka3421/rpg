@@ -211,7 +211,9 @@ using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
             _pulse += Time.deltaTime;
 
             string loc = _game.WorldMode == "dungeon" ? $"Подземелье d{_game.Depth}" : "Поверхность";
-            _plate.text = $"{p.ClassName}\nУр. {p.Level}";
+            // Титул — второй строкой плашки (если earned): «Класс\n«Титул»\nУр. N»
+            string titleLine = string.IsNullOrEmpty(p.Title) ? "" : $"\n«{p.Title}»";
+            _plate.text = $"{p.ClassName}{titleLine}\nУр. {p.Level}";
             _locName.text = loc;
 
             float hpFrac = p.MaxHp > 0 ? (float)p.Hp / p.MaxHp : 0f;

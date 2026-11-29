@@ -33,6 +33,12 @@ using System;
             public string Desc = "";
             public string Type = "";       // kill / collect / reach / craft
             public string Target = "";
+            /// <summary>
+            /// Collect-цель из НЕСКОЛЬКИХ разных предметов (квест «Эхо руин»:
+            /// три записки). Пусто — обычный collect по Target. Заполняется
+            /// только у статических квестов; Generated не использует.
+            /// </summary>
+            public string[] MultiTargets = Array.Empty<string>();
             public int Count = 1;
             public int RewardGold;
             public int RewardXp;

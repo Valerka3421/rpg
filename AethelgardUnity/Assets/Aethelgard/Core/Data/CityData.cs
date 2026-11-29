@@ -60,6 +60,57 @@ using System;
     
         public static bool IsCityShopNpc(string? npcType) =>
             npcType != null && CityShopStock.ContainsKey(npcType);
+
+        // ── Скупщик Клык (Деревня гоблинов, NpcType "fence") ──
+        // Базовые цены (без скидки): выбраны рядом с городскими лавками —
+        // зелье и материалы дороже «своих» лавок (деревня опаснее), но
+        // дешевле реролла торговца подземелья. mithril_ingot 55 — единственный
+        // источник слитков мифрила до глубинных сундуков.
+        public static readonly (string Key, int BasePrice)[] FenceStockBase =
+        {
+            ("potion_m", 22),
+            ("hide", 18),
+            ("steel_ingot", 30),
+            ("mithril_ingot", 55),
+            ("mana_crystal", 35),
+        };
+
+        /// <summary>Пороги репутации с деревней гоблинов: 10/25/50 убитых
+        /// гоблинов дают 5/10/15% скидки (ниже первого порога — 0%). Шаг 5% —
+        /// ощутимый, но не ломающий экономику.</summary>
+        public const int FenceRepTier1 = 10;
+        public const int FenceRepTier2 = 25;
+        public const int FenceRepTier3 = 50;
+
+        /// <summary>Скидка Скупщика Клыка по репутации (в процентах).</summary>
+        public static int FenceDiscountPercent(int goblinRep) => goblinRep switch
+        {
+            >= FenceRepTier3 => 15,
+            >= FenceRepTier2 => 10,
+            >= FenceRepTier1 => 5,
+            _ => 0,
+        };
+
+        /// <summary>
+        /// Ассортимент скупщика: цена = база × (1 − скидка), округление вниз
+        /// (цена игрока не может вырасти из-за округления).
+        /// </summary>
+        public static List<RecipeData.ShopEntry> GetFenceStock(int discountPercent)
+        {
+            double factor = 1.0 - Math.Clamp(discountPercent, 0, 100) / 100.0;
+            var stock = new List<RecipeData.ShopEntry>();
+            foreach (var (key, basePrice) in FenceStockBase)
+            {
+                stock.Add(new RecipeData.ShopEntry
+                {
+                    Key = key,
+                    Price = Math.Max(1, (int)(basePrice * factor)),
+                    Sold = false,
+                    Infinite = true, // скупщик возит товар постоянно
+                });
+            }
+            return stock;
+        }
     
         public static NpcDef? NpcAt(int x, int y)
         {

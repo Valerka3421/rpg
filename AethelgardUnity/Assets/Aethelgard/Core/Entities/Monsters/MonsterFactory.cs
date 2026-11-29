@@ -58,5 +58,49 @@ namespace Aethelgard.Entities.Monsters
             "boss_a_20" => new AncientDragon(),
             _ => null,
         };
+
+        /// <summary>
+        /// Перегрузка с параметром elite: создаёт монстра вида key и
+        /// усиливает его до элитной особи (MonsterFactory.ApplyElite).
+        /// ВНИМАНИЕ: усиление ставит статы, поэтому применять нужно ПОСЛЕ
+        /// Spawn (InitFromDef перезаписывает статы по данным вида) —
+        /// канонический путь MonsterData.CreateEntity(key, depth, elite).
+        /// </summary>
+        public static Monster? Create(string key, bool elite)
+        {
+            var monster = Create(key);
+            if (monster != null && elite) ApplyElite(monster);
+            return monster;
+        }
+
+        /// <summary>Префиксы имён элитных особей по виду. Общий — «Элитный ».</summary>
+        private const string ElitePrefix = "Элитный ";
+
+        /// <summary>
+        /// Усилить монстра до элитки: HP и ATK ×2 (вдвое опаснее обычной
+        /// особи — заметно, но убиваемо), глиф и цвет прежние (узнаваемость
+        /// вида), золото ×3 считается в CombatSystem.AwardKill по флагу Elite.
+        /// Вызывается ПОСЛЕ InitFromDef (Spawn), поверх масштабирования
+        /// по глубине — множитель не зависит от этажа.
+        /// </summary>
+        public static void ApplyElite(Monster monster)
+        {
+            var def = monster.Def;
+            monster.MaxHp = Math.Max(1, monster.MaxHp * 2);
+            monster.Hp = monster.MaxHp;
+            monster.BaseMaxHp = monster.MaxHp;
+            monster.Atk = monster.Atk * 2;
+            monster.BaseAtk = monster.Atk;
+            monster.Elite = true;
+            monster.Name = EliteName(def.Key, def.Name);
+        }
+
+        /// <summary>Имя элитной особи: персональное для rat/turtle, общий префикс для остальных.</summary>
+        public static string EliteName(string key, string baseName) => key switch
+        {
+            "rat" => "Вожак стаи",
+            "turtle" => "Гигантская черепаха",
+            _ => ElitePrefix + baseName,
+        };
     }
 }

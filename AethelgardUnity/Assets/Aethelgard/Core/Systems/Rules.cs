@@ -321,9 +321,29 @@ using System;
             public int CraftXp;
         }
     
-        /// <summary>Качество из точности: ≥0.93→+3, ≥0.72→+2, ≥0.42→+1, иначе 0.</summary>
-        public static int QualityFromAccuracy(double accuracy) =>
-            accuracy >= 0.93 ? 3 : accuracy >= 0.72 ? 2 : accuracy >= 0.42 ? 1 : 0;
+        /// <summary>Качество из точности мини-игры (py quality_from_accuracy):
+        /// ≥0.93→+3, ≥0.72→+2, ≥0.42→+1, иначе 0; плюс целый бонус узлов
+        /// веток (craft_quality_bonus), кламп 0..3.</summary>
+        public static int QualityFromAccuracy(double accuracy, int bonus = 0)
+        {
+            int quality = accuracy >= 0.93 ? 3 : accuracy >= 0.72 ? 2
+                : accuracy >= 0.42 ? 1 : 0;
+            return Math.Max(0, Math.Min(3, quality + bonus));
+        }
+
+        /// <summary>Качество без мини-игры (py roll_craft_quality): редкий
+        /// шанс бонуса, растущий от узлов ветки — roll < 0.05+0.05·bonus → 1,
+        /// roll < 0.015+0.01·bonus → 2, roll < 0.004 → 3; затем + bonus,
+        /// кламп 0..3.</summary>
+        public static int RollCraftQuality(int bonus)
+        {
+            double roll = Rng.NextDouble();
+            int quality = 0;
+            if (roll < 0.05 + 0.05 * bonus) quality = 1;
+            if (roll < 0.015 + 0.01 * bonus) quality = 2;
+            if (roll < 0.004) quality = 3;
+            return Math.Max(0, Math.Min(3, quality + bonus));
+        }
     
         /// <summary>
         /// Множитель опыта крафта. Оставлен для обратной совместимости:
@@ -403,16 +423,17 @@ using System;
             foreach (var (mat, need) in mats)
                 player.RemoveItem(mat, need * batches);
     
-            // Качество — только снаряжение (EQUIP_TYPES). craft_quality:
-            // значение <1 — шанс +1, значение >=1 — гарантированный +N.
-            int quality = ItemData.IsEquipment(def) ? QualityFromAccuracy(accuracy) : 0;
+            // Качество — только снаряжение (EQUIP_TYPES). Формулы py rules.py:
+            // с мини-игрой — quality_from_accuracy(accuracy, bonus), без неё
+            // (accuracy < 0, py quality=None) — roll_craft_quality; bonus —
+            // целый craft_quality_bonus из узлов веток, итог клампится 0..3.
+            int quality = 0;
             if (ItemData.IsEquipment(def))
             {
-                double qBonus = player.Effect("craft_quality");
-                if (qBonus >= 1)
-                    quality = Math.Min(3, quality + (int)qBonus);
-                else if (qBonus > 0 && Rng.NextDouble() < qBonus)
-                    quality = Math.Min(3, quality + 1);
+                int qBonus = (int)player.Effect("craft_quality");
+                quality = accuracy >= 0.0
+                    ? QualityFromAccuracy(accuracy, qBonus)
+                    : RollCraftQuality(qBonus);
             }
             string outKey = ItemData.MakeLootKey(itemKey, quality);
     

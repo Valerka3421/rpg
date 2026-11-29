@@ -88,6 +88,16 @@ using Aethelgard.Render;
             UiKit.Label(parent, 24, 78, 300, 24, $"Золото: {p.Gold}",
                 _t.SmallSize, _t.Gold, _t, TextAnchor.UpperLeft, "Gold");
 
+            // Скупщик Клык: скидка по репутации с деревней гоблинов (0/5/10/15%)
+            if (npc == "fence")
+            {
+                int discount = CityData.FenceDiscountPercent(p.GoblinRep);
+                UiKit.Label(parent, 340, 78, 500, 24,
+                    $"Репутация: {p.GoblinRep}   Скидка: {discount}%",
+                    _t.SmallSize, discount > 0 ? _t.Xp : _t.TextDim, _t,
+                    TextAnchor.UpperLeft, "FenceDiscount");
+            }
+
             // Переключатель режима: покупка = золото, продажа = HP_CRIT (_shop.py)
             bool buy = _game.ShopSubMode == "buy";
             var modeBtn = UiKit.WidgetButton(parent, 700, 74, 150, 30,
@@ -143,6 +153,7 @@ using Aethelgard.Render;
             "alchemist" => "Алхимик",
             "innkeeper" => "Трактирщик",
             "merchant" => "Торговец",
+            "fence" => "Скупщик Клык",
             _ => "Торговец",
         };
     }

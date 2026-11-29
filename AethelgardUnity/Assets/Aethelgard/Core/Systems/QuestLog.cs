@@ -70,7 +70,11 @@ using System;
                 var q = QuestData.Get(questKey);
                 if (q?.Type == "collect")
                 {
-                    int have = inventory.GetValueOrDefault(q.Target);
+                    // MultiTargets: прогресс = число РАЗНЫХ предметов из списка,
+                    // уже лежащих в инвентаре (по одному каждого).
+                    int have = q.MultiTargets.Length > 0
+                        ? q.MultiTargets.Count(t => inventory.GetValueOrDefault(t) > 0)
+                        : inventory.GetValueOrDefault(q.Target);
                     Active[questKey].Progress = Math.Min(have, count);
                     if (have >= count) Complete(questKey);
                 }
@@ -97,6 +101,18 @@ using System;
             {
                 var q = QuestData.Get(qKey) ?? (Active[qKey].Generated ? GeneratedDef(Active[qKey]) : null);
                 if (q == null || q.Type != "collect") continue;
+                // MultiTargets: подбор любого предмета из списка пересчитывает
+                // прогресс по числу собранных РАЗНЫХ предметов (записки).
+                if (q.MultiTargets.Length > 0)
+                {
+                    if (!q.MultiTargets.Contains(itemKey)) continue;
+                    var multiState = Active[qKey];
+                    multiState.Progress = Math.Min(
+                        q.MultiTargets.Count(t => playerInv.GetValueOrDefault(t) > 0),
+                        multiState.Count);
+                    if (multiState.Progress >= multiState.Count) Complete(qKey);
+                    continue;
+                }
                 if (q.Target != itemKey) continue;
                 var state = Active[qKey];
                 state.Progress = Math.Min(playerInv.GetValueOrDefault(itemKey), state.Count);
@@ -149,8 +165,21 @@ using System;
             if (q == null) return false;
             if (q.Type == "collect")
             {
-                if (player.ItemCount(q.Target) < q.Count) return false;
-                player.RemoveItem(q.Target, q.Count);
+                if (q.MultiTargets.Length > 0)
+                {
+                    // MultiTargets: сдаём по одному каждому предмету из списка.
+                    foreach (var t in q.MultiTargets)
+                    {
+                        if (player.ItemCount(t) < 1) return false;
+                    }
+                    foreach (var t in q.MultiTargets)
+                        player.RemoveItem(t, 1);
+                }
+                else
+                {
+                    if (player.ItemCount(q.Target) < q.Count) return false;
+                    player.RemoveItem(q.Target, q.Count);
+                }
             }
             int gold = (int)Math.Round(q.RewardGold * (1.0 + player.QuestGoldPct));
             player.Gold += gold;

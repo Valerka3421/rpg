@@ -413,20 +413,25 @@ using System;
         /// Лесной моб вида key в клетке (x, y). Статы, имя, глиф, цвет и
         /// способности берутся из классов видов через фабрику
         /// MonsterData/MonsterFactory (parity MONSTERS[key] при depth = 1).
+        /// elite=true — элитная особь (статы ×2, золото ×3).
         /// </summary>
-        private static void SpawnMonster(Dungeon d, int x, int y, string key)
+        private static void SpawnMonster(Dungeon d, int x, int y, string key, bool elite = false)
         {
             if (!MonsterData.All.ContainsKey(key)) return;
-            var m = MonsterData.CreateEntity(key, 1);
+            var m = MonsterData.CreateEntity(key, 1, elite);
             m.X = x;
             m.Y = y;
             d.Monsters.Add(m);
         }
 
+        /// <summary>Шанс элитной крысы на оверворлде (0.06 — как в Locations.
+        /// SpawnMonsters: редкий «вожак стаи» ради трофейного золота).</summary>
+        private const double EliteRatChance = 0.06;
+
         /// <summary>
         /// Выбор вида лесного моба по биому (python: пул BIOME_MONSTERS,
         /// пересечённый с FOREST_MONSTERS; для диких земель — весь
-        /// FOREST_MONSTERS).
+        /// FOREST_MONSTERS). Крыса с шансом 0.06 спавнится элиткой.
         /// </summary>
         private static void SpawnForestMonster(Dungeon d, Random rng, int x, int y,
             string? biome)
@@ -440,7 +445,9 @@ using System;
                 candidates = ForestMonsters
                     .Where(k => MonsterData.All.ContainsKey(k))
                     .ToArray();
-            SpawnMonster(d, x, y, candidates[rng.Next(candidates.Length)]);
+            string key = candidates[rng.Next(candidates.Length)];
+            bool elite = key == "rat" && rng.NextDouble() < EliteRatChance;
+            SpawnMonster(d, x, y, key, elite);
         }
 
         /// <summary>

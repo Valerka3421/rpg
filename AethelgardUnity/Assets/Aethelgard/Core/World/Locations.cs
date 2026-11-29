@@ -353,6 +353,32 @@ using System;
             }
         }
 
+        /// <summary>
+        /// Записки учёных (лор-квест «Эхо руин») — по одной каждой в Мёртвом
+        /// лесу. НЕ в общий пул ScatterItems: пул даёт лишь шанс, а квест
+        /// должен быть завершаем на любом зерне — раскладываем гарантированно,
+        /// на свободный пол вне дорог/центра/врат.
+        /// </summary>
+        private static void ScatterLoreNotes(Dungeon d, Random rng,
+            string[] notes, HashSet<(int, int)> avoid, HashSet<(int, int)> roads)
+        {
+            foreach (var note in notes)
+            {
+                for (int attempt = 0; attempt < 400; attempt++)
+                {
+                    int x = rng.Next(2, d.W - 2);
+                    int y = rng.Next(2, d.H - 2);
+                    if (d.Tiles[y][x] != Tile.Floor) continue;
+                    if (d.Items.ContainsKey((x, y)) || d.Harvestables.ContainsKey((x, y)))
+                        continue;
+                    if (avoid.Contains((x, y)) || roads.Contains((x, y))) continue;
+                    if (d.Transitions.ContainsKey((x, y))) continue;
+                    d.Items[(x, y)] = note;
+                    break;
+                }
+            }
+        }
+
         private static void ScatterBushes(Dungeon d, Random rng, int count,
             HashSet<(int, int)> avoid)
         {
@@ -368,6 +394,11 @@ using System;
                 placed++;
             }
         }
+
+        /// <summary>Шанс элитной крысы на поверхности: 0.06 — «вожак стаи»
+        /// встречается примерно 1 раз на 17 спавнов крыс: редкость заметная,
+        /// но не мешающая низкоуровневым игрокам (статы элитки ×2).</summary>
+        public const double EliteRatChance = 0.06;
 
         private static void SpawnMonsters(Dungeon d, Random rng, string[] pool,
             int count, HashSet<(int, int)> avoid, (int X, int Y)? minDist = null,
@@ -389,7 +420,10 @@ using System;
                 if (safeZone != null && safeZone(x, y)) continue;
                 string key = pool[rng.Next(pool.Length)];
                 if (!MonsterData.All.ContainsKey(key)) continue;
-                var m = MonsterData.CreateEntity(key, 1);
+                // Элитка — только крысы на поверхности (данжи роллят черепаху
+                // в DungeonGen.SpawnDungeonMonsters): шанс 0.06 на спавн.
+                bool elite = key == "rat" && rng.NextDouble() < EliteRatChance;
+                var m = MonsterData.CreateEntity(key, 1, elite);
                 m.X = x; m.Y = y;
                 d.Monsters.Add(m);
                 spawned++;
@@ -583,6 +617,11 @@ using System;
             var roads = RoadCells(key);
             ScatterItems(d, rng, 22, center,
                 new HashSet<(int, int)>(avoid.Union(roads)), itemPool);
+            // Лор-квест «Эхо руин»: три записки в Мёртвом лесу (по одной).
+            if (key == "dead")
+                ScatterLoreNotes(d, rng,
+                    new[] { "lore_note_1", "lore_note_2", "lore_note_3" },
+                    new HashSet<(int, int)>(avoid), roads);
             int bushes = BiomeBushes.GetValueOrDefault(biome, 26);
             if (bushes > 0)
                 ScatterBushes(d, rng, bushes,
@@ -741,6 +780,31 @@ using System;
             }
             Rules.InitActionTimers(d.Monsters);
             FinalizeRoads(d, "goblin_village");
+
+            // ── Рейд-босс и скупщик: добавляем ПОСЛЕ FinalizeRoads — он
+            // сносит все сущности с дорожных клеток (дорога — x 59..61). ──
+
+            // Король гоблинов (MonsterData "boss_g_5", класс GoblinKing) у
+            // костра: клетка левее костра (60,31), вне дороги. Убийство в
+            // goblin_village даёт 3 трофея/титул (CombatSystem.AwardTrophiesAndRep).
+            const int kingX = GoblinCenter.X - 2, kingY = GoblinCenter.Y - 4;
+            d.Monsters.RemoveAll(m => m.X == kingX && m.Y == kingY);
+            if (d.Tiles[kingY][kingX] == Tile.Wall) d.Tiles[kingY][kingX] = Tile.Floor;
+            var king = MonsterData.CreateEntity("boss_g_5", 1);
+            king.X = kingX;
+            king.Y = kingY;
+            d.Monsters.Add(king);
+
+            // Скупщик Клык (NpcType "fence"): у хижины №2 (x 57..62, y 24..27),
+            // клетка справа от неё (63,27) — пол, не дорога, не врата.
+            const int fenceX = GoblinCenter.X + 3, fenceY = GoblinRect.Y + 5;
+            d.Monsters.RemoveAll(m => m.X == fenceX && m.Y == fenceY);
+            if (d.Tiles[fenceY][fenceX] == Tile.Wall) d.Tiles[fenceY][fenceX] = Tile.Floor;
+            d.Monsters.Add(new Entity(fenceX, fenceY, 10, 10, 0, 0,
+                "Скупщик Клык", 'F', Config.ColMerch, 0)
+            { IsNpc = true, NpcType = "fence" });
+
+            Rules.InitActionTimers(d.Monsters);
             d.Rooms = new List<Room> { new(cx - 2, cy - 2, 5, 5) };
             return d;
         }

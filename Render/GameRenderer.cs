@@ -504,7 +504,7 @@ public class GameRenderer
         int y = AethelgardGame.ScreenH - Config.HudHeight + 10;
         int x = 16;
 
-        // Class + Level + Location
+        // Class + Level + Location (+ титул, если заработан)
         string loc = game.WorldMode == "dungeon"
             ? $"Подземелье {game.Depth}/{Config.MaxDepth}"
             : game.CurrentMap.LocationKey != null
@@ -512,7 +512,8 @@ public class GameRenderer
                 : "Открытый мир";
         if (game.WorldMode != "dungeon" && game.CurrentMap.LocationKey == null)
             loc = "Город Этельгард";
-        _sb.DrawString(_font, $"{player.ClassName}  Lv.{player.Level}  [{loc}]",
+        string titlePart = string.IsNullOrEmpty(player.Title) ? "" : $" «{player.Title}»";
+        _sb.DrawString(_font, $"{player.ClassName}{titlePart}  Lv.{player.Level}  [{loc}]",
             new Vector2(x, y), Config.ColText);
         y += 20;
 

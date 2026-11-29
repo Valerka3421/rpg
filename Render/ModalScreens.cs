@@ -29,12 +29,17 @@ public abstract class ModalScreenBase
 }
 
 /// <summary>
-/// Экран крафта: вкладки веток (all + 3), список рецептов с тултипами
-/// (материалы, что получится), партия [–], мини-игра точности (Space)
-/// и качество +N (parity с craft_controller.py).
+/// Экран крафта: вкладки веток (all + 3 + «Ветки»), список рецептов с
+/// тултипами (материалы, что получится), партия [–], мини-игра точности
+/// (Space) и качество +N (parity с craft_controller.py). Вкладка «Ветки» —
+/// узлы ремесленных веток: уровень/XP ветки и статус узлов.
 /// </summary>
 public class CraftScreen : ModalScreenBase
 {
+    // Секция «Ветки» — локальное состояние экрана (в GameController не хранится)
+    private bool _branches;
+    private int _branchSel;
+
     public CraftScreen(GraphicsDevice device, SpriteBatch sb) : base(device, sb) { }
 
     public void Draw(GameController game, MouseState mouse)
@@ -44,18 +49,37 @@ public class CraftScreen : ModalScreenBase
         var panel = new Rectangle(210, 60, 1500, 840);
         K.Panel(panel);
 
-        // ── Шапка: заголовок + вкладки веток ──
+        // ── Шапка: заголовок + вкладки веток (+ «Ветки») ──
         K.Text("КРАФТ", new Vector2(panel.X + 24, panel.Y + 16),
             UiKit.Theme.GoldBright, 2);
 
         var tabs = RecipeData.CraftTabs;
-        string[] labels = tabs.Select(t => t.Name).ToArray();
-        int clicked = K.Tabs(panel.X + 170, panel.Y + 14, labels, game.CraftTab, 140);
-        if (clicked >= 0 && clicked != game.CraftTab)
-            game.CraftTab = clicked;
+        string[] labels = tabs.Select(t => t.Name).Append("Ветки").ToArray();
+        int clicked = K.Tabs(panel.X + 170, panel.Y + 14, labels,
+            _branches ? labels.Length - 1 : game.CraftTab, 140);
+        if (clicked >= 0)
+        {
+            if (clicked == labels.Length - 1)
+                _branches = true;
+            else
+            {
+                game.CraftTab = clicked;
+                _branches = false;
+            }
+        }
 
         // Информация о ветке и партии — под вкладками
         int y = panel.Y + 14 + UiKit.TabH + 10;
+
+        // ── Секция «Ветки»: узлы ремесленных веток ──
+        if (_branches && !game.MinigameActive)
+        {
+            DrawBranches(game, panel);
+            K.End();
+            K.EndInputFrame();
+            return;
+        }
+
         K.Text($"Партия: {game.CraftQty}  ([ / ])   Ветка: {CraftBranchInfo(game)}",
             new Vector2(panel.X + 24, y), UiKit.Theme.TextDim, 4, shadow: false);
         y += 30;
@@ -247,6 +271,114 @@ public class CraftScreen : ModalScreenBase
         K.Text("Space: остановить   Esc: отмена",
             new Vector2(panel.X + 40, y + 24), UiKit.Theme.TextMuted, 4, shadow: false);
     }
+
+    /// <summary>
+    /// Секция «Ветки»: 3 ремесленные ветки — суб-вкладки, уровень и
+    /// XP-прогресс ветки (кривая RecipeData.SkillXpToNext, значения из
+    /// Player.CraftLevels/CraftXp) и 8 узлов каждой ветки: требование по
+    /// уровню ветки, эффект, кнопка «Изучить»/галка (py _skills.py: узлы
+    /// открываются уровнем ветки, очки не тратятся).
+    /// </summary>
+    private void DrawBranches(GameController game, Rectangle panel)
+    {
+        var p = game.Player;
+        var tabs = RecipeData.CraftTabs;
+        if (_branchSel >= tabs.Length) _branchSel = 0;
+        string branchKey = tabs[_branchSel].Key;
+        if (!SkillTree.CraftBranches.TryGetValue(branchKey, out var branch))
+            return;
+        int lvl = p.CraftLevels.GetValueOrDefault(branchKey, 1);
+        int xp = p.CraftXp.GetValueOrDefault(branchKey, 0);
+        int xpNext = RecipeData.SkillXpToNext(lvl);
+
+        int y = panel.Y + 14 + UiKit.TabH + 10;
+
+        // Суб-вкладки веток
+        string[] subLabels = tabs.Select(t => t.Name).ToArray();
+        int sub = K.Tabs(panel.X + 24, y, subLabels, _branchSel, 150);
+        if (sub >= 0) _branchSel = sub;
+        y += UiKit.TabH + UiKit.Gap;
+
+        // Шапка ветки: имя, описание, уровень/XP, бонус качества (py _craft.py
+        // показывает «качество +N» от узлов ветки в шапке крафта)
+        K.Text($"{branch.Name} — уровень {lvl}/25",
+            new Vector2(panel.X + 24, y), UiKit.Theme.GoldBright, 2);
+        y += 36;
+        int qBonus = SkillTree.CraftQualityBonus(p);
+        string header = $"{branch.Desc}   Опыт: {xp}/{xpNext}";
+        if (qBonus > 0) header += $"   качество +{qBonus}";
+        K.Text(header, new Vector2(panel.X + 24, y),
+            UiKit.Theme.TextDim, 4, shadow: false);
+        y += 22;
+        K.Bar(panel.X + 24, y, panel.Width - 48, 14,
+            xpNext > 0 ? (double)xp / xpNext : 0, UiKit.Theme.Xp);
+        y += 24;
+
+        // Узлы ветки: требование по уровню ветки, эффект, «Изучить»/галка
+        var nodes = SkillTree.CraftTreeFor(p, branchKey);
+        for (int i = 0; i < nodes.Count; i++)
+        {
+            var (node, key, unlocked, learned) = nodes[i];
+            var rowRect = new Rectangle(panel.X + 20, y, panel.Width - 40, 56);
+            bool hot = K.Hoverable(rowRect);
+            Color bg = learned ? new Color(30, 42, 28, 140)
+                     : unlocked ? (hot ? UiKit.Theme.BgSlotHot : new Color(30, 35, 25, 140))
+                     : UiKit.Theme.BgSlot;
+            FillRect(rowRect, bg);
+            FrameRect(rowRect, learned ? UiKit.Theme.Xp
+                : hot ? new Color(UiKit.Theme.Gold, 150) : UiKit.Theme.BorderSoft);
+            FillRect(new Rectangle(rowRect.X, rowRect.Y, 3, rowRect.Height),
+                learned ? UiKit.Theme.Xp : unlocked ? UiKit.Theme.Gold
+                    : UiKit.Theme.TextMuted);
+
+            K.Text(node.Name, new Vector2(rowRect.X + 14, rowRect.Y + 4),
+                learned ? UiKit.Theme.Xp
+                    : unlocked ? UiKit.Theme.Text : UiKit.Theme.TextMuted, 3);
+            string eff = node.Effects.Count > 0
+                ? SkillTree.DescribeEffects(node.Effects)
+                : "Новый уровень ветки.";
+            K.Text(eff, new Vector2(rowRect.X + 14, rowRect.Y + 30),
+                UiKit.Theme.TextDim, 4, shadow: false);
+
+            string lvlText = $"Ур. {node.Level}";
+            K.Text(lvlText, new Vector2(rowRect.Right - 356, rowRect.Y + 8),
+                unlocked ? UiKit.Theme.Gold : UiKit.Theme.Danger, 4, shadow: false);
+
+            // Статус: выучено — галка, доступно — «Изучить» (SkillTree.CraftLearn),
+            // закрыто — уровень ветки, на котором откроется
+            var btnRect = new Rectangle(rowRect.Right - 254, rowRect.Y + 10, 240, 36);
+            if (learned)
+                K.TextCentered("✓ Изучено", btnRect, UiKit.Theme.Xp, 4, shadow: false);
+            else if (unlocked && K.Button(btnRect, "Изучить", state: 1, size: 4))
+            {
+                var (_, msg) = SkillTree.CraftLearn(p, branchKey, i);
+                game.ShowMessage(msg);
+            }
+            else if (!unlocked)
+                K.TextCentered($"откроется на {node.Level}", btnRect,
+                    UiKit.Theme.TextMuted, 4, shadow: false);
+
+            // Тултип узла: эффект и статус
+            if (K.Hoverable(rowRect))
+            {
+                K.Tooltip(rowRect, node.Name, new List<(string, Color)>
+                {
+                    (eff, UiKit.Theme.Text),
+                    (learned ? "✓ Изучено"
+                        : unlocked ? "Доступно — эффект уже действует от уровня ветки"
+                        : $"Откроется на {node.Level} уровне ветки",
+                        learned ? UiKit.Theme.Xp
+                        : unlocked ? UiKit.Theme.Gold : UiKit.Theme.TextDim),
+                });
+            }
+
+            y += rowRect.Height + 4;
+        }
+
+        K.Text("Узлы открываются уровнем ветки · «Изучить» отмечает узел (очки не тратятся)",
+            new Vector2(panel.X + 24, panel.Bottom - 36),
+            UiKit.Theme.TextMuted, 4, shadow: false);
+    }
 }
 
 /// <summary>
@@ -369,7 +501,7 @@ public class StatsScreen : ModalScreenBase
         }
         y = skillRect.Bottom + 6;
 
-        K.Text($"Убийств: {game.KillsTotal}   Крафт: {game.ItemsCrafted}   Квестов: {game.QuestsDone}",
+        K.Text($"Убийств: {game.KillsTotal}   Крафт: {game.ItemsCrafted}   Квестов: {game.QuestsDone}   Трофеи: {p.Trophies}",
             new Vector2(panel.X + 24, y), UiKit.Theme.TextDim, 4, shadow: false);
         K.Text("Enter/1–6: вложить очко   C/Esc: выход",
             new Vector2(panel.X + 24, panel.Bottom - 30),

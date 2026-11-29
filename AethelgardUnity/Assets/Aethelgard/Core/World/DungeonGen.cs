@@ -266,11 +266,17 @@ using System;
             d.Monsters.Add(board);
         }
     
+        /// <summary>Шанс элитной черепахи на этаже (DungeonGen): 0.06 ≈ редкий
+        /// «вау-момент» (~1 бой из 17 спавнов), источник черепашьего панциря
+        /// для панцирной кирасы. Начиная с глубины 2 — на 1 этаже игрок слишком
+        /// слаб для двойных статов элитки.</summary>
+        public const double EliteTurtleChance = 0.06;
+
         private static void SpawnDungeonMonsters(Dungeon d, int depth, List<Room> rooms, Random rng)
         {
             var pool = MonsterData.PoolForDepth(depth);
             int monsterCount = Math.Min(15, 4 + depth);
-    
+
             var floorCells = new List<(int, int)>();
             foreach (var room in rooms.Skip(1)) // skip entry room
             {
@@ -279,26 +285,44 @@ using System;
                         if (d.Tiles[y][x] == Tile.Floor && d.MonsterAt(x, y) == null)
                             floorCells.Add((x, y));
             }
-    
+
             // Shuffle and pick
             for (int i = floorCells.Count - 1; i > 0; i--)
             {
                 int j = rng.Next(i + 1);
                 (floorCells[i], floorCells[j]) = (floorCells[j], floorCells[i]);
             }
-    
+
             int spawned = 0;
             foreach (var (x, y) in floorCells)
             {
                 if (spawned >= monsterCount) break;
-                string key = pool[rng.Next(pool.Length)];
-                var m = MonsterData.CreateEntity(key, depth);
-                m.X = x; m.Y = y;
+                var m = SpawnDungeonOrEliteTurtle(d, depth, pool, rng, x, y);
+                if (m == null) continue; // клетку заняла элитка (не расходует слот)
                 d.Monsters.Add(m);
                 spawned++;
             }
-    
+
             Rules.InitActionTimers(d.Monsters);
+        }
+
+        /// <summary>
+        /// Монстр этажа: с шансом EliteTurtleChance (глубина ≥ 2) вместо
+        /// обычного спавнится элитная черепаха (черепаха OverworldOnly и в
+        /// пул этажа не попадает — поэтому отдельный ролл поверх пула).
+        /// </summary>
+        private static Entity? SpawnDungeonOrEliteTurtle(Dungeon d, int depth,
+            string[] pool, Random rng, int x, int y)
+        {
+            if (depth >= 2 && rng.NextDouble() < EliteTurtleChance)
+            {
+                var elite = MonsterData.CreateEntity("turtle", depth, elite: true);
+                elite.X = x; elite.Y = y;
+                d.Monsters.Add(elite);
+                return null; // клетка занята элиткой — обычного моба сюда не сажаем
+            }
+            string key = pool[rng.Next(pool.Length)];
+            return MonsterData.CreateEntity(key, depth);
         }
     
         private static void PlaceChests(Dungeon d, int depth, List<Room> rooms, Random rng)

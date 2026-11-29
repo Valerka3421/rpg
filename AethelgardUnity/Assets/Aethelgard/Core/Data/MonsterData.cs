@@ -185,8 +185,10 @@ using System;
         /// <summary>
         /// Создать масштабированного монстра/босса. Делегирует фабрике видов
         /// MonsterFactory (каждый вид — отдельный класс со своим Spawn).
+        /// elite=true — элитная особь: усиление применяется ПОСЛЕ Spawn
+        /// (InitFromDef перезаписывает статы), поверх масштаба глубины.
         /// </summary>
-        public static Entity CreateEntity(string key, int depth)
+        public static Entity CreateEntity(string key, int depth, bool elite = false)
         {
             if (!All.ContainsKey(key))
                 throw new ArgumentException($"Unknown monster: {key}");
@@ -194,6 +196,7 @@ using System;
                 ?? throw new ArgumentException($"No species class for monster: {key}");
             var list = new List<Entity>();
             monster.Spawn(depth, list);
+            if (elite) MonsterFactory.ApplyElite(monster);
             return monster;
         }
     }

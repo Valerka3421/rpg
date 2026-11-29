@@ -84,13 +84,13 @@ using Aethelgard.Render;
 
         private int CraftBranchLevel(Player p)
         {
-            var branches = SkillTree.CraftBranches;
             if (_game.SkillTab < 1) return 0;
             var keys = RecipeData.CraftTabs;
             if (_game.SkillTab - 1 >= keys.Length) return 0;
             string key = keys[_game.SkillTab - 1].Key;
-            var br = branches.GetValueOrDefault(key);
-            return br?.Level ?? 1;
+            // Уровень ветки живёт у игрока (Player.CraftLevels), а не в
+            // статических данных SkillTree.CraftBranches
+            return p.CraftLevels.GetValueOrDefault(key, 1);
         }
 
         private void Rebuild(Player p)
@@ -355,9 +355,11 @@ using Aethelgard.Render;
             if (tab >= tabs.Length) return;
             var br = branches.GetValueOrDefault(tabs[tab].Key);
             if (br == null) return;
-            int lvl = br.Level;
-            int xp = br.Xp;
-            int xpNext = Math.Max(1, br.XpNext);
+            // Уровень/XP ветки — у игрока (Player.CraftLevels/CraftXp),
+            // кривая опыта — RecipeData.SkillXpToNext (26·lvl^1.28)
+            int lvl = p.CraftLevels.GetValueOrDefault(tabs[tab].Key, 1);
+            int xp = p.CraftXp.GetValueOrDefault(tabs[tab].Key, 0);
+            int xpNext = RecipeData.SkillXpToNext(lvl);
 
             var accent = _t.GoldSoft;
 

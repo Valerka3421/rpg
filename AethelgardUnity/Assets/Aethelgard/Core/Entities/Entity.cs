@@ -24,6 +24,13 @@ using Microsoft.Xna.Framework;
     {
         /// <summary>Ключ монстра в таблице данных (например "rat", "boss_goblin_king").</summary>
         public string MonsterKey = "";
+
+        /// <summary>
+        /// Элитная особь (статы ×2, золото ×3): флаг ставит MonsterFactory.ApplyElite
+        /// в момент спавна. По нему CombatSystem выдаёт бонусное золото и
+        /// гарантированный дроп (панцирь элитной черепахи).
+        /// </summary>
+        public bool Elite;
     
         /// <summary>Базовые статы на момент спавна — для корректного
         /// масштабирования под размер отряда без накопления множителей.</summary>

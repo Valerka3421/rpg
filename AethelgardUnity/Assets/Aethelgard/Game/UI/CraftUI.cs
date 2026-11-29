@@ -35,6 +35,12 @@ using Aethelgard.Runtime;
         private string _sig = "";
         private (int craftIdx, bool close)? _pending;
 
+        // Секция «Ветки» — состояние только этого экрана (в GameController
+        // не хранится): вкладка, выбранная ветка, узел к изучению.
+        private bool _branchesMode;
+        private int _branchSel;
+        private string? _pendingLearn;   // «<ветка>:<индекс>» — узел к изучению
+
         public CraftUI(UIManager ui)
         {
             _ui = ui;
@@ -51,8 +57,26 @@ using Aethelgard.Runtime;
 
         public void Draw(float dt, XnaMouse mouse, XnaMouse prevMouse)
         {
+            if (_game.Player == null) return;
+            // Мини-игра важнее: при активном молоте показываем список рецептов
+            if (_branchesMode && _game.MinigameActive)
+            {
+                _branchesMode = false;
+                _sig = "";
+            }
+
             var list = _game.CraftableList();
-            string sig = $"{_game.CraftTab}|{_game.CraftPage}|{_game.CraftQty}|{list.Count}|{_game.MinigameActive}";
+            string sig = $"{_game.CraftTab}|{_game.CraftPage}|{_game.CraftQty}|{list.Count}|{_game.MinigameActive}" +
+                         $"|{_branchesMode}|{_branchSel}";
+            if (_branchesMode)
+            {
+                // Живой прогресс ветки (Player.CraftLevels/CraftXp) и отметки узлов
+                var craftTabs = RecipeData.CraftTabs;
+                string bk = craftTabs[Math.Min(_branchSel, craftTabs.Length - 1)].Key;
+                sig += $"|{_game.Player.CraftLevels.GetValueOrDefault(bk, 1)}" +
+                       $"|{_game.Player.CraftXp.GetValueOrDefault(bk, 0)}" +
+                       $"|{_game.Player.CraftNodes.Count}";
+            }
             if (sig != _sig)
             {
                 _sig = sig;
@@ -71,6 +95,21 @@ using Aethelgard.Runtime;
                 bool enter = keys.IsKeyDown(Microsoft.Xna.Framework.Input.Keys.Enter) &&
                              !prevKeys.IsKeyDown(Microsoft.Xna.Framework.Input.Keys.Enter);
                 if (space || enter) _game.FinishMinigame();
+            }
+
+            if (_pendingLearn != null)
+            {
+                // Изучение узла ветки: SkillTree.CraftLearn проверяет уровень
+                // ветки и отмечает узел; сообщение — как в py activate()
+                string key = _pendingLearn;
+                _pendingLearn = null;
+                int colon = key.IndexOf(':');
+                if (colon > 0 && int.TryParse(key[(colon + 1)..], out int idx))
+                {
+                    var (_, msg) = SkillTree.CraftLearn(_game.Player, key[..colon], idx);
+                    _game.ShowMessage(msg);
+                }
+                _sig = "";
             }
 
             if (_pending != null)
@@ -98,23 +137,51 @@ using Aethelgard.Runtime;
             UiKit.CloseButton(parent, 1200 - 10, 10, () => _pending = (-1, true), _t);
 
             // Табы ремёсел (28px, активный с золотой рамкой — _craft.py)
+            // + вкладка «ВЕТКИ» — секция узлов ремесленных веток
             var tabs = RecipeData.CraftTabs;
             int tx = 60;
             for (int i = 0; i < tabs.Length; i++)
             {
                 int idx = i;
-                bool active = _game.CraftTab == i;
+                bool active = !_branchesMode && _game.CraftTab == i;
                 var tab = UiKit.Node("Tab" + i, null);
-                UiKit.Place(tab, parent, tx, 84, 280, 28);
+                UiKit.Place(tab, parent, tx, 84, 270, 28);
                 UiKit.Img(tab, active ? UITheme.C(66, 54, 38) : _t.SlotFill);
                 UiKit.Frame((RectTransform)tab.transform,
                     active ? _t.Gold : _t.PanelBorder, 1);
                 var tabBtn = tab.AddComponent<Button>();
                 tabBtn.targetGraphic = tab.GetComponent<Image>();
-                tabBtn.onClick.AddListener(() => { _game.CraftTab = idx; _game.CraftPage = 0; _sig = ""; });
-                UiKit.Label(tab.transform, 0, 0, 280, 28, tabs[i].Name, _t.SmallSize,
+                tabBtn.onClick.AddListener(() =>
+                {
+                    _game.CraftTab = idx;
+                    _game.CraftPage = 0;
+                    _branchesMode = false;
+                    _sig = "";
+                });
+                UiKit.Label(tab.transform, 0, 0, 270, 28, tabs[i].Name, _t.SmallSize,
                     active ? _t.Gold : _t.TextDim, _t, TextAnchor.MiddleCenter, "TabT");
-                tx += 300;
+                tx += 280;
+            }
+
+            // Вкладка «Ветки»: дерево узлов выбранной ремесленной ветки
+            {
+                var tab = UiKit.Node("TabBranches", null);
+                UiKit.Place(tab, parent, tx, 84, 270, 28);
+                UiKit.Img(tab, _branchesMode ? UITheme.C(66, 54, 38) : _t.SlotFill);
+                UiKit.Frame((RectTransform)tab.transform,
+                    _branchesMode ? _t.Gold : _t.PanelBorder, 1);
+                var tabBtn = tab.AddComponent<Button>();
+                tabBtn.targetGraphic = tab.GetComponent<Image>();
+                tabBtn.onClick.AddListener(() => { _branchesMode = true; _sig = ""; });
+                UiKit.Label(tab.transform, 0, 0, 270, 28, "ВЕТКИ", _t.SmallSize,
+                    _branchesMode ? _t.Gold : _t.TextDim, _t,
+                    TextAnchor.MiddleCenter, "TabT");
+            }
+
+            if (_branchesMode)
+            {
+                DrawBranches(parent);
+                return;
             }
 
             // Рецепты — 5 строк
@@ -167,6 +234,98 @@ using Aethelgard.Runtime;
                 _game.MinigamePos is > 0.25f and < 0.75f ? _t.Crit : _t.HpCrit;
             if (_mgHint != null)
                 _mgHint.text = $"Точность позиции: {_game.MinigamePos:F2} — жми ПРОБЕЛ в зелёной зоне";
+        }
+
+        // ── Секция «Ветки»: узлы ремесленных веток (py CRAFT_TREES/_skills.py) ──
+
+        private void DrawBranches(Transform parent)
+        {
+            var p = _game.Player;
+            var tabs = RecipeData.CraftTabs;
+            if (_branchSel >= tabs.Length) _branchSel = 0;
+            string branchKey = tabs[_branchSel].Key;
+            var br = SkillTree.CraftBranches.GetValueOrDefault(branchKey);
+            if (br == null) return;
+            // Уровень и XP ветки живут в Player.CraftLevels/CraftXp
+            // (наполняется Rules.AddCraftXp), кривая — RecipeData.SkillXpToNext
+            int lvl = p.CraftLevels.GetValueOrDefault(branchKey, 1);
+            int xp = p.CraftXp.GetValueOrDefault(branchKey, 0);
+            int xpNext = RecipeData.SkillXpToNext(lvl);
+
+            // Суб-вкладки веток — тот же стиль, что у табов ремёсел
+            int bx = 60;
+            for (int i = 0; i < tabs.Length; i++)
+            {
+                int idx = i;
+                bool active = _branchSel == i;
+                var tab = UiKit.Node("BrTab" + i, null);
+                UiKit.Place(tab, parent, bx, 140, 360, 30);
+                UiKit.Img(tab, active ? UITheme.C(66, 54, 38) : _t.SlotFill);
+                UiKit.Frame((RectTransform)tab.transform,
+                    active ? _t.Gold : _t.PanelBorder, 1);
+                var tabBtn = tab.AddComponent<Button>();
+                tabBtn.targetGraphic = tab.GetComponent<Image>();
+                tabBtn.onClick.AddListener(() => { _branchSel = idx; _sig = ""; });
+                UiKit.Label(tab.transform, 0, 0, 360, 30, tabs[i].Name, _t.SmallSize,
+                    active ? _t.Gold : _t.TextDim, _t, TextAnchor.MiddleCenter, "BrTabT");
+                bx += 370;
+            }
+
+            // Шапка ветки: имя, описание, уровень, XP-прогресс, бонус качества
+            UiKit.Label(parent, 60, 186, 1080, 30, br.Name.ToUpperInvariant(),
+                _t.H2Size, _t.Title, _t, TextAnchor.UpperLeft, "BrName");
+            int qBonus = SkillTree.CraftQualityBonus(p);
+            UiKit.Label(parent, 60, 220, 1080, 22,
+                $"{br.Desc}   ·   УР. {lvl} / 25 · {xp}/{xpNext} XP" +
+                (qBonus > 0 ? $"   ·   качество +{qBonus}" : ""),
+                _t.SmallSize, _t.TextDim, _t, TextAnchor.UpperLeft, "BrDesc");
+            var xpBar = UiKit.Bar(parent, 60, 250, 1080, 20, _t, _t.ProgressCraft);
+            xpBar.fill.rectTransform.anchorMax =
+                new Vector2(Mathf.Clamp01((float)xp / Math.Max(1, xpNext)), 1f);
+            xpBar.overlay.text = $"{xp}/{xpNext} XP";
+
+            // Узлы ветки: уровень требования, эффект, «Изучить» или галка
+            var nodes = SkillTree.CraftTreeFor(p, branchKey);
+            int y = 292;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                var (node, key, unlocked, learned) = nodes[i];
+                var row = UiKit.Panel(parent, 40, y, 1120, 66, _t, "CNode" + i);
+                UiKit.Solid(row.transform, 0, 0, 6, 66,
+                    learned ? _t.Heal : unlocked ? _t.Gold : _t.PanelBorderDark,
+                    "Stripe");
+                UiKit.Label(row.transform, 20, 6, 600, 24, node.Name, _t.BodySize,
+                    learned ? _t.Heal : unlocked ? _t.Text : _t.TextMuted, _t,
+                    TextAnchor.UpperLeft, "CNodeName" + i);
+                string eff = node.Effects.Count > 0
+                    ? SkillTree.DescribeEffects(node.Effects)
+                    : "Новый уровень ветки.";
+                UiKit.Label(row.transform, 20, 34, 800, 22, eff, _t.TinySize,
+                    _t.TextDim, _t, TextAnchor.UpperLeft, "CNodeEff" + i);
+                UiKit.Label(row.transform, 640, 6, 200, 24, $"Ур. {node.Level}",
+                    _t.SmallSize, unlocked ? _t.Gold : _t.HpCrit, _t,
+                    TextAnchor.UpperLeft, "CNodeLvl" + i);
+                if (learned)
+                {
+                    UiKit.Label(row.transform, 850, 16, 250, 30, "✓ ИЗУЧЕНО",
+                        _t.SmallSize, _t.Heal, _t, TextAnchor.MiddleCenter,
+                        "CNodeDone" + i);
+                }
+                else if (unlocked)
+                {
+                    // py: узел открывается уровнем ветки, очки не тратятся
+                    var btn = UiKit.WidgetButton(row.transform, 850, 14, 250, 38,
+                        "Изучить", _t.SmallSize, _t);
+                    btn.onClick.AddListener(() => _pendingLearn = key);
+                }
+                else
+                {
+                    UiKit.Label(row.transform, 850, 16, 250, 30,
+                        $"Откроется на {node.Level} ур. ветки", _t.TinySize,
+                        _t.TextMuted, _t, TextAnchor.MiddleCenter, "CNodeLock" + i);
+                }
+                y += 72;
+            }
         }
     }
 }

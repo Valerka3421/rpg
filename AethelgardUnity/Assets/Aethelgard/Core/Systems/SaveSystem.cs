@@ -113,7 +113,16 @@ using System;
             public List<string?> Hotbar { get; set; } = new();
             public Dictionary<string, int> CraftLevels { get; set; } = new();
             public Dictionary<string, int> CraftXp { get; set; } = new();
+            // Выученные узлы ремесленных веток («<ветка>:<индекс>»);
+            // дефолт — пустой список, старые сейвы без поля читаются как раньше
+            public List<string> CraftNodes { get; set; } = new();
             public Dictionary<string, int> Statuses { get; set; } = new();
+            // Трофеи/титулы/репутация: дефолты (0/пусто) — старые сейвы
+            // без этих полей читаются как раньше, ничего не ломается.
+            public int Trophies { get; set; }
+            public List<string> BossTrophies { get; set; } = new();
+            public string Title { get; set; } = "";
+            public int GoblinRep { get; set; }
         }
     
         public sealed class WorldData
@@ -209,6 +218,9 @@ using System;
             public bool Boss { get; set; }
             public bool Immortal { get; set; }
             public bool IsNpc { get; set; }
+            // Флаг элитки: статы ×2/золото ×3 уже в сохранённых числах, но
+            // по флагу работают бонусное золото и гарантированный панцирь
+            public bool Elite { get; set; }
             public string? Ability { get; set; }
             public string? NpcType { get; set; }
             public Dictionary<string, int> Statuses { get; set; } = new();
@@ -443,7 +455,12 @@ using System;
                     p.Quickbar[i] = pd.Hotbar[i];
                 p.CraftLevels = new Dictionary<string, int>(pd.CraftLevels);
                 p.CraftXp = new Dictionary<string, int>(pd.CraftXp);
+                p.CraftNodes = new HashSet<string>(pd.CraftNodes ?? new List<string>());
                 p.Statuses = new Dictionary<string, int>(pd.Statuses);
+                p.Trophies = pd.Trophies;
+                p.BossTrophies = new HashSet<string>(pd.BossTrophies);
+                p.Title = pd.Title ?? "";
+                p.GoblinRep = pd.GoblinRep;
                 p.Recalc();
     
                 // Restore floor cache
@@ -520,7 +537,12 @@ using System;
                 Hotbar = p.Quickbar.ToList(),
                 CraftLevels = new Dictionary<string, int>(p.CraftLevels),
                 CraftXp = new Dictionary<string, int>(p.CraftXp),
+                CraftNodes = p.CraftNodes.ToList(),
                 Statuses = new Dictionary<string, int>(p.Statuses),
+                Trophies = p.Trophies,
+                BossTrophies = p.BossTrophies.ToList(),
+                Title = p.Title,
+                GoblinRep = p.GoblinRep,
             };
         }
     
@@ -563,6 +585,7 @@ using System;
                     Color = $"{m.Color.R},{m.Color.G},{m.Color.B}",
                     XpValue = m.XpValue,
                     Boss = m.Boss, Immortal = m.Immortal, IsNpc = m.IsNpc,
+                    Elite = m.Elite,
                     Ability = m.Ability, NpcType = m.NpcType,
                     Statuses = new Dictionary<string, int>(m.Statuses),
                 });
@@ -658,6 +681,7 @@ using System;
                         Immortal = m.Immortal,
                         IsNpc = m.IsNpc,
                         NpcType = m.NpcType,
+                        Elite = m.Elite,
                     };
                     foreach (var (k, v) in m.Statuses) e.Statuses[k] = v;
                     d.Monsters.Add(e);

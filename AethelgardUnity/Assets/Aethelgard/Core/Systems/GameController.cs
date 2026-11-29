@@ -929,7 +929,9 @@ using System;
             return Math.Max(1, (n + Config.ShopPageSize - 1) / Config.ShopPageSize);
         }
 
-        /// <summary>Сток текущего магазина (городской NPC или торговец подземелья).</summary>
+        /// <summary>Сток текущего магазина (городской NPC или торговец подземелья).
+        /// «fence» — Скупщик Клык из Деревни гоблинов: цены зависят от репутации
+        /// игрока (скидка 0/5/10/15% по порогам 10/25/50).</summary>
         public List<RecipeData.ShopEntry> CurrentShopStock()
         {
             if (DungeonShopMode)
@@ -940,7 +942,9 @@ using System;
                 return map.MerchantStock;
             }
             var list = new List<RecipeData.ShopEntry>();
-            if (ActiveShopNpc != null)
+            if (ActiveShopNpc == "fence")
+                list = CityData.GetFenceStock(CityData.FenceDiscountPercent(Player.GoblinRep));
+            else if (ActiveShopNpc != null)
                 list = ShopSystem.CityStock(ActiveShopNpc);
             return list;
         }
@@ -2636,6 +2640,13 @@ using System;
                 {
                     var def = QuestData.Get(key);
                     QuestsDone++;
+                    // «Эхо руин»: +1 трофей за лор-квест (золото/чертёж/XP —
+                    // внутри QuestLog.TurnIn, трофеи живут только на Player).
+                    if (key == "ruins_echo")
+                    {
+                        Player.Trophies++;
+                        ShowMessage("Старейшина: «Эхо руин умолкло. Ты — часть новой истории города».");
+                    }
                     ShowMessage($"Задание выполнено: {def?.Name}! (+{def?.RewardGold} золота, +{def?.RewardXp} опыта)");
                 }
                 return;
@@ -2696,6 +2707,23 @@ using System;
                 DungeonShopMode = true;
                 ShopSubMode = "buy";
                 ShopPage = 0;
+                ScreenMode = Screens.Shop;
+                return;
+            }
+
+            if (npc.NpcType == "fence")
+            {
+                // Скупщик Клык (Деревня гоблинов): репутация задаёт скидку
+                // 0/5/10/15% по порогам 10/25/50. Скидку показываем репликой
+                // вместо диалогового экрана (магазин открывается сразу) и
+                // дублируем в шапке магазина.
+                int discount = CityData.FenceDiscountPercent(Player.GoblinRep);
+                DungeonShopMode = false;
+                ActiveShopNpc = "fence";
+                ShopSubMode = "buy";
+                ShopPage = 0;
+                ShowMessage($"Скупщик Клык: «Слышал о тебе. Убито гоблинов в деревне: " +
+                    $"{Player.GoblinRep} — твоя скидка {discount}%».");
                 ScreenMode = Screens.Shop;
                 return;
             }

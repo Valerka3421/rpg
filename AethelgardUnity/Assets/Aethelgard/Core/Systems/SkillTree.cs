@@ -717,19 +717,19 @@ using System;
 
         /// <summary>
         /// Add crafting XP to a branch and level up if enough.
+        /// Кривая — RecipeData.SkillXpToNext (26·lvl^1.28), как в py
+        /// skills.gain_craft_xp; живой путь начисления — Rules.AddCraftXp.
         /// </summary>
         public static void AddCraftXp(Player player, string branchKey, int xp)
         {
+            if (!CraftBranches.ContainsKey(branchKey)) return;
             int currentLevel = player.CraftLevels.GetValueOrDefault(branchKey, 1);
             int currentXp = player.CraftXp.GetValueOrDefault(branchKey, 0);
             currentXp += xp;
 
-            var branch = CraftBranches.GetValueOrDefault(branchKey);
-            if (branch == null) return;
-
-            while (currentLevel < 25)
+            while (currentLevel < Config.SkillCap)
             {
-                int need = branch.XpNext * currentLevel;
+                int need = RecipeData.SkillXpToNext(currentLevel);
                 if (currentXp >= need)
                 {
                     currentXp -= need;
@@ -740,6 +740,80 @@ using System;
 
             player.CraftLevels[branchKey] = currentLevel;
             player.CraftXp[branchKey] = currentXp;
+        }
+
+        // ── Узлы ремесленных веток (python-final CRAFT_TREES) ──
+        // В py узлы веток не покупаются: они открываются сами, когда уровень
+        // ветки достигает node['level'], и их craft_quality суммируется в
+        // aggregate() (см. выше). CraftLearn/CraftNodes — надстройка для UI:
+        // «изучение» фиксирует узел в Player.CraftNodes (галка в интерфейсе),
+        // требование то же — уровень ветки; очки навыков не тратятся
+        // (py learn_node отклоняет узлы с node['tab'] — ремесленные).
+
+        /// <summary>Ключ узла ветки «<ветка>:<индекс>» (py f'{tab}:{i}').</summary>
+        public static string CraftNodeKey(string branchKey, int nodeIdx) =>
+            $"{branchKey}:{nodeIdx}";
+
+        /// <summary>Узлы ветки с состоянием для UI: Unlocked — уровень ветки
+        /// достиг требуемого, Learned — узел отмечен в Player.CraftNodes
+        /// (py _skills.py: state = 'learned' if unlocked else 'level').</summary>
+        public static List<(CraftNode Node, string Key, bool Unlocked, bool Learned)>
+            CraftTreeFor(Player player, string branchKey)
+        {
+            var result = new List<(CraftNode, string, bool, bool)>();
+            var branch = CraftBranches.GetValueOrDefault(branchKey);
+            if (branch == null) return result;
+            int level = player.CraftLevels.GetValueOrDefault(branchKey, 1);
+            for (int i = 0; i < branch.Nodes.Length; i++)
+            {
+                var node = branch.Nodes[i];
+                string key = CraftNodeKey(branchKey, i);
+                result.Add((node, key, level >= node.Level,
+                    player.CraftNodes.Contains(key)));
+            }
+            return result;
+        }
+
+        /// <summary>Изучить узел ветки. Требование — уровень ветки ≥ уровня
+        /// узла (py: узлы открываются уровнем ветки, очки не тратятся).
+        /// Возвращает (успех, сообщение для UI); сообщения повторяют
+        /// py skills_controller.activate/learn_node.</summary>
+        public static (bool Ok, string Message) CraftLearn(
+            Player player, string branchKey, int nodeIdx)
+        {
+            var branch = CraftBranches.GetValueOrDefault(branchKey);
+            if (branch == null || nodeIdx < 0 || nodeIdx >= branch.Nodes.Length)
+                return (false, "Неизвестный узел.");                 // py: 'unknown'
+            var node = branch.Nodes[nodeIdx];
+            string key = CraftNodeKey(branchKey, nodeIdx);
+            if (player.CraftNodes.Contains(key))
+                return (false, $"«{node.Name}» уже изучен.");        // py: 'learned'
+            int level = player.CraftLevels.GetValueOrDefault(branchKey, 1);
+            if (level < node.Level)
+                return (false, $"Нужен уровень ветки «{branch.Name}» {node.Level} " +
+                    $"(сейчас {level}).");                           // py: 'level'
+            player.CraftNodes.Add(key);
+            return (true, $"Изучено: {node.Name}!");
+        }
+
+        /// <summary>Бонус качества крафта от веток (py craft_quality_bonus =
+        /// int(aggregate()['craft_quality'])): сумма craft_quality узлов,
+        /// открытых уровнем ветки. Тот же итог читается из
+        /// player.Effect("craft_quality") — метод для UI и проверок.</summary>
+        public static int CraftQualityBonus(Player player)
+        {
+            int bonus = 0;
+            foreach (var branch in CraftBranches.Values)
+            {
+                int level = player.CraftLevels.GetValueOrDefault(branch.Key, 1);
+                foreach (var node in branch.Nodes)
+                {
+                    if (node.Level > level) continue;
+                    if (node.Effects.TryGetValue("craft_quality", out var q))
+                        bonus += (int)q;
+                }
+            }
+            return bonus;
         }
     }
 }

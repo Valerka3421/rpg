@@ -62,6 +62,16 @@ using Microsoft.Xna.Framework;
         // Перк-флаги
         public bool DoubleStrike, Regen, Vampire, Thorns, Greedy;
         public bool GodModeStat;
+
+        // ── Трофеи, титулы и репутация ──
+        // Trophies: за первого босса каждого вида +1, за рейд-босса гоблинов +3,
+        // за квест «Эхо руин» +1. BossTrophies — ключи уже «съеденных» боссов
+        // (защита от повторной награды). Title показывается в HUD рядом с классом.
+        // GoblinRep: +1 за убитого гоблина в Деревне гоблинов; пороги 10/25/50.
+        public int Trophies = 0;
+        public HashSet<string> BossTrophies = new();
+        public string Title = "";
+        public int GoblinRep = 0;
     
         // ── Прогресс навыков ──
         public int SkillPoints = 1;
@@ -73,6 +83,11 @@ using Microsoft.Xna.Framework;
         // Крафт-ветки (уровень и опыт по каждой)
         public Dictionary<string, int> CraftLevels = new();
         public Dictionary<string, int> CraftXp = new();
+
+        // Выученные узлы ремесленных веток («<ветка>:<индекс>», py f'{tab}:{i}').
+        // Узлы открываются уровнем ветки (эффект действует от уровня, py
+        // aggregate); множество — отмеченное состояние для UI и сохранений.
+        public HashSet<string> CraftNodes = new();
     
         // Квикбар и активные навыки
         public string?[] Quickbar = new string?[Config.QuickbarSlots];

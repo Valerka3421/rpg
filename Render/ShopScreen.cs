@@ -46,17 +46,28 @@ public class ShopScreen
 
         bool buying = game.ShopSubMode == "buy";
         bool cityShop = CityData.IsCityShopNpc(game.ActiveShopNpc);
-        string header = (cityShop
-            ? CityData.NpcNames.GetValueOrDefault(game.ActiveShopNpc ?? "", "Торговец")
-            : "Торговец").ToUpperInvariant();
+        bool fenceShop = game.ActiveShopNpc == "fence";
+        string header = fenceShop ? "СКУПЩИК КЛЫК"
+            : (cityShop
+                ? CityData.NpcNames.GetValueOrDefault(game.ActiveShopNpc ?? "", "Торговец")
+                : "Торговец").ToUpperInvariant();
 
         // ── Шапка ──
         var headerRect = new Rectangle(panel.X, panel.Y, panel.Width, 72);
         K.Text(header, new Vector2(headerRect.X + 20, headerRect.Y + 14),
             UiKit.Theme.GoldBright, 2);
-        K.Text(cityShop ? "Город Этельгард" : $"Глубина {game.Depth}",
-            new Vector2(headerRect.X + 20, headerRect.Y + 48),
-            UiKit.Theme.TextDim, 4, shadow: false);
+        // Скидка скупщика по репутации с деревней гоблинов (0/5/10/15%).
+        if (fenceShop)
+        {
+            int discount = CityData.FenceDiscountPercent(game.Player.GoblinRep);
+            K.Text($"Репутация: {game.Player.GoblinRep}   Скидка: {discount}%",
+                new Vector2(headerRect.X + 20, headerRect.Y + 48),
+                discount > 0 ? UiKit.Theme.Xp : UiKit.Theme.TextDim, 4, shadow: false);
+        }
+        else
+            K.Text(cityShop ? "Город Этельгард" : $"Глубина {game.Depth}",
+                new Vector2(headerRect.X + 20, headerRect.Y + 48),
+                UiKit.Theme.TextDim, 4, shadow: false);
 
         var toggleRect = new Rectangle(panel.Center.X - 90, panel.Y + 18, 180, 36);
         if (K.Button(toggleRect, buying ? "ПОКУПКА" : "ПРОДАЖА", state: 1))
