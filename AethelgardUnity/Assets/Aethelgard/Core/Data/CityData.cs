@@ -31,7 +31,27 @@ using System;
         public static readonly Dictionary<string, string> NpcShops = CityDefs.NpcShops;
         public static readonly (int X, int Y) QuestBoardPos = CityDefs.QuestBoardPos;
         public static readonly (int X, int Y) ElderPos = CityDefs.ElderPos;
-    
+
+        // ── «Живой город» (см. CityDefs): семьи, постройки, расписания ──
+        /// <summary>Маршруты горожан: дом → работа → рынок → таверна → дом.
+        /// Двигает NpcSchedule.UpdateNpcSchedule (SP и MP).</summary>
+        public static readonly Dictionary<string, NpcWaypoint[]> NpcSchedules =
+            CityDefs.NpcSchedules;
+
+        /// <summary>Реплики горожан по клавише T (стража, члены семей).</summary>
+        public static readonly Dictionary<string, string[]> NpcDialogs =
+            CityDefs.NpcDialogs;
+
+        /// <summary>Дома и особые постройки города (кузня, таверна, ратуша…).</summary>
+        public static readonly CityDefs.BuildingDef[] CityBuildings =
+            CityDefs.CityBuildings;
+
+        /// <summary>Семьи города: фамилия, дом, члены.</summary>
+        public static readonly CityDefs.NpcFamilyDef[] Families = CityDefs.Families;
+
+        /// <summary>Посты стражи у врат (патрули — в NpcSchedules).</summary>
+        public static readonly (int X, int Y)[] GuardPosts = CityDefs.GuardPosts;
+
         public class NpcDef
         {
             public string Key = "";
@@ -40,13 +60,21 @@ using System;
             public Color Color = Color.White;
             public bool IsGuard;
             public bool IsShop;
-    
-            /// <summary>Позиция NPC на карте города.</summary>
+
+            /// <summary>Позиция NPC на карте города (дом/пост).</summary>
             public (int X, int Y) Pos =>
                 NpcPositions.TryGetValue(Key, out var pos) ? pos : (0, 0);
-    
+
             /// <summary>Список товаров лавки этого NPC.</summary>
             public List<RecipeData.ShopEntry> ShopStock => MakeCityShopStock(Key);
+
+            /// <summary>Маршрут горожанина (дом → работа → рынок → дом).</summary>
+            public NpcWaypoint[]? Schedule =>
+                NpcSchedules.TryGetValue(Key, out var route) ? route : null;
+
+            /// <summary>Реплики по клавише T (для не-торговцев).</summary>
+            public string[] Dialog =>
+                NpcDialogs.TryGetValue(Key, out var lines) ? lines : Array.Empty<string>();
         }
     
         public static List<RecipeData.ShopEntry> MakeCityShopStock(string npcType)

@@ -288,11 +288,11 @@ using System;
         /// </summary>
         private static void BuildVillage(Dungeon d)
         {
-            foreach (var (hx, hy, hw, hh) in Overworld.VillageHouses)
-                for (int yy = hy; yy < hy + hh; yy++)
-                    for (int xx = hx; xx < hx + hw; xx++)
-                        if (xx >= 0 && xx < d.W && yy >= 0 && yy < d.H)
-                            d.Tiles[yy][xx] = Tile.Wall;
+            // Дома и особые постройки «живого города» (кузня, таверна,
+            // лаборатория, лавка, ратуша, казарма, жилые дома) — те же
+            // таблицы CityDefs.CityBuildings, что и у карты-локации
+            // (Locations.GenerateVillage): единообразие 1:1.
+            Locations.BuildCityBuildings(d);
             // Городская стена: кольцо с воротами на четырёх дорогах.
             foreach (var (wx, wy) in Overworld.CityWallCells())
                 if (wx >= 0 && wx < d.W && wy >= 0 && wy < d.H)

@@ -464,11 +464,16 @@ using System;
 
             Clear(d, center, 11);
 
-            // Дома и площадь — координаты исторического города (VILLAGE_HOUSES)
-            foreach (var (hx, hy, hw, hh) in Overworld.VillageHouses)
-                for (int yy = hy; yy < hy + hh; yy++)
-                    for (int xx = hx; xx < hx + hw; xx++)
-                        d.Tiles[yy][xx] = Tile.Wall;
+            // Дома и особые постройки «живого города» (CityDefs.CityBuildings):
+            // кузня, лаборатория, таверна, лавка, ратуша, казарма + жилые
+            // дома с дверями и интерьерами. Тот же раскладок кладёт
+            // WorldGen.BuildVillage на оверворлд — города совпадают 1:1.
+            BuildCityBuildings(d);
+            var cityBlocks = new HashSet<(int, int)>();
+            foreach (var b in CityData.CityBuildings)
+                for (int yy = b.Rect.Y; yy < b.Rect.Y + b.Rect.H; yy++)
+                    for (int xx = b.Rect.X; xx < b.Rect.X + b.Rect.W; xx++)
+                        cityBlocks.Add((xx, yy));
             var (wellX, wellY) = Overworld.WellPos;
             d.Tiles[wellY][wellX] = Tile.Wall;
             foreach (var (sx, sy) in Overworld.VillageStalls) d.Tiles[sy][sx] = Tile.Wall;
@@ -502,6 +507,9 @@ using System;
 
             foreach (var (_, pos) in Overworld.CityNpcPos) avoid.Add(pos);
 
+            // В дома случайный лут/кусты не сеем — там живут горожане
+            avoid.UnionWith(cityBlocks);
+
             ScatterItems(d, rng, 26, center, avoid, new[] { "mushroom", "wood", "stone" });
             ScatterBushes(d, rng, 24, avoid);
             SpawnMonsters(d, rng, new[] { "deer", "wolf", "boar", "rat", "slime" }, 16,
@@ -529,7 +537,48 @@ using System;
                             CleanCell(d, x, yy);
             }
 
+            // Колодец возвращаем ПОСЛЕ чистки дорог: дорога x74..76 проходит
+            // сквозь (75,48), но колодец — ориентир рынка и дом Марты рядом
+            // (на оверворлде он и так выживает: внутри города оверворлд
+            // вертикальную дорогу не прорубает). Обход — по x74/x76.
+            d.Tiles[wellY][wellX] = Tile.Wall;
+            d.Items.Remove((wellX, wellY));
+            d.Harvestables.Remove((wellX, wellY));
+
             return d;
+        }
+
+        /// <summary>
+        /// Постройки города из CityDefs.CityBuildings: стены по периметру
+        /// прямоугольника, пол внутри, дверь-проём (обычный пол — внутрь
+        /// можно зайти) и стены-мебель (наковальня/горн в кузне, котлы в
+        /// лаборатории, бар в таверне, прилавки в лавке...). Используется
+        /// картой-локацией (GenerateVillage) и оверворлдом
+        /// (WorldGen.BuildVillage), поэтому города выглядят единообразно.
+        /// </summary>
+        public static void BuildCityBuildings(Dungeon d)
+        {
+            foreach (var b in CityData.CityBuildings)
+            {
+                var (bx, by, bw, bh) = b.Rect;
+                for (int yy = by; yy < by + bh; yy++)
+                    for (int xx = bx; xx < bx + bw; xx++)
+                    {
+                        if (xx < 0 || xx >= d.W || yy < 0 || yy >= d.H) continue;
+                        bool perimeter = xx == bx || xx == bx + bw - 1
+                            || yy == by || yy == by + bh - 1;
+                        d.Tiles[yy][xx] = perimeter ? Tile.Wall : Tile.Floor;
+                    }
+
+                // Дверь — проём до обычного пола
+                if (b.Door.X >= 0 && b.Door.X < d.W && b.Door.Y >= 0 && b.Door.Y < d.H)
+                    d.Tiles[b.Door.Y][b.Door.X] = Tile.Floor;
+
+                // Мебель — стены-декорации внутри интерьера
+                foreach (var (fx, fy) in b.Furniture)
+                    if (fx >= 0 && fx < d.W && fy >= 0 && fy < d.H)
+                        d.Tiles[fy][fx] = Tile.Wall;
+            }
         }
 
         private static void CleanCell(Dungeon d, int x, int y)

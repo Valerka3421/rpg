@@ -245,6 +245,14 @@ public class GameRenderer
                 _sb.DrawString(_font, npc.Name,
                     new Vector2(pos.X - nameSize.X / 2, pos.Y - 42),
                     Config.ColText);
+                // Занятие горожанина из расписания (NpcSchedule → ActionLabel)
+                if (!string.IsNullOrEmpty(npc.ActionLabel))
+                {
+                    var actSize = _font.MeasureString(npc.ActionLabel);
+                    _sb.DrawString(_font, npc.ActionLabel,
+                        new Vector2(pos.X - actSize.X / 2, pos.Y - 42 + nameSize.Y),
+                        new Color(214, 202, 168));
+                }
             }
         }
     }

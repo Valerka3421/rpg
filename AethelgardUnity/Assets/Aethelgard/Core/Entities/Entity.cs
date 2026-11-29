@@ -40,7 +40,17 @@ using Microsoft.Xna.Framework;
         // Поля охранников города
         public int HomeX, HomeY;
         public float GuardTimer;
-    
+
+        // ── Расписание горожанина («живой город») ──
+        // Маршрут из CityDefs.NpcSchedules (дом → работа → рынок → дом);
+        // двигает статический хелпер NpcSchedule.UpdateNpcSchedule — общий
+        // для SP (GameController.UpdateCitySchedules) и MP (GameCore).
+        public NpcWaypoint[]? Schedule;
+        public int WaypointIndex;   // текущая точка маршрута
+        public float WaitTimer;     // пауза на точке, сек
+        public float StepTimer;     // накопитель шага (шаг каждые 0.5 с)
+        public string? ActionLabel; // занятие («куёт мечи») — рядом с именем
+
         // Флаги NPC
         public bool IsMerchant;
         public bool IsNpc;

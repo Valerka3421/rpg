@@ -189,7 +189,9 @@ using System;
                 Overworld.Tiles[by][bx] = Tile.Floor;
 
             var (ex2, ey2) = CityData.ElderPos;
-            Elder = new Entity(ex2, ey2, 1, 1, 0, 0, "Старейшина", 'E',
+            // Старейшина Алдос Мудрый (ратуша east of центра; квесты как раньше;
+            // расписание ратуша→площадь→доска подтянет UpdateCitySchedules)
+            Elder = new Entity(ex2, ey2, 1, 1, 0, 0, "Старейшина Алдос", 'E',
                 new Color(180, 160, 100), 0)
             { IsNpc = true, NpcType = "elder" };
             if (Overworld.Tiles[ey2][ex2] == Tile.Wall)
@@ -1637,6 +1639,9 @@ using System;
             // Guard AI (overworld only)
             UpdateGuard(dt);
 
+            // Расписания горожан: вэйпоинты + подпись занятия (overworld only)
+            UpdateCitySchedules(dt);
+
             // Status tick
             _statusTimer += dt;
             if (_statusTimer >= Config.StatusTickInterval)
@@ -2463,43 +2468,15 @@ using System;
         private void SpawnCityNpcs()
         {
             CityNpcs.Clear();
-            // Стражники: 4 поста у ворот (север, восток, запад, юг) — parity с
-            // _monsters.py: посты (50,24), (64,35), (34,35), (50,44) при
-            // карте 100×70, ×1.5 → (75,36), (96,53), (51,53), (75,66).
-            var guardPosts = new (int X, int Y)[]
-            {
-                (75, 36), (96, 53), (51, 53), (75, 66),
-            };
+            // Полный ростер «живого города» (CityDefs.Npcs): торговцы
+            // (лавки), стража — капитан Дагмар + 4 стражника, члены семей.
+            // Каждый NPC спавнится у себя дома или на посту (def.Pos,
+            // спавн-позиции в домах расчищают их клетку) и сразу получает
+            // расписание (Npc.Spawn → CityDefs.NpcSchedules); движение
+            // ведёт NpcSchedule.UpdateNpcSchedule из UpdateCitySchedules.
             foreach (var def in CityData.Npcs.Values)
             {
-                if (def.IsGuard)
-                {
-                    foreach (var (px, py) in guardPosts)
-                    {
-                        var guard = new Entity(px, py, 9999, 9999, 3, 0,
-                            def.Name, 'G', def.Color, 0)
-                        {
-                            IsNpc = true,
-                            NpcType = "guard",
-                            Immortal = true,
-                            HomeX = px,
-                            HomeY = py,
-                        };
-                        CityNpcs.Add(guard);
-                        if (Overworld.Tiles[py][px] == Tile.Wall)
-                            Overworld.Tiles[py][px] = Tile.Floor;
-                    }
-                    continue;
-                }
-
-                var npc = new Entity(def.Pos.X, def.Pos.Y, 10, 10, 0, 0,
-                    def.Name, def.Ch.Length > 0 ? def.Ch[0] : '?', def.Color, 0)
-                {
-                    IsNpc = true,
-                    NpcType = def.Key,
-                    HomeX = def.Pos.X,
-                    HomeY = def.Pos.Y,
-                };
+                var npc = Npc.Spawn(def, def.Pos.X, def.Pos.Y);
                 CityNpcs.Add(npc);
                 // Ensure NPC tile is floor
                 if (Overworld.Tiles[def.Pos.Y][def.Pos.X] == Tile.Wall)
@@ -2695,8 +2672,8 @@ using System;
 
             if (npc.NpcType == "elder")
             {
-                DialogueNpc = "Старейшина";
-                DialogueText = "Приветствую, искатель приключений. Подземелье на северо-востоке таит большие опасности... и большие сокровища. Загляни на доску заданий, если ищешь работу.";
+                DialogueNpc = npc.Name;
+                DialogueText = "Приветствую, искатель приключений. Я Алдос, старейшина Этельгарда. Подземелье на северо-востоке таит большие опасности... и большие сокровища. Загляни на доску заданий, если ищешь работу.";
                 ScreenMode = Screens.Dialogue;
                 return;
             }
@@ -2729,19 +2706,26 @@ using System;
                 return;
             }
 
-            // Shop NPCs
-            if (npc.NpcType != null && CityData.Npcs.ContainsKey(npc.NpcType))
+            // Городские NPC «живого города» (CityDefs.Npcs): торговцы
+            // (blacksmith/alchemist/innkeeper/trader) открывают лавки,
+            // стража и члены семей говорят реплики из NpcDialogs
+            if (npc.NpcType != null && CityData.Npcs.TryGetValue(npc.NpcType, out var cityDef))
             {
-                if (npc.NpcType == "guard")
-                {
-                    DialogueNpc = "Стражник";
-                    DialogueText = "Я сторожу врата. Монстры редко подходят к городским стенам, но в диких землях будьте начеку.";
-                    ScreenMode = Screens.Dialogue;
-                }
-                else
+                if (cityDef.IsShop)
                 {
                     DungeonShopMode = false;
                     OpenCityShop(npc.NpcType);
+                }
+                else
+                {
+                    DialogueNpc = cityDef.Name;
+                    var lines = cityDef.Dialog.Length > 0
+                        ? cityDef.Dialog
+                        : new[] { "Мир тебе, путник." };
+                    int pick = ((Environment.TickCount % lines.Length) + lines.Length)
+                        % lines.Length;
+                    DialogueText = lines[pick];
+                    ScreenMode = Screens.Dialogue;
                 }
                 return;
             }
@@ -2750,7 +2734,10 @@ using System;
         // ── Guard AI ──
 
         /// <summary>
-        /// Update city guard: attacks nearby monsters, returns to post.
+        /// Бой стражи: атакует мобов в 5 клетках. Позиции без боя ведёт
+        /// расписание (патрули между постами — NpcSchedule), поэтому
+        /// «возврат на пост» больше не нужен: на время боя расписание
+        /// ставится на паузу через WaitTimer.
         /// </summary>
         private void UpdateGuard(float dt)
         {
@@ -2760,8 +2747,12 @@ using System;
 
             if (_worldMode != "overworld") return;
 
-            foreach (var guard in CityNpcs.Where(n => n.NpcType == "guard"))
+            foreach (var guard in CityNpcs)
             {
+                if (guard.NpcType == null
+                    || !CityData.Npcs.TryGetValue(guard.NpcType, out var def)
+                    || !def.IsGuard) continue;
+
                 // Find nearest monster within 5 tiles
                 Entity? target = null;
                 int bestDist = 6;
@@ -2778,6 +2769,9 @@ using System;
 
                 if (target != null)
                 {
+                    // Пока бой — расписание горожанина на паузе
+                    guard.WaitTimer = Math.Max(guard.WaitTimer, 0.6f);
+
                     if (bestDist <= 1)
                     {
                         // Attack
@@ -2799,22 +2793,48 @@ using System;
                         }
                     }
                 }
-                else
-                {
-                    // Return to post
-                    int dx = Math.Sign(guard.HomeX - guard.X);
-                    int dy = Math.Sign(guard.HomeY - guard.Y);
-                    if (dx != 0 || dy != 0)
-                    {
-                        int nx = guard.X + dx, ny = guard.Y + dy;
-                        if (Overworld.IsWalkable(nx, ny) && Overworld.MonsterAt(nx, ny) == null
-                            && !(nx == Player.X && ny == Player.Y))
-                        {
-                            guard.X = nx;
-                            guard.Y = ny;
-                        }
-                    }
-                }
+            }
+        }
+
+        // ── Расписания горожан («живой город») ──
+
+        /// <summary>
+        /// SP-тик расписаний: горожане идут по вэйпоинтам (дом → работа →
+        /// рынок → таверна → дом), подпись занятия — npc.ActionLabel (её
+        /// рисует GameRenderer рядом с именем). Логика движения — в
+        /// статическом NpcSchedule.UpdateNpcSchedule, чтобы MP-агент мог
+        /// переиспользовать её из GameCore без правок.
+        /// NPC, восстановленные из сейва, живут в CurrentMap.Monsters
+        /// (SaveSystem сохраняет IsNpc/NpcType) — расписание подтягиваем
+        /// лениво, сам SaveSystem не трогаем.
+        /// </summary>
+        private void UpdateCitySchedules(float dt)
+        {
+            if (_worldMode != "overworld") return;
+
+            Func<int, int, bool> canWalk = (x, y) => Overworld.IsWalkable(x, y)
+                && !(x == Player.X && y == Player.Y);
+
+            foreach (var npc in CityNpcs)
+                NpcSchedule.UpdateNpcSchedule(npc, dt, canWalk);
+
+            // Старейшина Алдос: ратуша → площадь → доска заданий
+            if (Elder != null)
+            {
+                if (Elder.Schedule == null
+                    && CityData.NpcSchedules.TryGetValue("elder", out var elderRoute))
+                    Elder.Schedule = elderRoute;
+                NpcSchedule.UpdateNpcSchedule(Elder, dt, canWalk);
+            }
+
+            // NPC на текущей карте (в т.ч. восстановленные из сейва)
+            foreach (var m in CurrentMap.Monsters)
+            {
+                if (!m.IsNpc || m.NpcType == null) continue;
+                if (m.Schedule == null
+                    && CityData.NpcSchedules.TryGetValue(m.NpcType, out var route))
+                    m.Schedule = route;
+                NpcSchedule.UpdateNpcSchedule(m, dt, canWalk);
             }
         }
     }

@@ -44,7 +44,11 @@ using System;
         // ── Живая деревня: декор и горожане (python overworld.py, 1:1) ──
 
         /// <summary>Дома города — сплошные стены-крыши (декорации, не интерьеры).
-        /// Координаты ×1.5 вместе с картой.</summary>
+        /// Координаты ×1.5 вместе с картой.
+        /// УСТАРЕЛО: заменено таблицей CityDefs.CityBuildings — дома с
+        /// дверями, интерьерами и мебелью (кузня, таверна, лаборатория...).
+        /// Строят их Locations.BuildCityBuildings / WorldGen.BuildVillage.
+        /// Таблица оставлена для истории координат.</summary>
         public static readonly (int X, int Y, int W, int H)[] VillageHouses =
         {
             (54, 38, 8, 6), (65, 38, 9, 6), (80, 38, 9, 6), (92, 38, 6, 6),
@@ -61,13 +65,12 @@ using System;
 
         /// <summary>Посты стражников — в самих воротах; южный — «главный».</summary>
         public static readonly (int X, int Y) GuardPos = (75, 66);
-        public static readonly Dictionary<string, (int X, int Y)> CityNpcPos = new()
-        {
-            ["guard"] = GuardPos,
-            ["blacksmith"] = (60, 48),
-            ["alchemist"] = (90, 48),
-            ["innkeeper"] = (72, 47),
-        };
+
+        /// <summary>Дома и посты горожан: ростер «живого города» (23 NPC —
+        /// торговцы, стража, члены семей) живёт в CityDefs.NpcPositions;
+        /// здесь — синоним, чтобы таблицы не расходились.</summary>
+        public static Dictionary<string, (int X, int Y)> CityNpcPos =>
+            CityData.NpcPositions;
 
         /// <summary>Доска поручений в деревне.</summary>
         public static readonly (int X, int Y) QuestBoardVillagePos = (72, 56);
