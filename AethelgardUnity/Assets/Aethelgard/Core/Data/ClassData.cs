@@ -175,41 +175,11 @@ using System;
         }
     
         /// <summary>Снять узлы прежних классовых веток. Возвращает число
-        /// возвращённых очков (порт release_class_nodes).</summary>
+        /// возвращённых очков (порт release_class_nodes). Реализация живёт в
+        /// SkillTree: только она знает формат ключей узлов python-final
+        /// «&lt;класс&gt;:&lt;i&gt;» и сравнивает класс узла с новым классом точно,
+        /// как в py (узлы ветки warrior уходят при переходе в squire).</summary>
         public static int ReleaseClassNodes(Player player, string keepClassKey)
-        {
-            var keepBase = BaseKeyOf(keepClassKey);
-            int refund = 0;
-            var kept = new List<string>();
-            foreach (var key in player.LearnedNodes)
-            {
-                if (BaseKeyOf(key) != null && BaseKeyOf(key) != keepBase)
-                    refund++;
-                else
-                    kept.Add(key);
-            }
-            if (refund > 0)
-            {
-                player.LearnedNodes.Clear();
-                foreach (var k in kept) player.LearnedNodes.Add(k);
-            }
-            return refund;
-        }
-    
-        /// <summary>Префикс ветки узла/класса → базовый класс (w_/m_/r_/a_/d_).</summary>
-        private static string? BaseKeyOf(string keyOrClass)
-        {
-            if (keyOrClass.Length >= 2 && keyOrClass[1] == '_' && "wmrad".Contains(keyOrClass[0]))
-                return keyOrClass[..1] switch
-                {
-                    "w" => "warrior", "m" => "mage", "r" => "rogue",
-                    "a" => "artisan", "d" => "default", _ => null,
-                };
-            // классовый ключ (warrior, knight, …) → его базовый класс
-            var def = Get(keyOrClass);
-            while (def != null && def.Tier > 1)
-                def = Get(def.Base);
-            return def?.Key;
-        }
+            => SkillTree.ReleaseClassNodes(player, keepClassKey);
     }
 }
