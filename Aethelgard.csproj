@@ -24,7 +24,7 @@
     <!-- Core/** тоже исключён из дефолтного глоба: ядро подключается явным
          Include ниже; без исключения файлы попадали в сборку дважды
          (NETSDK1022 duplicate Compile items). -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);AethelgardUnity/Assets/Aethelgard/Game/**;AethelgardUnity/Assets/Aethelgard/Tests/**;AethelgardUnity/Assets/Aethelgard/Core/Shim/**;AethelgardUnity/Assets/Aethelgard/Core/**;Systems/**;Library/**;Temp/**;Logs/**;UserSettings/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);AethelgardUnity/**;Systems/**;Library/**;Temp/**;Logs/**;UserSettings/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

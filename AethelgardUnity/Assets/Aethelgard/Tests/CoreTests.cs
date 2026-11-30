@@ -180,14 +180,20 @@ using System;
             int baseStr = player.Str;
             int baseVit = player.Vit;
 
-            player.LearnedNodes.Add("a_0");
+            // Берём реальные ключи узлов из дерева класса: формат "artisan:<i>",
+            // а не устаревший "a_0" (такого узла больше нет).
+            var tree = SkillTree.ArchetypeTree("artisan");
+            var strNode = tree.First(n => n.Effects.ContainsKey("str"));
+            var vitNode = tree.First(n => n.Effects.ContainsKey("vit"));
+            player.LearnedNodes.Add(strNode.Key);
+            player.LearnedNodes.Add(vitNode.Key);
             player.Recalc();
 
             // База не меняется, итоговые значения — вычисляемые.
             Assert.AreEqual(baseStr, player.Str);
             Assert.AreEqual(baseVit, player.Vit);
-            Assert.AreEqual(baseStr + 2, player.TotalStr);
-            Assert.AreEqual(baseVit + 2, player.TotalVit);
+            Assert.AreEqual(baseStr + (int)strNode.Effects["str"], player.TotalStr);
+            Assert.AreEqual(baseVit + (int)vitNode.Effects["vit"], player.TotalVit);
         }
 
         [Test]

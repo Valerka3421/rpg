@@ -287,7 +287,7 @@ using System;
                     { 22, new[]{"rune_guardian", "orb_arcane"} },
                 },
             },
-        };
+                    ["artisan"] = new() { Key="artisan", Name="Ремесло", Desc="Крафт предметов.", Level=1, Xp=0, XpNext=100, Nodes=new[]{new CraftNode{Name="Исх. ковка",Level=1},new CraftNode{Name="Простые зелья",Level=3},new CraftNode{Name="Железо и кожа",Level=6,Eff("craft_quality",1)},new CraftNode{Name="Сталь",Level=10},new CraftNode{Name="Майстер-ремесло",Level=14,Eff("craft_quality",1)},new CraftNode{Name="Драконья техника",Level=22,Eff("craft_quality",1)}}, };};
 
         /// <summary>«ATK +2, крит +3%» для подсказок UI (py describe_effects).</summary>
         public static string DescribeEffects(Dictionary<string, double> effects)

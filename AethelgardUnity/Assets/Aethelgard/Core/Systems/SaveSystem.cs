@@ -525,6 +525,13 @@ using System;
                     game.SetWorldMode("overworld", 0, data.World.Location);
                 }
 
+                // Восстановить городские NPC при каждом запуске игры/пересоединении
+                // (они не сохраняются отдельно - создаются заново через SpawnCityNpcs)
+                if (!string.IsNullOrEmpty(data.World.Location))
+                {
+                    game.SpawnCityNpcs();
+                }
+
                 // Позиция — восстановить сохранённую (SetWorldMode для
                 // подземелья ставит точку входа). Кламп внутрь карты и фолбэк
                 // на стену/границу — остаётся точка входа.

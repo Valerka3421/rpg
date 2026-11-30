@@ -250,6 +250,7 @@ using System;
             Player.CraftLevels["blacksmith"] = 1;
             Player.CraftLevels["alchemy"] = 1;
             Player.CraftLevels["magic_engineering"] = 1;
+            Player.CraftLevels["artisan"] = 1;  // Ремесленник - ремесло
 
             // Spawn city NPCs
             SpawnCityNpcs();

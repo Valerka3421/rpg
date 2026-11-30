@@ -477,7 +477,8 @@ using System;
             if (args.Length >= 2 && args[0].Equals("set", StringComparison.OrdinalIgnoreCase))
             {
                 string raw = args[1].Replace(',', '.');
-                if (!float.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture,
+                if (!float.TryParse(raw, System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture,
                         out float hour) || hour < 0f || hour > 24f)
                     return "Использование: time set <0..24>";
                 Config.TimeOfDay = hour % 24f;
@@ -512,7 +513,8 @@ using System;
             if (args.Length < 1)
                 return $"Скорость игры: {Config.GameSpeed}×. Использование: speed <0.25..5>";
             string raw = args[0].Replace(',', '.');
-            if (!float.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture,
+            if (!float.TryParse(raw, System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture,
                     out float speed))
                 return "Использование: speed <0.25..5>";
             Config.GameSpeed = Math.Clamp(speed, 0.25f, 5f);

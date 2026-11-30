@@ -447,7 +447,8 @@ using System;
             if (!text.StartsWith("/speed", StringComparison.Ordinal)) return false;
             string arg = text[6..].Trim();
             if (arg.Length == 0) return true;   // без аргумента — сброс к ×1
-            return float.TryParse(arg, System.Globalization.CultureInfo.InvariantCulture,
+            return float.TryParse(arg, System.Globalization.NumberStyles.Float,
+                System.Globalization.CultureInfo.InvariantCulture,
                 out speed) && speed >= MinSpeed && speed <= MaxSpeed;
         }
 

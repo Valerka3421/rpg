@@ -98,8 +98,10 @@ using System.Collections.Generic;
 
         // ── Геймпад (#15): маппинг в существующий ввод (legacy Input Manager).
         // A — атака, B — интеракт (F), Y — инвентарь, X — добыча (E),
-        // Start — пауза, крестовина/левый стик (dead zone 0.3) — движение.
+        // Start — пауза, левый стик (dead zone 0.3) — движение.
         // Клавиши берутся из биндингов Settings ("bindings" в settings.json).
+        // Крестовина в legacy Input Manager не имеет KeyCode: на Windows она
+        // приходит осями 6/7, поэтому движение читаем со стика (Horizontal/Vertical).
 
         private static Dictionary<string, XnaKeys>? _padBindings;
 
@@ -128,10 +130,6 @@ using System.Collections.Generic;
             if (Input.GetKey(KeyCode.JoystickButton2)) pressed.Add(PadKey("Harvest", XnaKeys.E));
             if (Input.GetKey(KeyCode.JoystickButton3)) pressed.Add(PadKey("Inventory", XnaKeys.I));
             if (Input.GetKey(KeyCode.JoystickButton7)) pressed.Add(PadKey("Pause", XnaKeys.Escape));
-            if (Input.GetKey(KeyCode.DPadUp)) pressed.Add(PadKey("MoveUp", XnaKeys.W));
-            if (Input.GetKey(KeyCode.DPadDown)) pressed.Add(PadKey("MoveDown", XnaKeys.S));
-            if (Input.GetKey(KeyCode.DPadLeft)) pressed.Add(PadKey("MoveLeft", XnaKeys.A));
-            if (Input.GetKey(KeyCode.DPadRight)) pressed.Add(PadKey("MoveRight", XnaKeys.D));
             // Левый стик: стандартные оси, GetAxisRaw без сглаживания,
             // собственная dead zone 0.3 (up = +Y, right = +X).
             try
@@ -143,7 +141,7 @@ using System.Collections.Generic;
                 if (sx < -0.3f) pressed.Add(PadKey("MoveLeft", XnaKeys.A));
                 if (sx > 0.3f) pressed.Add(PadKey("MoveRight", XnaKeys.D));
             }
-            catch { /* оси не определены в Input Manager — остаётся крестовина */ }
+            catch { /* оси не определены в Input Manager — движение с клавиатуры */ }
         }
 
         /// <summary>Мышь в дизайн-координатах 1920×1080 (начало слева-сверху).</summary>
