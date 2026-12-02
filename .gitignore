@@ -41,8 +41,9 @@ obj/
 /unity_run.log
 
 # Unity-билды и кэши
-Unity/Builds/
-Unity/.vsconfig/
+AethelgardUnity/Builds/
+AethelgardUnity/.vsconfig/
+AethelgardUnity/.opencode/
 *.pdb
 *.mdb
 .zcode/

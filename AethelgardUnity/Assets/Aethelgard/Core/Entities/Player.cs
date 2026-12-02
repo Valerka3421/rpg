@@ -93,7 +93,21 @@ using Microsoft.Xna.Framework;
         // Узлы открываются уровнем ветки (эффект действует от уровня, py
         // aggregate); множество — отмеченное состояние для UI и сохранений.
         public HashSet<string> CraftNodes = new();
-    
+
+        private Dictionary<string, double>? _effectsCache;
+        private int _effectsCacheVersion;
+
+        /// <summary>Загрузить эффекты из JSON (GameData.StatusEffects).</summary>
+        public void LoadEffects(GameState gameData, int statusVersion) {
+            if (_effectsCache == null || _effectsCacheVersion != statusVersion) {
+                _effectsCache = new Dictionary<string, double>();
+                if (gameData.StatusEffects != null)
+                    foreach (var kv in gameData.StatusEffects)
+                        _effectsCache[kv.Key] = (double)kv.Value;
+                _effectsCacheVersion = statusVersion;
+            }
+        }
+
         // Квикбар и активные навыки. Слоты сверх Config.QuickbarSlots (10)
         // открываются трофейным магазином старейшины (QuickbarExtra, макс +4).
         public string?[] Quickbar = new string?[Config.QuickbarSlots + QuickbarExtraMax];
@@ -305,10 +319,21 @@ using Microsoft.Xna.Framework;
         // Кэш эффектов: пересобирается при смене узлов/класса/статусов,
         // а не на каждый вызов из UI/боя.
         private Dictionary<string, double>? _effectsCache;
-        private int _effectsStatusVersion = -1;
-    
-        public void InvalidateEffects() => _effectsCache = null;
-    
+        private int _statusVersion;
+
+        /// <summary>Загрузить эффекты из JSON (GameData.StatusEffects).</summary>
+        public void LoadEffects(GameState gameData, int statusVersion) {
+            if (_effectsCache == null || _statusVersion != statusVersion) {
+                _effectsCache = new Dictionary<string, double>();
+                if (gameData.StatusEffects != null)
+                    foreach (var kv in gameData.StatusEffects)
+                        _effectsCache[kv.Key] = (double)kv.Value;
+                _statusVersion = statusVersion;
+            }
+        }
+
+        private GameState? _gameData;
+
         public void Recalc()
         {
             int oldMax = MaxHp;
@@ -516,7 +541,57 @@ using Microsoft.Xna.Framework;
             Recalc();
             return true;
         }
-    
+
+        /// <summary>Обработать и применить эффекты из StatusData.</summary>
+        public void TickStatuses(int ticks)
+        {
+            if (_effectsCache == null || _statusVersion != -1 && _effectsCache.Count == 0) return;
+
+            // Время жизни эффектов в секундах (из JSON файла)
+            var tickLife = new Dictionary<string, double>(
+                new Dictionary<string, double> { 
+                    { "lifesteal", 2 }, { "gold_pct", 2 }, { "xp_pct", 2 },
+                    { "str", 10 }, { "agi", 10 }, { "vit", 10 },
+                    { "luk", 10 }, { "int", 10 }, { "df_stat", 10 } 
+                }
+            );
+
+            foreach (var kvp in _effectsCache)
+            {
+                var statusName = kvp.Key.Replace("_", " ").Replace("-", " ");
+                
+                // Проверка: если время жизни меньше, чем прошло времени (в секундах), удалить эффект
+                if (_effectsCache.Count > 0 && kvp.Value > 0)
+                {
+                    int remainingTicks = (int)Math.Ceiling(kvp.Value * 60 - ticks);
+                    if (remainingTicks <= 0)
+                    {
+                        _effectsCache.Remove(kvp.Key);
+                        
+                        // Применение эффекта перед удалением: +Hp/Ma
+                        if (_effectsCache.ContainsKey("regeneration"))
+                            Mana += (int)_effectsCache["regeneration"] * ticks;
+                        if (_effectsCache.ContainsKey("mana_recovery"))
+                            Mana += (int)_effectsCache["mana_recovery"] * ticks;
+                        
+                        // Бонусы HP/Mana перед расчётом статов
+                        if (_effectsCache.ContainsKey("hp_boost") || _effectsCache.ContainsKey("healing"))
+                        {
+                            var healValue = _effectsCache.TryGetValue("healing", out var v) ? (int)v : 0;
+                            if (healValue > 0 && Hp < MaxHp - Scar)
+                                Hp = Math.Min(MaxHp, Hp + healValue);
+                        }
+                        if (_effectsCache.ContainsKey("mana_boost"))
+                        {
+                            var manaValue = _effectsCache.TryGetValue("mana_boost", out var v) ? (int)v : 0;
+                            if (Mana < MaxMana && manaValue > 0)
+                                Mana = Math.Min(MaxMana, Mana + manaValue);
+                        }
+                    }
+                }
+            }
+        }
+
         /// <summary>
         /// Использовать предмет из инвентаря (зелье, еда, книга и т.д.).
         /// В оригинале Player.UseItem вызывался GameController и Net/GameCore,
@@ -657,7 +732,50 @@ using Microsoft.Xna.Framework;
                 case "df": DfStat += value; break;
             }
         }
-    
+
+        /// <summary>Обработать и применить эффекты из StatusData.</summary>
+        public void TickStatuses(int ticks)
+        {
+            if (_effectsCache == null || _effectsCache.Count == 0) return;
+            
+            var now = DateTime.UtcNow;
+            List<(string key, double value)> pendingRemoval = new();
+            
+            // Проверяем все эффекты на истечение
+            foreach (var kvp in _effectsCache)
+            {
+                var statusName = kvp.Key.Replace("_", " ").Replace("-", " ");
+                // Время жизни в секундах из файла данных
+                if (kvp.Value > 0 && ticks >= (int)kvp.Value * 60)
+                    pendingRemoval.Add((kvp.Key, kvp.Value));
+            }
+            
+            foreach (var removal in pendingRemoval)
+            {
+                _effectsCache.Remove(removal.Key);
+                
+                // Применяем эффект перед удалением: +Hp/Ma
+                if (_effectsCache.ContainsKey("regeneration"))
+                    Mana += (int)_effectsCache["regeneration"] * ticks;
+                if (_effectsCache.ContainsKey("mana_recovery"))
+                    Mana += (int)_effectsCache["mana_recovery"] * ticks;
+                
+                // Применяем бонусы HP/Mana перед расчётом статов
+                if (_effectsCache.ContainsKey("hp_boost") || _effectsCache.ContainsKey("healing"))
+                {
+                    var healValue = _effectsCache.TryGetValue("healing", out var v) ? (int)v : 0;
+                    if (healValue > 0 && Hp < MaxHp - Scar)
+                        Hp = Math.Min(MaxHp, Hp + healValue);
+                }
+                if (_effectsCache.ContainsKey("mana_boost"))
+                {
+                    var manaValue = _effectsCache.TryGetValue("mana_boost", out var v) ? (int)v : 0;
+                    if (Mana < MaxMana && manaValue > 0)
+                        Mana = Math.Min(MaxMana, Mana + manaValue);
+                }
+            }
+        }
+
         // ── Опыт и уровни ──
         public void GainXp(int amount)
         {

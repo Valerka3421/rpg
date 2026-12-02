@@ -1185,10 +1185,7 @@ using System;
     
             // Projectiles (визуальные снаряды — рисуются клиентом)
             foreach (var p in Projectiles)
-                snap.Projectiles.Add(new Snapshot.ProjectileState
-                {
-                    X = p.X, Y = p.Y, Kind = p.Kind, Color = p.Color,
-                });
+                snap.Projectiles.Add(new Snapshot.VoidObject { X = p.X, Y = p.Y, Kind = p.Kind, Color = p.Color });
     
             // NPCs (городские + торговец/доска подземелья)
             foreach (var m in CurrentMap.Monsters)
@@ -1241,7 +1238,7 @@ using System;
                 snap.QuestBoard.Add(new Snapshot.QuestBoardEntry
                 {
                     Key = key, Name = def?.Name ?? key,
-                    Progress = def?.Count ?? 1, Count = def?.Count ?? 1,
+                    Progress = def?.RewardGold ?? 0, Count = def?.RewardGold ?? 1,
                     State = "completed",
                 });
             }

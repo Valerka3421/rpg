@@ -20,7 +20,9 @@ using System;
     /// <summary>
     /// Projectile system — arrows, fireballs, frost, lightning, heal.
     /// 100% parity with Python core/rules.py ranged attack system.
+    /// class ProjectileState удалён из Snapshot.cs (см. Fixes/Instructions.md #1).
     /// </summary>
+
     public class Projectile
     {
         public float X, Y;       // current position (tile-space)

@@ -1,0 +1,58 @@
+using Microsoft.Xna.Framework;
+     using System;
+     using System.Collections.Generic;
+     using System.Linq;
+     using Aethelgard.BaseClass;
+     using Aethelgard.Entities;
+     using Aethelgard.Entities.Monsters;
+     using Aethelgard.Structs;
+     using Aethelgard.World;
+     using Aethelgard.Systems;
+     using Aethelgard.Data;
+     using Aethelgard.Net;
+     using Aethelgard.Audio;
+     
+     namespace Aethelgard.Entities
+     {
+     using Aethelgard.Systems;
+
+     public class Player : Entity
+     {
+         // ── Класс персонажа ──
+         public string ClassKey = "default";
+         public string ClassName = "Приключенец";
+         public int ClassTier = 1;
+         public string ClassBase = "default";
+         public int ClassChanges;
+         public int Level = 1;
+         public int Xp = 0;
+         public int XpNext = Config.XpToNext(1);
+         public int FreePoints = 0;
+         public int Gold = 0;
+
+         // ── Шрамы (смерть с последствиями) ──
+         // Каждый шрам −1 к MaxHp (учитывается в Recalc). Лечится у трактирщика
+         // Гуннара: 50 золота за очко. Сохранился в сейве (SaveSystem.PlayerData.Scar).
+         public int Scar = 0;
+     
+         // ── Базовые характеристики ──
+         public int Str = 5, Agi = 5, Vit = 5, Luk = 5, DfStat = 5, IntStat = 5;
+     
+         // Производные статы (пересчитываются в Recalc)
+         public int MaxMana;
+         public int Mana;
+     
+         // ── Кэш эффектов (StatusData) ──
+         private Dictionary<string, double>? _effectsCache;
+         private int _statusVersion;
+
+         /// <summary>Загрузить эффекты из JSON (GameData.StatusEffects).</summary>
+         public void LoadEffects(GameState gameData, int statusVersion) {
+             if (_effectsCache == null || _statusVersion != statusVersion) {
+                 _effectsCache = new Dictionary<string, double>();
+                 if (gameData.StatusEffects != null)
+                     foreach (var kv in gameData.StatusEffects)
+                         _effectsCache[kv.Key] = (double)kv.Value;
+                 _statusVersion = statusVersion;
+             }
+         }
