@@ -777,9 +777,13 @@ using Microsoft.Xna.Framework;
         }
 
         // ── Опыт и уровни ──
+        /// <summary>Получить опыт (+5% за 1 час без смерти, макс +30%).</summary>
         public void GainXp(int amount)
         {
             if (amount <= 0) return;
+            
+            // Применение XP Penalty бонуса перед получением опыта
+            XPPenalty.ApplyXPBonus(this);
             Xp += (int)(amount * (1.0 + XpPct));
             int guard = 0;
             while (Xp >= XpNext && guard++ < Config.XpLevelGuard)

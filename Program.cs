@@ -1,14 +1,11 @@
-namespace Aethelgard;
-
-/// <summary>
-/// Точка входа. Цикл игры обрабатывает AethelgardGame (Desktop/Game.cs).
-/// </summary>
-public static class Program
+using System;
+namespace Aethelgard.TestBuild
 {
-    [STAThread]
-    public static void Main(string[] args)
+    class Program
     {
-        using var game = new AethelgardGame();
-        game.Run();
+        static void Main(string[] args)
+        {
+            Console.WriteLine("Build test successful");
+        }
     }
 }

@@ -70,6 +70,8 @@ using System;
             public string? Status;
             public string? Effect;
             public int ManaCost;
+            /// <summary>Стихия оружия/брони (см. Elements). По умолчанию нейтральная.</summary>
+            public Element Element = Element.Neutral;
             public string? Stat;
             public string? Teaches;
             public bool Special;

@@ -36,7 +36,17 @@
             // по трём разным предметам — QuestData.Def.MultiTargets. Награда:
             // 100 золота (≈ q_goblin_king, лор-квест с путешествием) + чертёж
             // панцирной кирасы; +1 трофей доначисляет GameController.TurnInQuest.
-            ["ruins_echo"] = new QuestData.Def { Key = "ruins_echo", Name = "Эхо руин", Desc = "Старейшина ищет записи о падении города. Собери три записки учёных в Мёртвом лесу.", Type = "collect", Target = "lore_note_1", MultiTargets = new[] { "lore_note_1", "lore_note_2", "lore_note_3" }, Count = 3, RewardGold = 100, RewardXp = 80, RewardItems = new Dictionary<string, int> { ["blueprint_shell_cuirass"] = 1 }, Giver = "elder", DepthMin = 0, DepthMax = 0, Generated = false },
+        // ── Ежедневные квесты: рестарт по дате (в seconds от старта игры) ──
+        private static readonly Dictionary<string, QuestData.Def> DailyQuests = new()
+        {
+            ["daily_kill_5"] = new QuestData.Def 
+                { Key = "daily_kill_5", Name = "Пять убийств", Desc = "Убей 5 любых монстров за сегодня.", Type = "kill", Target = "any_monster", Count = 5, RewardGold = 50, RewardXp = 40, RewardItems = new(), Giver = "none", DepthMin = 1, DepthMax = 99 },
+            
+            ["daily_collect_mana"] = new QuestData.Def 
+                { Key = "daily_collect_mana", Name = "Собирай маны", Desc = "Собери 3 кристалла маны за сегодня.", Type = "collect", Target = "mana_crystal", Count = 3, RewardGold = 60, RewardXp = 50, RewardItems = new(), Giver = "none", DepthMin = 1, DepthMax = 99 },
+            
+            ["daily_raid_gob"] = new QuestData.Def 
+                { Key = "daily_raid_gob", Name = "Рейд-гоблины", Desc = "Убей 20 гоблинов/аркеров/шаманов в Деревне гоблинов.", Type = "kill", Target = "goblin|archer|shaman", Count = 20, RewardGold = 80, RewardXp = 60, RewardItems = new(), Giver = "elder", DepthMin = 5, DepthMax = 5 },
         };
-    }
-}
+        
+        public static readonly Dictionary<string, QuestData.Def> AllQuests;

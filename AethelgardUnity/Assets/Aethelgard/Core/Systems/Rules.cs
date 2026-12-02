@@ -90,6 +90,13 @@ using System;
                 result.Crit = true;
             }
     
+            // Element multiplier: атака × защита (Elements.Matrix)
+            // Например: огонь vs лёд = ×2.0, вода vs земля = ×1.5, молния vs земля = ×0.25
+            double elementMult = Elements.Multiplier(
+                Elements.AttackElementOf(attacker), 
+                Elements.DefenseElementOf(defender));
+            baseDmg = (int)(baseDmg * elementMult);
+    
             // Rage bonus (эффект rage при HP < 50%)
             if (attacker is Player rap) baseDmg = (int)(baseDmg * rap.RageBonus);
     
@@ -149,7 +156,16 @@ using System;
             if (!attacker.DoubleStrike) return null;
             if (Rng.NextDouble() >= Config.DoubleStrikeChance) return null;
             if (!defender.Alive || !attacker.Alive) return null;
-            return ResolveAttack(attacker, defender);
+            
+            var result = ResolveAttack(attacker, defender);
+    
+            // Apply element multiplier again for second hit (if not already applied)
+            double elementMult = Elements.Multiplier(
+                Elements.AttackElementOf(attacker), 
+                Elements.DefenseElementOf(defender));
+            result.Damage = Math.Max(1, (int)(result.Damage * elementMult));
+        
+            return result;
         }
     
         /// <summary>
@@ -161,6 +177,9 @@ using System;
             List<Player>? allPlayers = null)
         {
             // XP: в MP убийце 70%, остальным — делёж 30%
+            // Применение XP Penalty бонуса перед получением опыта
+            XPPenalty.ApplyXPBonus(killer);
+            
             if (allPlayers != null && allPlayers.Count > 1)
                 AwardKillXp(killer, monster, allPlayers);
             else

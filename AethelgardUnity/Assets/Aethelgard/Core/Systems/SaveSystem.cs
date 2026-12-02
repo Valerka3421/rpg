@@ -129,6 +129,11 @@ using System;
             // Трофейная лавка старейшины: косметика и купленные слоты хотбара.
             public bool GoldGlyph { get; set; }
             public int QuickbarExtra { get; set; }
+            
+            // XP Penalty (печать опыта): RO-механика — +5% XP за час без смерти, макс +30%
+            public DeadTimer? XPPenalty { get; set; }
+            public int LastDeathTick { get; set; }
+            public int LastDeathTime { get; set; }
         }
     
         public sealed class WorldData
