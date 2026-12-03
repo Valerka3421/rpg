@@ -86,6 +86,10 @@ using System;
         private static readonly Random ContractRng = new();
         private int _contractSeq = Environment.TickCount;
 
+        // Дата (UTC), на которую выданы ежедневные квесты.
+        private DateTime _dailyDate = DateTime.MinValue;
+        public DateTime DailyDate { get => _dailyDate; set => _dailyDate = value; }
+
         /// <summary>Достроить пул до 3 офферов (глубина влияет на награду).</summary>
         public void EnsureContracts(int depth)
         {
@@ -163,7 +167,35 @@ using System;
         /// </summary>
         public void PopulateBoard()
         {
+            RefreshDailies(DateTime.UtcNow);
             AddAvailable(QuestData.Quests.Keys);
+        }
+
+        /// <summary>Сбросить ежедневные квесты при смене реальных суток.</summary>
+        public void RefreshDailies(DateTime now)
+        {
+            var today = now.Date;
+            if (_dailyDate == today) return;
+            _dailyDate = today;
+            foreach (var key in QuestData.DailyQuestKeys)
+            {
+                Active.Remove(key);
+                Completed.Remove(key);
+                TurnedIn.Remove(key);
+                Available.Remove(key);
+            }
+            AddAvailable(QuestData.DailyQuestKeys);
+        }
+
+        /// <summary>Подходит ли цель квеста под убитого монстра.
+        /// Поддерживает "any_monster" и перечисление через "|" (по Ch).</summary>
+        private static bool KillTargetMatches(string target, char monsterCh)
+        {
+            if (string.IsNullOrEmpty(target)) return false;
+            if (target == "any_monster") return true;
+            foreach (var part in target.Split('|', StringSplitOptions.RemoveEmptyEntries))
+                if (part[0] == monsterCh) return true;
+            return false;
         }
     
         public bool Accept(string questKey, int count, IReadOnlyDictionary<string, int>? inventory = null)
@@ -194,7 +226,7 @@ using System;
             {
                 var q = QuestData.Get(qKey) ?? (Active[qKey].Generated ? GeneratedDef(Active[qKey]) : null);
                 if (q == null || q.Type != "kill") continue;
-                if (q.Target.Length == 0 || q.Target[0] != monsterCh) continue;
+                if (!KillTargetMatches(q.Target, monsterCh)) continue;
                 var state = Active[qKey];
                 state.Progress++;
                 if (state.Progress >= state.Count) Complete(qKey);
@@ -346,6 +378,7 @@ using System;
             }),
             ["completed"] = Completed.OrderBy(x => x, StringComparer.Ordinal).ToList(),
             ["turned_in"] = TurnedIn.OrderBy(x => x, StringComparer.Ordinal).ToList(),
+            ["daily_date"] = _dailyDate.ToString("yyyy-MM-dd"),
         };
     
         public static QuestLog FromDict(System.Text.Json.JsonElement d)
@@ -374,6 +407,9 @@ using System;
                 foreach (var v in co.EnumerateArray()) ql.Completed.Add(v.GetString() ?? "");
             if (d.TryGetProperty("turned_in", out var ti) && ti.ValueKind == System.Text.Json.JsonValueKind.Array)
                 foreach (var v in ti.EnumerateArray()) ql.TurnedIn.Add(v.GetString() ?? "");
+            if (d.TryGetProperty("daily_date", out var dd) && dd.ValueKind == System.Text.Json.JsonValueKind.String &&
+                DateTime.TryParse(dd.GetString(), out var dailyDate))
+                ql._dailyDate = dailyDate.Date;
             return ql;
         }
     }

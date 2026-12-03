@@ -18,12 +18,6 @@ namespace Aethelgard.Data
         Holy = 7,
         Shadow = 8,
     }
-    
-    /// <summary>Ключи видов с элементами для поиска через KeysByElement().</summary>
-    public static readonly string[] ElementKeys = new[] {
-        "fire_spirit", "ice_frost", "earth_golem", "wind_swift",
-        "lightning_blade", "holy_priest", "shadow_demon",
-    };
 
     /// <summary>Раса монстра — хранится в бестиарии и показывается в UI.</summary>
     public enum MonsterRace
@@ -106,24 +100,8 @@ namespace Aethelgard.Data
             m[(int)Element.Holy, (int)Element.Shadow] = 2.0;
             m[(int)Element.Shadow, (int)Element.Holy] = 2.0;
 
-            // Примеры: элемент vs стихию (как в RO: огонь сильнее льда, лед сильнее огня — не так)
-            // Фактически: одноимённая стихия слабее к ней же (бонус у себя = -50%)
             return m;
         }
-    
-        /// <summary>Получить ключ монстра по элементу с комментарием.</summary>
-        public static string ExampleMonster(Element e) => e switch
-        {
-            Element.Fire => "fire_spirit",
-            Element.Water => "ice_frost",  // Вода против огня (сильнее огня на 2.0), 
-            Element.Earth => "earth_golem",
-            Element.Wind => "wind_swift",
-            Element.Lightning => "lightning_blade",
-            Element.Ice => "holy_priest",    // Лёд сильнее огня (0.5), свет слабый к леду
-            Element.Holy => "shadow_demon",
-            Element.Shadow => "holy_priest",
-            _ => "neutral_monster",
-        };
 
         public static double Multiplier(Element attack, Element defense)
         {
@@ -184,7 +162,8 @@ namespace Aethelgard.Data
             _ => 1.0f,
         };
 
-        public static Color Color(Element e) => e switch
+        /// <summary>Цвет стихии для UI/флоатов.</summary>
+        public static Color ColorOf(Element e) => e switch
         {
             Element.Fire => new Color(255, 120, 60),
             Element.Water => new Color(80, 150, 255),
@@ -207,9 +186,9 @@ namespace Aethelgard.Data
             {
                 var (baseKey, _) = ItemData.ParseItemKey(player.Weapon);
                 var weapon = ItemData.Get(baseKey);
-                if (weapon != null && weapon.Element != Element.Neutral)
-                    return weapon.Element;
-                return player.AttackElement;
+                return weapon != null && weapon.Element != Element.Neutral
+                    ? weapon.Element
+                    : Element.Neutral;
             }
             return attacker.Element;
         }
@@ -221,14 +200,14 @@ namespace Aethelgard.Data
             {
                 var (baseKey, _) = ItemData.ParseItemKey(player.Armor);
                 var armor = ItemData.Get(baseKey);
-                if (armor != null && armor.Element != Element.Neutral)
-                    return armor.Element;
-                return player.DefenseElement;
+                return armor != null && armor.Element != Element.Neutral
+                    ? armor.Element
+                    : Element.Neutral;
             }
             return defender.Element;
         }
 
-        /// <summary>Подпись «Огонь ×2.0» для сообщений и UI.</summary>
+        /// <summary>Подпись «Огонь vs Лёд ×2» для сообщений и UI.</summary>
         public static string Describe(Element attack, Element defense)
         {
             double m = Multiplier(attack, defense);

@@ -155,10 +155,17 @@ using System.Collections.Generic;
             var pcolor = cls?.Color ?? new XnaColor(120, 230, 130);
             _playerSr.sprite = SpriteStore.Get(
                 "player_" + (cls?.Key ?? "warrior"), pcolor);
+            // Боевая анимация игрока: тот же выпад/вспышка, что у монстров.
+            AnimationSystem.Update(game.Player, Time.deltaTime);
+            var (plungeX, plungeY) = AnimationSystem.LungeOffset(game.Player);
             // «Золотой глиф» (трофейная лавка старейшины): спрайт золотится
-            _playerSr.color = game.Player.GoldGlyph
+            var baseTint = game.Player.GoldGlyph
                 ? new Color(1f, 0.84f, 0.35f) : Color.white;
-            _playerSr.transform.position = ppos;
+            _playerSr.color = Color.Lerp(baseTint,
+                new Color(1f, 0.35f, 0.30f, 1f), AnimationSystem.HurtFlash(game.Player));
+            float pSquash = AnimationSystem.HurtScale(game.Player);
+            _playerSr.transform.localScale = new Vector3(pSquash, pSquash, 1f);
+            _playerSr.transform.position = ppos + new Vector3(plungeX, -plungeY, 0);
             _playerSr.gameObject.SetActive(true);
 
             // ── Тьма (game_renderer._draw_darkness): оверлей (5,7,12) с
@@ -296,10 +303,20 @@ using System.Collections.Generic;
                     string key = !string.IsNullOrEmpty(e.MonsterKey)
                         ? e.MonsterKey : e.Name.ToLowerInvariant();
                     sr.sprite = SpriteStore.Get(key, e.Color, boss);
+                    // Боевая анимация: тик таймеров, выпад по направлению взгляда
+                    // и вспышка/сжатие при уроне (см. AnimationSystem).
+                    AnimationSystem.Update(e, Time.deltaTime);
+                    var (lungeX, lungeY) = AnimationSystem.LungeOffset(e);
                     // Idle-покачивание (ANIM_IDLE_AMP 2.5px, sin(t·4)) — python
                     float bob = Mathf.Sin(Time.time * 4f + (e.X + e.Y) * 0.7f) * 2.5f;
+                    // В мире ось Y инвертирована относительно карты.
                     sr.transform.position = TileWorld(e.X, e.Y, mapH) +
-                        new Vector3(0, bob, 0);
+                        new Vector3(lungeX, bob - lungeY, 0);
+                    float hurt = AnimationSystem.HurtFlash(e);
+                    sr.color = Color.Lerp(Color.white,
+                        new Color(1f, 0.35f, 0.30f, 1f), hurt);
+                    float squash = AnimationSystem.HurtScale(e);
+                    sr.transform.localScale = new Vector3(squash, squash, 1f);
                     sr.gameObject.SetActive(true);
                     // Чемпион (#7): фиолетовое кольцо-обводка (parity с красной
                     // обводкой босса в desktop GameRenderer) — по флагу Champion

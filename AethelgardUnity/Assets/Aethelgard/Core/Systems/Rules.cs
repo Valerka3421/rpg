@@ -47,6 +47,7 @@ using System;
             public int Damage;
             public bool Crit;
             public bool Dodged;
+            public double ElementMultiplier = 1.0;
             public string? StatusApplied;
             public int Healed;       // вампиризм
             public int ThornsDamage; // ответный урон шипов
@@ -60,6 +61,7 @@ using System;
         public static AttackResult ResolveAttack(Entity attacker, Entity defender)
         {
             var result = new AttackResult();
+            AnimationSystem.OnAttack(attacker);
     
             // Dodge check (only vs player)
             float dodge = 0f;
@@ -90,18 +92,18 @@ using System;
                 result.Crit = true;
             }
     
-            // Element multiplier: атака × защита (Elements.Matrix)
-            // Например: огонь vs лёд = ×2.0, вода vs земля = ×1.5, молния vs земля = ×0.25
-            double elementMult = Elements.Multiplier(
-                Elements.AttackElementOf(attacker), 
-                Elements.DefenseElementOf(defender));
-            baseDmg = (int)(baseDmg * elementMult);
-    
             // Rage bonus (эффект rage при HP < 50%)
             if (attacker is Player rap) baseDmg = (int)(baseDmg * rap.RageBonus);
-    
+
+            // Стихии: урон × множитель(атака, защита).
+            result.ElementMultiplier = Elements.Multiplier(
+                Elements.AttackElementOf(attacker), Elements.DefenseElementOf(defender));
+            if (result.ElementMultiplier != 1.0)
+                baseDmg = Math.Max(1, (int)Math.Round(baseDmg * result.ElementMultiplier));
+
             result.Damage = Math.Max(1, baseDmg);
             defender.Hp -= result.Damage;
+            AnimationSystem.OnHurt(defender);
     
             // Apply ability status (ABILITY_TO_STATUS из statuses.json)
             if (!string.IsNullOrEmpty(attacker.Ability) && result.Damage > 0 &&
@@ -156,16 +158,7 @@ using System;
             if (!attacker.DoubleStrike) return null;
             if (Rng.NextDouble() >= Config.DoubleStrikeChance) return null;
             if (!defender.Alive || !attacker.Alive) return null;
-            
-            var result = ResolveAttack(attacker, defender);
-    
-            // Apply element multiplier again for second hit (if not already applied)
-            double elementMult = Elements.Multiplier(
-                Elements.AttackElementOf(attacker), 
-                Elements.DefenseElementOf(defender));
-            result.Damage = Math.Max(1, (int)(result.Damage * elementMult));
-        
-            return result;
+            return ResolveAttack(attacker, defender);
         }
     
         /// <summary>
@@ -177,9 +170,6 @@ using System;
             List<Player>? allPlayers = null)
         {
             // XP: в MP убийце 70%, остальным — делёж 30%
-            // Применение XP Penalty бонуса перед получением опыта
-            XPPenalty.ApplyXPBonus(killer);
-            
             if (allPlayers != null && allPlayers.Count > 1)
                 AwardKillXp(killer, monster, allPlayers);
             else

@@ -25,6 +25,10 @@ using Microsoft.Xna.Framework;
         /// <summary>Ключ монстра в таблице данных (например "rat", "boss_goblin_king").</summary>
         public string MonsterKey = "";
 
+        /// <summary>Стихия сущности. У монстров берётся из бестиария,
+        /// у игрока заменяется стихией оружия/брони (см. Elements).</summary>
+        public Aethelgard.Data.Element Element = Aethelgard.Data.Element.Neutral;
+
         /// <summary>
         /// Элитная особь (статы ×2, золото ×3): флаг ставит MonsterFactory.ApplyElite
         /// в момент спавна. По нему CombatSystem выдаёт бонусное золото и

@@ -13,7 +13,6 @@ using System;
     using Aethelgard.BaseClass;
     using Aethelgard.Entities;
     using Aethelgard.Entities.Monsters;
-    using Aethelgard.Data;  // Для MemorialDungeons и DailyQuests
     using Aethelgard.Structs;
     using Aethelgard.World;
     using Aethelgard.Systems;
@@ -1970,11 +1969,7 @@ using System;
         {
             if (Player.Alive) return;
             Deaths++;
-            
-            // XP Penalty: начислить бонус за часы без смерти и записать в сейв
-            XPPenalty.ProcessDeath(Player);
-            XPPenalty.SaveXPBonus(Player, XPPenalty.GetXPBonus(Player));
-            
+            XPSurvivalBonus.OnDeath(Player);
             bool inVillage = _worldMode == "overworld" && _currentLocation == null;
             if (inVillage)
             {
@@ -1986,24 +1981,13 @@ using System;
                 Player.Gold -= lost;
                 Player.Scar++;
                 Player.Recalc();
-                
-                // Показать текущий бонус XP (если есть)
-                double xpBonus = XPPenalty.GetXPBonus(Player);
-                if (xpBonus > 0)
-                    ShowMessage($"Вы погибли... Потеряно {lost} золота, шрам (−1 MaxHp). " +
-                               $"Теперь получаете +{Math.Round(xpBonus*100, 1)}% опыта. ");
-                
-                ShowMessage("Вы очнулись в деревне. Полечить шрамы — у Гуннара (50з за очко).");
+                ShowMessage($"Вы погибли... Потеряно {lost} золота, шрам (−1 MaxHp). " +
+                            "Вы очнулись в деревне. Полечить шрамы — у Гуннара (50з за очко).");
             }
-            
             Projectiles.Clear();
             Player.Hp = Player.MaxHp;
             Player.Mana = Player.MaxMana;
             Player.Statuses.Clear();
-            
-            // Сброс XP Penalty при следующей смерти
-            XPPenalty.ResetXPOnDeath(Player);
-            
             _worldMode = "overworld";
             _currentLocation = null;
             Depth = 0;
@@ -2782,7 +2766,7 @@ using System;
 
         // ── City NPCs ──
 
-        internal void SpawnCityNpcs()
+        public void SpawnCityNpcs()
         {
             CityNpcs.Clear();
             // Полный ростер «живого города» (CityDefs.Npcs): торговцы

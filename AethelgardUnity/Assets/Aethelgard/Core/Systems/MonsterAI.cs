@@ -105,6 +105,8 @@ using System;
                             (int)(m.Atk * Config.BossBreathPower) - nearest.Df);
                         if (!nearest.GodModeStat)
                             nearest.Hp -= damage;
+                        AnimationSystem.OnAttack(m);
+                        AnimationSystem.OnHurt(nearest);
                         onBreath?.Invoke(m, nearest, damage);
                         continue;
                     }

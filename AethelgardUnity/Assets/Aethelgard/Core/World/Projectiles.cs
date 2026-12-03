@@ -178,6 +178,7 @@ using System;
             else
             {
                 target.Hp -= p.Damage;
+                AnimationSystem.OnHurt(target);
                 if (!string.IsNullOrEmpty(p.Status))
                     target.AddStatus(p.Status);
             }

@@ -1,19 +1,23 @@
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Globalization;
-using Aethelgard.BaseClass;
-using Aethelgard.Entities;
-using Aethelgard.Entities.Monsters;
-using Aethelgard.Structs;
-using Aethelgard.World;
-using Aethelgard.Systems;
-using Aethelgard.Data;
-using Aethelgard.Net;
-using Aethelgard.Audio;
+﻿using System;
+    using System.Collections.Generic;
+    using System.Linq;
 
-namespace Aethelgard.Systems
-{
+    namespace Aethelgard.Systems
+    {
+
+    using System;
+    using System.Collections.Generic;
+    using System.Globalization;
+    using System.Linq;
+    using Aethelgard.BaseClass;
+    using Aethelgard.Entities;
+    using Aethelgard.Entities.Monsters;
+    using Aethelgard.Structs;
+    using Aethelgard.World;
+    using Aethelgard.Systems;
+    using Aethelgard.Data;
+    using Aethelgard.Net;
+    using Aethelgard.Audio;
     /// <summary>
     /// Дерево навыков: классовые узлы (за очки навыков) + ремесленные ветки
     /// (уровень растёт от опыта крафта). Порт python-final core/skills.py 1:1.
@@ -32,7 +36,7 @@ namespace Aethelgard.Systems
     /// Эффекты узлов не мутируют статы: они складываются в Aggregate и
     /// читаются Player.Recalc/Effects() и боевыми правилами, как в py.
     /// </summary>
-public static class SkillTree
+    public static class SkillTree
     {
         public class Node
         {
@@ -50,7 +54,7 @@ public static class SkillTree
         {
             public string Name;
             public int Level;           // уровень ветки, открывающий узел
-            public Dictionary<string, double> Effects;
+            public Dictionary<string, double> Effects = new();
         }
 
         public class CraftBranch
@@ -61,7 +65,7 @@ public static class SkillTree
             public int Level;           // current level (1-25)
             public int Xp;              // current XP
             public int XpNext;          // XP needed for next level
-            public Dictionary<int, string[]> Recipes; // level → unlocked recipe keys
+            public Dictionary<int, string[]> Recipes = new(); // level → unlocked recipe keys
             public CraftNode[] Nodes = Array.Empty<CraftNode>(); // узлы ветки (py CRAFT_TREES)
         }
 
@@ -283,30 +287,7 @@ public static class SkillTree
                     { 22, new[]{"rune_guardian", "orb_arcane"} },
                 },
             },
-            ["artisan"] = new()
-            {
-                Key="artisan", Name="Ремесло",
-                Desc="Крафт предметов.",
-                Level=1, Xp=0, XpNext=100,
-                Nodes = new[]
-                {
-                    new CraftNode { Name="Исх. ковка", Level=1, Effects=Eff() },
-                    new CraftNode { Name="Простые зелья", Level=3, Effects=Eff() },
-                    new CraftNode { Name="Железо и кожа", Level=6, Effects=Eff(("craft_quality", 1)) },
-                    new CraftNode { Name="Сталь", Level=10, Effects=Eff() },
-                    new CraftNode { Name="Майстер-ремесло", Level=14, Effects=Eff(("craft_quality", 1)) },
-                    new CraftNode { Name="Драконья техника", Level=22, Effects=Eff(("craft_quality", 1)) },
-                },
-                Recipes = new()
-                {
-                    { 1, new[]{"wooden_club", "stone_hatchet"} },
-                    { 3, new[]{"potion_s", "mana_s"} },
-                    { 6, new[]{"iron_sword", "hunting_bow"} },
-                    { 10, new[]{"steel_sword", "battle_hammer"} },
-                    { 14, new[]{"demon_blade", "golem_hammer"} },
-                    { 22, new[]{"dragon_blade", "dragon_armor"} },
-                },
-            },
+                    ["artisan"] = new() { Key="artisan", Name="Ремесло", Desc="Крафт предметов.", Level=1, Xp=0, XpNext=100, Nodes=new[]{new CraftNode{Name="Исх. ковка",Level=1},new CraftNode{Name="Простые зелья",Level=3},new CraftNode{Name="Железо и кожа",Level=6,Effects=Eff(("craft_quality", 1))},new CraftNode{Name="Сталь",Level=10},new CraftNode{Name="Майстер-ремесло",Level=14,Effects=Eff(("craft_quality", 1))},new CraftNode{Name="Драконья техника",Level=22,Effects=Eff(("craft_quality", 1))}} },
         };
 
         /// <summary>«ATK +2, крит +3%» для подсказок UI (py describe_effects).</summary>
@@ -505,7 +486,7 @@ public static class SkillTree
         /// <summary>Класс-владелец узла по ключу, или null (порт _node_class_key).
         /// Ключ узла — «<класс>:<i>» (ныне всегда базовый архетип); ремесленные
         /// ветки тоже пишут «<ветка>:<i>», но это не классовые узлы. Прежний
-        /// формат «w_0»/«knight:5» распознаётся для сейвов до перехода на ключи
+        /// формат «w_0»/«m_3» распознаётся для сейвов до перехода на ключи
         /// python-final.</summary>
         private static string? NodeClassKey(string key)
         {
@@ -608,10 +589,10 @@ public static class SkillTree
         // ── Узлы ремесленных веток (python-final CRAFT_TREES) ──
         // В py узлы веток не покупаются: они открываются сами, когда уровень
         // ветки достигает node['level'], и их craft_quality суммируется в
-        /// aggregate() (см. выше). CraftLearn/CraftNodes — надстройка для UI:
-        /// «изучение» фиксирует узел в Player.CraftNodes (галка в интерфейсе),
-        /// требование то же — уровень ветки; очки навыков не тратятся
-        /// (py learn_node отклоняет узлы с node['tab'] — ремесленные).
+        // aggregate() (см. выше). CraftLearn/CraftNodes — надстройка для UI:
+        // «изучение» фиксирует узел в Player.CraftNodes (галка в интерфейсе),
+        // требование то же — уровень ветки; очки навыков не тратятся
+        // (py learn_node отклоняет узлы с node['tab'] — ремесленные).
 
         /// <summary>Ключ узла ветки «<ветка>:<индекс>» (py f'{tab}:{i}').</summary>
         public static string CraftNodeKey(string branchKey, int nodeIdx) =>

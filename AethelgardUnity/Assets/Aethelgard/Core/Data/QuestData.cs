@@ -24,16 +24,45 @@ using System;
     /// </summary>
     public static partial class QuestData
     {
-        public static readonly Dictionary<string, Def> Quests = QuestDefs.Quests;
-        
-        // ── Все квесты (обычные + ежедневные) ──
-        public static readonly Dictionary<string, Def> AllQuests;
-        public static readonly QuestData.Def[] DailyQuestList;
+        public static readonly Dictionary<string, Def> Quests = new(QuestDefs.Quests);
+
+        // ── Ежедневные квесты ──
+        // Обновляются раз в реальные сутки (QuestLog.RefreshDailies). Ключи
+        // стабильные, поэтому прогресс/награда сбрасываются сменой даты.
+        public static readonly Dictionary<string, Def> DailyQuests = new()
+        {
+            ["daily_kill_5"] = new Def
+            {
+                Key = "daily_kill_5", Name = "Пять убийств",
+                Desc = "Убей 5 любых монстров за сегодня.",
+                Type = "kill", Target = "any_monster", Count = 5,
+                RewardGold = 50, RewardXp = 40, Giver = "none",
+            },
+            ["daily_collect_mana"] = new Def
+            {
+                Key = "daily_collect_mana", Name = "Собирай ману",
+                Desc = "Собери 3 кристалла маны за сегодня.",
+                Type = "collect", Target = "mana_crystal", Count = 3,
+                RewardGold = 60, RewardXp = 50, Giver = "none",
+            },
+            ["daily_raid_gob"] = new Def
+            {
+                Key = "daily_raid_gob", Name = "Рейд на гоблинов",
+                Desc = "Убей 20 гоблинов, аркеров или шаманов.",
+                Type = "kill", Target = "goblin|archer|shaman", Count = 20,
+                RewardGold = 80, RewardXp = 60, Giver = "elder",
+            },
+        };
+
+        /// <summary>Ключи ежедневных квестов (для сброса/выдачи на доске).</summary>
+        public static readonly string[] DailyQuestKeys =
+            { "daily_kill_5", "daily_collect_mana", "daily_raid_gob" };
+
+        static QuestData()
+        {
+            foreach (var kv in DailyQuests) Quests[kv.Key] = kv.Value;
+        }
     
-        /// <summary>
-        /// Для ежедневных квестов: сколько секунд осталось до рестарта.
-        /// 0 — уже истёк срок. Пусто — обычный квест.
-        /// </summary>
         public class Def
         {
             public string Key = "";
@@ -41,6 +70,11 @@ using System;
             public string Desc = "";
             public string Type = "";       // kill / collect / reach / craft
             public string Target = "";
+            /// <summary>
+            /// Collect-цель из НЕСКОЛЬКИХ разных предметов (квест «Эхо руин»:
+            /// три записки). Пусто — обычный collect по Target. Заполняется
+            /// только у статических квестов; Generated не использует.
+            /// </summary>
             public string[] MultiTargets = Array.Empty<string>();
             public int Count = 1;
             public int RewardGold;
@@ -50,37 +84,7 @@ using System;
             public int DepthMin;
             public int DepthMax;
             public bool Generated;
-            public int DaysLeft = 0;
         }
-        
-        // Таблица ежедневных квестов: каждый день автоматически рестартится при загрузке.
-        private static readonly Dictionary<string, QuestData.Def> DailyQuestsTable = new()
-        {
-            ["daily_kill_5"] = new QuestData.Def 
-                { Key = "daily_kill_5", Name = "Пять убийств", Desc = "Убей 5 любых монстров за сегодня.", Type = "kill", Target = "any_monster", Count = 5, RewardGold = 50, RewardXp = 40, Giver = "none" },
-            
-            ["daily_collect_mana"] = new QuestData.Def 
-                { Key = "daily_collect_mana", Name = "Собирай маны", Desc = "Собери 3 кристалла маны за сегодня.", Type = "collect", Target = "mana_crystal", Count = 3, RewardGold = 60, RewardXp = 50, Giver = "none" },
-            
-            ["daily_raid_gob"] = new QuestData.Def 
-                { Key = "daily_raid_gob", Name = "Рейд-гоблины", Desc = "Убей 20 гоблинов/аркеров/шаманов в Деревне гоблинов.", Type = "kill", Target = "goblin|archer|shaman", Count = 20, RewardGold = 80, RewardXp = 60, Giver = "elder" },
-        };
-    
-        // Заполнение AllQuests при инициализации:
-        static QuestData()
-        {
-            AllQuests = new Dictionary<string, Def>();
-            foreach (var kv in QuestDefs.Quests)
-                AllQuests[kv.Key] = new Def { Key = kv.Key, Name = kv.Value.Name, Desc = kv.Value.Desc, };
-            
-            // Добавляем ежедневные квесты с вычислением времени
-            long gameTicks = (long)(DateTime.Now - GameStartTime).TotalSeconds;
-            foreach (var daily in DailyQuestsTable.Values)
-            {
-                int startSeconds = System.IO.File.ReadAllText("data/quests.json").Contains($"\"{daily.Key}\"") ? 0 : 86400; // дефолт 24ч
-                int endSeconds = Math.Max(0, startSeconds + 86400 - gameTicks);
-                daily.DaysLeft = endSeconds;
-            }
     
         public static readonly Dictionary<int, string> BoardBossFloors = new()
         {
@@ -88,7 +92,9 @@ using System;
         };
 
         // ── Контракты ремесленника (доска заказов, тип contract) ──
-        public static readonly string[] ContractItems = { "steel_ingot", "hide", "potion_m", "mana_crystal", "wood" };
+        // Пул предметов доставки: ингредиенты и материалы ремёсел.
+        public static readonly string[] ContractItems =
+            { "steel_ingot", "hide", "potion_m", "mana_crystal", "wood" };
     
         public static Def? Get(string? key) =>
             string.IsNullOrEmpty(key) ? null : Quests.GetValueOrDefault(key);

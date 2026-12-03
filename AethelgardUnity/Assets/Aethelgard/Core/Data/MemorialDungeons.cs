@@ -1,60 +1,63 @@
-// ── MEMORIAL DUNGEON SYSTEM (REFACTORING STAGE 4) ──
-// Мемориальные подземелья: данжи с уникальными наградами и достижениями
-
-using System;
 using System.Collections.Generic;
+using Aethelgard.Entities;
 
 namespace Aethelgard.Data
 {
-    /// <summary>Бонусные/мемориальные подземелья.</summary>
-    public class MemorialDungeon : Dungeon
+    /// <summary>
+    /// Мемориальное подземелье: бонусный данж с требованиями входа
+    /// (трофеи/уровень) и уникальной наградой за босса.
+    /// Генерация карт живёт в World/Dungeon.cs, здесь только данные.
+    /// </summary>
+    public class MemorialDungeon
     {
-        public string Key = "dragon_cavern"; // ключ для уникальности
-        public int BossKey = "A"; // босс: А - древний дракон
-        public int RequiredTrophies = 3; // требования для входа
-        public string UniqueReward = "dragon_scale"; // уникальная награда
-        public bool IsAccessible(Player player) => 
-            (player.Trophies ?? 0) >= RequiredTrophies &&
-            (player.Level ?? 0) >= RequiredLevel;
-        
-        /// <summary>Проверить доступность данжа.</summary>
-        public Achievement? GrantAchievement(Player player) => new() {
-            Key = "memorial_" + Key,
-            Name = Key == "dragon_cavern" ? "Сокрушил босса дракона" : "",
-            Condition: () => IsAccessible(player),
-            RewardGold = 500, RewardXp = 1000,
-        };
+        public string Key = "";
+        /// <summary>Буквенный ключ босса (совпадает с MonsterData.BossByDepth).</summary>
+        public string BossKey = "";
+        public int RequiredTrophies;
+        public int RequiredLevel;
+        public string UniqueReward = "";
+
+        public bool IsAccessible(Player player) =>
+            player != null &&
+            player.Trophies >= RequiredTrophies &&
+            player.Level >= RequiredLevel;
     }
-    
-    // Таблица мемориальных данжей (паритет с MemorialDungeons.json)
-    public static partial class MemorialDungeons
+
+    /// <summary>Таблица мемориальных подземелий.</summary>
+    public static class MemorialDungeons
     {
-        public static readonly Dictionary<string, MemorialDungeon> All;
-        
-        // ── Таблица бонусных данжей ──
-        private static readonly Dictionary<string, MemorialDungeon> MemorialTable = new()
+        public static readonly Dictionary<string, MemorialDungeon> All = new()
         {
-            ["dragon_cavern"] = new MemorialDungeon 
-                { Key = "dragon_cavern", BossKey = "A", RequiredTrophies = 3, UniqueReward = "dragon_scale" },
-            
-            ["lich_ruins"] = new MemorialDungeon 
-                { Key = "lich_ruins", BossKey = "L", RequiredTrophies = 5, UniqueReward = "holy_essence" },
-            
-            ["vampire_dens"] = new MemorialDungeon 
-                { Key = "vampire_dens", BossKey = "V", RequiredTrophies = 4, UniqueReward = "vampire_fang" },
+            ["dragon_cavern"] = new MemorialDungeon
+            {
+                Key = "dragon_cavern", BossKey = "A",
+                RequiredTrophies = 3, RequiredLevel = 20, UniqueReward = "dragon_scale",
+            },
+            ["lich_ruins"] = new MemorialDungeon
+            {
+                Key = "lich_ruins", BossKey = "L",
+                RequiredTrophies = 5, RequiredLevel = 10, UniqueReward = "holy_essence",
+            },
+            ["vampire_dens"] = new MemorialDungeon
+            {
+                Key = "vampire_dens", BossKey = "V",
+                RequiredTrophies = 4, RequiredLevel = 15, UniqueReward = "vampire_fang",
+            },
         };
-        
-        static MemorialDungeons()
-        {
-            All = new Dictionary<string, MemorialDungeon>(MemorialTable);
-        }
-        
-        /// <summary>Проверить доступность данжа по ключу.</summary>
-        public static bool IsAccessible(string key, Player player) => 
+
+        public static MemorialDungeon? Get(string? key) =>
+            string.IsNullOrEmpty(key) ? null : All.GetValueOrDefault(key);
+
+        public static bool IsAccessible(string key, Player player) =>
             All.TryGetValue(key, out var md) && md.IsAccessible(player);
-        
-        /// <summary>Выдать достижение за мемориальный данж.</summary>
-        public static Achievement GrantAchievement(Player player, string key) =>
-            All.TryGetValue(key, out var md) && md.GrantAchievement(player);
+
+        /// <summary>Мемориальный данж для буквенного ключа босса (A/L/V) или null.</summary>
+        public static MemorialDungeon? ByBossKey(string? bossKey)
+        {
+            if (string.IsNullOrEmpty(bossKey)) return null;
+            foreach (var md in All.Values)
+                if (md.BossKey == bossKey) return md;
+            return null;
+        }
     }
 }

@@ -126,14 +126,11 @@ using System;
             // Шрамы (смерть с последствиями): дефолт 0 — старые сейвы
             // без этого поля читаются как раньше.
             public int Scar { get; set; }
+            /// <summary>UTC-тики последней смерти (бонус выживания).</summary>
+            public long LastDeathUtcTicks { get; set; }
             // Трофейная лавка старейшины: косметика и купленные слоты хотбара.
             public bool GoldGlyph { get; set; }
             public int QuickbarExtra { get; set; }
-            
-            // XP Penalty (печать опыта): RO-механика — +5% XP за час без смерти, макс +30%
-            public DeadTimer? XPPenalty { get; set; }
-            public int LastDeathTick { get; set; }
-            public int LastDeathTime { get; set; }
         }
     
         public sealed class WorldData
@@ -152,6 +149,8 @@ using System;
             public List<ActiveQuestSave> Active { get; set; } = new();
             public List<string> Completed { get; set; } = new();
             public List<string> TurnedIn { get; set; } = new();
+            // Дата выдачи ежедневных квестов (UTC). Пусто — сбросить при загрузке.
+            public DateTime DailyDate { get; set; }
             // Контракты ремесленника (пул 3, ротация при сдаче/просрочке).
             public List<ContractSave> Contracts { get; set; } = new();
         }
@@ -210,7 +209,14 @@ using System;
             public int Y { get; set; }
         }
     
-        // RoomSave удалён (дубли: Structs/Room.cs)    
+        public sealed class RoomSave
+        {
+            public int X { get; set; }
+            public int Y { get; set; }
+            public int W { get; set; }
+            public int H { get; set; }
+        }
+    
         public sealed class MonsterSave
         {
             public int X { get; set; }
@@ -308,6 +314,7 @@ using System;
                         }).ToList(),
                         Completed = game.Quests.Completed.ToList(),
                         TurnedIn = game.Quests.TurnedIn.ToList(),
+                        DailyDate = game.Quests.DailyDate,
                         Contracts = game.Quests.Contracts.Select(c => new ContractSave
                         {
                             Item = c.Item,
@@ -495,6 +502,7 @@ using System;
                 p.Title = pd.Title ?? "";
                 p.GoblinRep = pd.GoblinRep;
                 p.Scar = pd.Scar;
+                p.LastDeathUtcTicks = pd.LastDeathUtcTicks;
                 p.GoldGlyph = pd.GoldGlyph;
                 p.QuickbarExtra = Math.Clamp(pd.QuickbarExtra, 0, Player.QuickbarExtraMax);
                 p.Recalc();
@@ -571,6 +579,7 @@ using System;
                 }
                 game.Quests.Completed = new HashSet<string>(data.Quests.Completed);
                 game.Quests.TurnedIn = new HashSet<string>(data.Quests.TurnedIn);
+                game.Quests.DailyDate = data.Quests.DailyDate;
 
                 // Контракты ремесленника: пул из сейва, достроить до 3 офферов
                 game.Quests.Contracts = data.Quests.Contracts.Select(c => new ContractState
@@ -805,6 +814,7 @@ using System;
                 Title = p.Title,
                 GoblinRep = p.GoblinRep,
                 Scar = p.Scar,
+                LastDeathUtcTicks = p.LastDeathUtcTicks,
                 GoldGlyph = p.GoldGlyph,
                 QuickbarExtra = p.QuickbarExtra,
             };
@@ -943,6 +953,7 @@ using System;
                         m.Name, m.Ch, color, m.XpValue, m.Boss, m.Ability)
                     {
                         MonsterKey = m.Key,
+                        Element = MonsterData.Get(m.Key)?.Element ?? Aethelgard.Data.Element.Neutral,
                         Immortal = m.Immortal,
                         IsNpc = m.IsNpc,
                         NpcType = m.NpcType,

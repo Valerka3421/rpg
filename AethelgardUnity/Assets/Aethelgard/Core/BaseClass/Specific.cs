@@ -46,6 +46,7 @@ using Microsoft.Xna.Framework;
         private protected float _breathTimer;
         private protected float _animTime;
         private protected float _attackAnim;
+        private protected float _hurtAnim;
         private protected float _moveBob;
         private protected float _statusAccum;
     
@@ -87,6 +88,8 @@ using Microsoft.Xna.Framework;
         public float BreathTimer { get => _breathTimer; set => _breathTimer = value; }
         public float AnimTime { get => _animTime; set => _animTime = value; }
         public float AttackAnim { get => _attackAnim; set => _attackAnim = value; }
+        /// <summary>Остаток вспышки/сжатия при получении урона (см. AnimationSystem).</summary>
+        public float HurtAnim { get => _hurtAnim; set => _hurtAnim = value; }
         public float MoveBob { get => _moveBob; set => _moveBob = value; }
     
         public bool Alive => _hp > 0;

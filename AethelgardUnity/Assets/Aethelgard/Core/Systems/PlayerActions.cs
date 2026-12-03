@@ -50,8 +50,10 @@ namespace Aethelgard.Systems
         /// <summary>Урон по цели (с бонусом интеллекта) и статус заморозки.</summary>
         public static int Damage(Player player, ClassData.ActiveSkill skill, Entity target)
         {
+            AnimationSystem.OnAttack(player);
             int damage = skill.Damage + player.TotalInt;
             target.Hp -= damage;
+            AnimationSystem.OnHurt(target);
             if (skill.Key == "frost_bolt" || skill.Kind.Contains("frost", StringComparison.Ordinal))
                 target.AddStatus("slow");
             return damage;

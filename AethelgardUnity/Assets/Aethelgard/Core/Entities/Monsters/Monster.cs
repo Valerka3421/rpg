@@ -51,6 +51,7 @@ using Microsoft.Xna.Framework;
             Boss = def.Boss;
             Ability = def.Ability;
             MonsterKey = def.Key;
+            Element = def.Element;
             Passive = def.Passive;
             Flees = def.Flees;
             Ranged = def.Ability == "ranged";

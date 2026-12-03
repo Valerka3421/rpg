@@ -1,16 +1,23 @@
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using Microsoft.Xna.Framework;
-
-namespace Aethelgard.Data
-{
-using Aethelgard.BaseClass;
-using Aethelgard.Entities;
-using Aethelgard.Entities.Monsters;
-using Aethelgard.Structs;
-using Aethelgard.World;
-using Aethelgard.Systems;    /// <summary>
+    using System.Collections.Generic;
+    using Microsoft.Xna.Framework;
+    
+    namespace Aethelgard.Data
+    {
+    
+    using System;
+    using System.Collections.Generic;
+    using System.Linq;
+    using Aethelgard.BaseClass;
+    using Aethelgard.Entities;
+    using Aethelgard.Entities.Monsters;
+    using Aethelgard.Structs;
+    using Aethelgard.World;
+    using Aethelgard.Systems;
+    using Aethelgard.Data;
+    using Aethelgard.Net;
+    using Aethelgard.Audio;
+    /// <summary>
     /// Монстры, боссы и масштабирование — полная паритет с
     /// Python core/data/monsters.py. ДАННЫЕ ВИДОВ ЖИВУТ В КЛАССАХ МОНСТРОВ
     /// (Entities/Monsters/*.cs, перенос из data/monsters.json); здесь —
@@ -80,6 +87,27 @@ using Aethelgard.Systems;    /// <summary>
             ["mana_crystal_large"] = 4,
         };
     
+        // Стихии монстров (ключ вида → стихия). Нейтральные не перечислены.
+        private static readonly Dictionary<string, Element> MonsterElements = new()
+        {
+            ["skeleton"] = Element.Shadow,
+            ["shaman"] = Element.Fire,
+            ["troll"] = Element.Earth,
+            ["demon"] = Element.Shadow,
+            ["vampire"] = Element.Shadow,
+            ["dragonling"] = Element.Fire,
+            ["golem"] = Element.Earth,
+            ["wraith"] = Element.Shadow,
+            ["bear"] = Element.Earth,
+            ["slime"] = Element.Water,
+            ["crab"] = Element.Water,
+            ["murloc"] = Element.Water,
+            ["turtle"] = Element.Water,
+            ["boss_l_10"] = Element.Shadow,
+            ["boss_v_15"] = Element.Shadow,
+            ["boss_a_20"] = Element.Fire,
+        };
+
         static MonsterData()
         {
             // Данные видов берём из классов монстров (перенесены из monsters.json).
@@ -90,6 +118,9 @@ using Aethelgard.Systems;    /// <summary>
                     ?? throw new InvalidOperationException($"No species class for monster: {key}");
                 All[key] = monster.Def;
             }
+
+            foreach (var (key, element) in MonsterElements)
+                if (All.TryGetValue(key, out var def)) def.Element = element;
         }
     
         /// <summary>
@@ -110,9 +141,10 @@ using Aethelgard.Systems;    /// <summary>
             public string Key = "";
             public string Name = "";
             public string Ch = "?";
+            /// <summary>Стихия монстра: задаёт его урон и сопротивление.</summary>
+            public Element Element = Aethelgard.Data.Element.Neutral;
             public int Hp, Atk, Df, Xp;
             public Color Color = Color.White;
-            public Element Element = Element.Neutral;  // Стихия: огонь/вода/земля/ветер/лед/молния/свет/тьма
             public int MinDepth = 1;
             public string? Ability;
             public bool Boss;
@@ -132,10 +164,6 @@ using Aethelgard.Systems;    /// <summary>
     
         public static Def? ByCh(string ch) =>
             All.Values.FirstOrDefault(m => m.Ch == ch);
-    
-        /// <summary>Получить ключ вида монстра по элементу.</summary>
-        public static string[] KeysByElement(Element e) =>
-            All.Keys.Where(k => MonsterFactory.All.TryGetValue(k, var m) && m.Def.Element == e).ToArray();
     
         /// <summary>Normal monsters: HP grows noticeably, ATK/DEF moderately.
         /// Баланс 0.12 и atk +d/3 (было 0.10 и +d/4): после правки XP-кривой

@@ -24,6 +24,34 @@ using System;
     public static partial class ItemData
     {
         public static readonly Dictionary<string, Def> All = ItemDefs.Build();
+
+        // Стихии предметов: оружие задаёт стихию атаки, броня — стихию защиты.
+        private static readonly Dictionary<string, Element> ElementByItemKey = new()
+        {
+            // Оружие
+            ["demon_blade"] = Element.Shadow,
+            ["runed_blade"] = Element.Holy,
+            ["dragon_blade"] = Element.Fire,
+            ["golem_hammer"] = Element.Earth,
+            ["long_staff"] = Element.Lightning,
+            ["orb_arcane"] = Element.Shadow,
+            ["bone_sword"] = Element.Shadow,
+            // Броня
+            ["dragon_armor"] = Element.Fire,
+            ["lich_robe"] = Element.Shadow,
+            ["mage_robe"] = Element.Ice,
+            ["arcane_robe"] = Element.Lightning,
+            ["shell_cuirass"] = Element.Water,
+            ["mithril"] = Element.Holy,
+            ["wolf_armor"] = Element.Earth,
+            ["bear_cloak"] = Element.Earth,
+        };
+
+        static ItemData()
+        {
+            foreach (var (key, element) in ElementByItemKey)
+                if (All.TryGetValue(key, out var def)) def.Element = element;
+        }
     
         /// <summary>Цена предмета в магазине.</summary>
     
@@ -48,6 +76,8 @@ using System;
             public string Name = "";
             public string Type = "";
             public ItemType Kind;
+            /// <summary>Стихия предмета (оружие задаёт атаку, броня — защиту).</summary>
+            public Element Element = Aethelgard.Data.Element.Neutral;
             public double Value;
             public Color Color = Color.White;
             public int Tier = 1;
@@ -70,8 +100,6 @@ using System;
             public string? Status;
             public string? Effect;
             public int ManaCost;
-            /// <summary>Стихия оружия/брони (см. Elements). По умолчанию нейтральная.</summary>
-            public Element Element = Element.Neutral;
             public string? Stat;
             public string? Teaches;
             public bool Special;

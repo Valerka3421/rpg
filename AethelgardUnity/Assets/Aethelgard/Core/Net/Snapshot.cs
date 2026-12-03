@@ -98,8 +98,14 @@ using System;
         public List<MonsterState> Monsters { get; set; } = new();
     
         // ── Снаряды (визуальные эффекты дальних атак и навыков) ──
-        // class ProjectileState удалён - см. World/Projectiles.cs
-        public sealed class VoidObject { X = 0f; Y = 0f; Kind = ""; Color = default; }
+        // Визуальный снаряд для клиента (данные приходят из GameCore.Projectiles).
+        public sealed class VoidObject
+        {
+            public float X { get; set; }
+            public float Y { get; set; }
+            public string Kind { get; set; } = "";
+            public Color Color { get; set; }
+        }
 
         public List<VoidObject> Projectiles { get; set; } = new();
     
