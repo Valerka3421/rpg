@@ -155,7 +155,7 @@ using System;
             public bool Gold = true;
         }
     
-        private static readonly Random Rng = new();
+        private static readonly SafeRandom Rng = new();
     
         public const double ManaCrystalChance = 0.08;
     

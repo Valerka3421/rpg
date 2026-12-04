@@ -41,7 +41,7 @@ using System;
             ["bush"] = "Куст ягод",
         };
     
-        private static readonly Random Rng = new();
+        private static readonly SafeRandom Rng = new();
     
         public static double Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
     

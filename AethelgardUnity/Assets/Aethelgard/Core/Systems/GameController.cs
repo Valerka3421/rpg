@@ -206,10 +206,67 @@ using System;
         }
 
         /// <summary>
-        /// Start a new game with the selected class.
+        /// Сбрасывает transient-состояние мира и UI, не трогая прогресс игрока
+        /// и квесты. Используется и для NewGame, и перед ApplyLoad.
         /// </summary>
+        public void ResetTransientState()
+        {
+            _locationCache.Clear();
+            _floorCache.Clear();
+            _currentLocation = null;
+            _lastRevealX = -1;
+            _lastRevealY = -1;
+
+            Projectiles.Clear();
+            ChatLog.Clear();
+            CityNpcs.Clear();
+            QuestBoard = null;
+            Elder = null;
+
+            ActiveShopNpc = null;
+            ShopSubMode = "buy";
+            ShopPage = 0;
+            DialogueText = null;
+            DialogueNpc = null;
+            MinigameActive = false;
+            MinigameItem = null;
+            MinigameRecipeIdx = 0;
+            MinigamePos = 0.5f;
+            MinigameDir = 1f;
+            MinigameSpeed = 1.0f;
+            StatSelected = 0;
+            SkillTab = 0;
+            CraftTab = 0;
+            CraftPage = 0;
+            CraftQty = 1;
+            QuestSelected = 0;
+            Victory = false;
+            TrophyShopMode = false;
+            DungeonShopMode = false;
+            DungeonMerchant = null;
+            ChatInput = "";
+            ChatActive = false;
+            MpSnapshot = null;
+        }
+
+        /// <summary>
+        /// Сбрасывает состояние прошлого забега, чтобы NewGame не наследовал
+        /// квесты, кэши локаций, снаряды и UI-состояние предыдущей игры.
+        /// </summary>
+        private void ResetRunState()
+        {
+            ResetTransientState();
+            Quests = new QuestLog();
+
+            // Единый стартовый момент для нового забега.
+            Config.ResetRuntime();
+            _weatherTimer = 180f;
+            _prevTimeOfDay = Config.TimeOfDay;
+        }
+
         public void NewGame(string classKey = "warrior")
         {
+            ResetRunState();
             // Начальная локация — ДЕРЕВНЯ 100×70 (python VILLAGE_W/H):
             // раньше здесь был оверворлд 140×70 — «больше задуманного»
             Overworld = Locations.GenerateLocation("village");
@@ -824,7 +881,7 @@ using System;
                     if (!target.Alive)
                     {
                         CombatSystem.AwardKill(Player, CurrentMap, target, Depth);
-                        Quests.UpdateKill(target.Ch);
+                        Quests.UpdateKill(target.MonsterKey ?? "", target.Ch);
                         Audio?.Play(target.Boss ? "boss" : "hit");
                     }
                     cast = true;
@@ -1029,7 +1086,7 @@ using System;
         }
 
         // ── Трофейный магазин старейшины (C2 #4): покупки за Player.Trophies ──
-        private static readonly Random TrophyRng = new();
+        private static readonly SafeRandom TrophyRng = new();
 
         /// <summary>Открыть трофейную лавку старейшины (T у Алдоса).</summary>
         public void OpenTrophyShop()
@@ -1834,7 +1891,7 @@ using System;
             KillsByCh[target.Name] = KillsByCh.GetValueOrDefault(target.Name) + 1;
 
             // Quest kill tracking
-            Quests.UpdateKill(target.Ch);
+            Quests.UpdateKill(target.MonsterKey ?? "", target.Ch);
 
             // Победа: Древний дракон (глубина 20) повержен
             if (target.Boss && target.MonsterKey == "boss_a_20")
@@ -1946,7 +2003,23 @@ using System;
 
         /// <summary>Таймер погоды (сек реального времени до следующей смены).</summary>
         private float _weatherTimer = 180f;
-        private static readonly Random WeatherRng = new();
+        private static readonly SafeRandom WeatherRng = new();
+
+        /// <summary>Оставшееся время погоды — для SaveSystem.</summary>
+        public float WeatherTimer
+        {
+            get => _weatherTimer;
+            set => _weatherTimer = Math.Clamp(value, 0f, 600f);
+        }
+
+        /// <summary>Восстанавливает часы и погоду из сейва без скачка суток.</summary>
+        public void RestoreClock(float timeOfDay, Weather weather, float weatherTimer)
+        {
+            Config.TimeOfDay = ((timeOfDay % 24f) + 24f) % 24f;
+            Config.Weather = weather;
+            WeatherTimer = weatherTimer;
+            _prevTimeOfDay = Config.TimeOfDay;
+        }
 
         /// <summary>Погода: раз в 120–300 с реального времени случайный выбор
         /// Clear/Rain/Fog с шансами 60/25/15. Ночь/погоду читают Rules и рендеры.</summary>
@@ -2157,31 +2230,11 @@ using System;
         /// </summary>
         public bool StartMpHost(bool freshStart, string classKey)
         {
-            try
-            {
-                var server = new GameServer();
-                // Мир грузим ДО Start(): после Start() потоки сервера тикают
-                // Core.Update под _lock, и LoadWorld без блокировки гонял бы
-                // Dungeon/квесты параллельно с апдейтом.
-                if (!freshStart)
-                    server.Core.LoadWorld();   // продолжить из сохранения
-                server.Start(GameServer.DefaultPort);
-
-                var client = new GameClient();
-                bool ok = client.Connect("localhost", server.Port, classKey, null);
-                if (!ok)
-                {
-                    server.Stop();
-                    return false;
-                }
-                MpServer = server;
-                StartMultiplayer(client, classKey);
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
+            var session = MpConnector.StartHost(freshStart, classKey);
+            if (session == null) return false;
+            MpServer = session.Value.Server;
+            StartMultiplayer(session.Value.Client, classKey);
+            return true;
         }
 
         /// <summary>
@@ -2189,21 +2242,10 @@ using System;
         /// </summary>
         public bool StartMpJoin(string hostPort)
         {
-            try
-            {
-                var parts = hostPort.Split(':');
-                string host = parts[0];
-                int port = parts.Length > 1 && int.TryParse(parts[1], out var p) ? p : 9000;
-                var client = new GameClient();
-                if (!client.Connect(host, port, "warrior", null))
-                    return false;
-                StartMultiplayer(client, "warrior");
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
+            var client = MpConnector.Join(hostPort);
+            if (client == null) return false;
+            StartMultiplayer(client, "warrior");
+            return true;
         }
 
         /// <summary>Отключиться от MP-сессии и остановить сервер хоста.</summary>

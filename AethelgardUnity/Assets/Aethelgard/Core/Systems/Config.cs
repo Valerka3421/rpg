@@ -33,16 +33,25 @@ using System;
     {
         // ── День/ночь, погода, скорость игры ──
         /// <summary>Время суток 0..24 (часы; 9.0 = 09:00). Течёт в GameController.Update.</summary>
-        public static float TimeOfDay = 9f;
+        // volatile: значение читают рендер и MP-потоки, пишет тик симуляции.
+        public static volatile float TimeOfDay = 9f;
         /// <summary>Длина суток в секундах РЕАЛЬНОГО времени (1200 = 20 минут).</summary>
         public const float DayLengthSec = 1200f;
         /// <summary>Ночь: до 6:00 и с 20:00. Используется Rules/рендером/расписаниями NPC.</summary>
         public static bool IsNight() => TimeOfDay < 6f || TimeOfDay >= 20f;
 
         /// <summary>Текущая погода (меняется таймером GameController, шансы 60/25/15).</summary>
-        public static Weather Weather = Aethelgard.Systems.Weather.Clear;
+        public static volatile Weather Weather = Aethelgard.Systems.Weather.Clear;
         /// <summary>Множитель скорости игры (дев-команда speed; применяется к dt в SP-тике).</summary>
-        public static float GameSpeed = 1f;
+        public static volatile float GameSpeed = 1f;
+
+        /// <summary>Сброс изменяемого runtime-состояния к старту нового забега.</summary>
+        public static void ResetRuntime()
+        {
+            TimeOfDay = 9f;
+            Weather = Aethelgard.Systems.Weather.Clear;
+            GameSpeed = 1f;
+        }
         // ── Paths ──
         public static readonly string BaseDir = AppContext.BaseDirectory;
         public static readonly string DataDir = Environment.GetEnvironmentVariable("ETHELGARD_DATA_DIR")
@@ -83,6 +92,8 @@ using System;
     
         // ── Game parameters ──
         public const int FovRadius = 9;
+        /// <summary>Радиус сущностей в MP-снапшоте (0 — без фильтра).</summary>
+        public const int SnapshotRadius = 40;
         public const bool FogOfWarEnabled = false;
         // MaxDepth — конец СЮЖЕТНОГО подземелья (1..20), потолка генерации
         // больше нет: глубже — «Глубины» (#13), бесконечный эндгейм

@@ -83,7 +83,7 @@ using System;
 
         // ── Контракты ремесленника (доска заказов): 3 в пуле, ротация ──
         public List<ContractState> Contracts = new();
-        private static readonly Random ContractRng = new();
+        private static readonly SafeRandom ContractRng = new();
         private int _contractSeq = Environment.TickCount;
 
         // Дата (UTC), на которую выданы ежедневные квесты.
@@ -189,12 +189,26 @@ using System;
 
         /// <summary>Подходит ли цель квеста под убитого монстра.
         /// Поддерживает "any_monster" и перечисление через "|" (по Ch).</summary>
-        private static bool KillTargetMatches(string target, char monsterCh)
+        private static bool KillTargetMatches(string target, string monsterKey, char monsterCh)
         {
             if (string.IsNullOrEmpty(target)) return false;
             if (target == "any_monster") return true;
             foreach (var part in target.Split('|', StringSplitOptions.RemoveEmptyEntries))
-                if (part[0] == monsterCh) return true;
+            {
+                // Новый формат: ключ монстра ("goblin"); старый — один глиф.
+                if (!string.IsNullOrEmpty(monsterKey)
+                    && string.Equals(part, monsterKey, StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (part.Length == 1 && part[0] == monsterCh)
+                    return true;
+                // Старые daily-цели хранят имя вида "goblin": берём его глиф
+                // из данных монстра, а не первый символ строки.
+                var def = MonsterData.Get(part);
+                if (def != null && !string.IsNullOrEmpty(def.Ch)
+                    && char.ToLowerInvariant(def.Ch[0]) ==
+                       char.ToLowerInvariant(monsterCh))
+                    return true;
+            }
             return false;
         }
     
@@ -220,13 +234,15 @@ using System;
             return true;
         }
     
-        public void UpdateKill(char monsterCh)
+        public void UpdateKill(char monsterCh) => UpdateKill("", monsterCh);
+
+        public void UpdateKill(string monsterKey, char monsterCh)
         {
             foreach (var qKey in Active.Keys.ToList())
             {
                 var q = QuestData.Get(qKey) ?? (Active[qKey].Generated ? GeneratedDef(Active[qKey]) : null);
                 if (q == null || q.Type != "kill") continue;
-                if (!KillTargetMatches(q.Target, monsterCh)) continue;
+                if (!KillTargetMatches(q.Target, monsterKey, monsterCh)) continue;
                 var state = Active[qKey];
                 state.Progress++;
                 if (state.Progress >= state.Count) Complete(qKey);

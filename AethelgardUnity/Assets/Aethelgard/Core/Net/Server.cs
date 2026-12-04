@@ -47,15 +47,36 @@ using System;
         private volatile bool _running;
         private int _nextPid = 1;
         private readonly Dictionary<int, TcpClient> _clients = new();
+        private readonly Dictionary<int, Stream> _streams = new();
         private readonly Dictionary<int, byte[]> _sessionKeys = new();
         private readonly Dictionary<int, bool> _authenticated = new();
         // Последняя доставленная клиенту версия тайлов (дельта снапшотов).
         // 0 — «клиент ещё ничего не получал», первый снапшот всегда с Tiles.
         private readonly Dictionary<int, int> _lastTilesVersion = new();
+        private readonly Dictionary<int, object> _sendLocks = new();
         private readonly object _lock = new();
+        private DateTime _lastWorldSave = DateTime.MinValue;
 
         public GameCore Core { get; } = new();
         public int Port { get; private set; }
+
+        /// <summary>Последняя сетевая ошибка (для UI/диагностики).</summary>
+        public string? LastError { get; private set; }
+        /// <summary>Необязательный приёмник логов; по умолчанию Debug.WriteLine.</summary>
+        public Action<string>? Log { get; set; }
+
+        private void Report(string message)
+        {
+            LastError = message;
+            if (Log != null) Log(message);
+            else System.Diagnostics.Debug.WriteLine(message);
+        }
+
+        /// <summary>Читает флаг аутентификации под тем же lock, что и запись.</summary>
+        private bool IsAuthenticated(int pid)
+        {
+            lock (_lock) return _authenticated.GetValueOrDefault(pid);
+        }
 
         // Хранится только хеш. Setter принимает либо готовый PBKDF2-хеш,
         // либо открытый пароль (тогда он сразу хешируется).
@@ -70,11 +91,18 @@ using System;
                     : PasswordHasher.Hash(value);
         }
 
-        // Saved players by token and IP (net/server.py:86-102)
-        private readonly Dictionary<string, string> _savedPlayers = new();
-
         public void Start(int port = DefaultPort)
         {
+            // Сертификат готовим до bind: если TLS недоступен, сервер не
+            // должен молча подниматься в plaintext-режиме.
+            TlsSupport.Log = message =>
+            {
+                if (Log != null) Log(message);
+                else System.Diagnostics.Debug.WriteLine(message);
+            };
+            Action<string> tlsLog = TlsSupport.Log;
+            var cert = TlsSupport.ServerCertificate();
+            tlsLog($"TLS fingerprint: {TlsSupport.Fingerprint(cert)}");
             Port = port;
             _running = true;
 
@@ -113,7 +141,16 @@ using System;
                 {
                     try { client.Close(); } catch { }
                 }
+                foreach (var stream in _streams.Values)
+                {
+                    try { stream.Dispose(); } catch { }
+                }
                 _clients.Clear();
+                _streams.Clear();
+                _sessionKeys.Clear();
+                _authenticated.Clear();
+                _lastTilesVersion.Clear();
+                _sendLocks.Clear();
             }
         }
 
@@ -135,11 +172,13 @@ using System;
                             continue;
                         }
                     }
+                    client.ReceiveTimeout = 5000; // hello должен прийти за 5 секунд
                     var pid = _nextPid++;
                     lock (_lock)
                     {
                         _clients[pid] = client;
                         _lastTilesVersion[pid] = 0;
+                        _sendLocks[pid] = new object();
                     }
                     var thread = new Thread(() => HandleClient(pid, client))
                     {
@@ -147,8 +186,9 @@ using System;
                     };
                     thread.Start();
                 }
-                catch
+                catch (Exception ex)
                 {
+                    if (_running) Report($"accept: {ex.Message}");
                     break;
                 }
             }
@@ -156,10 +196,11 @@ using System;
 
         private void HandleClient(int pid, TcpClient client)
         {
-            var remoteIp = (client.Client.RemoteEndPoint as IPEndPoint)?.Address?.ToString() ?? "";
             try
             {
-                var stream = client.GetStream();
+                // TLS: дальше по коду stream — уже шифрованный канал.
+                Stream stream = TlsSupport.WrapServer(client.GetStream());
+                lock (_lock) { _streams[pid] = stream; }
                 var buf = new byte[8192];
                 var lineBuf = new StringBuilder();
                 var decoder = Encoding.UTF8.GetDecoder();
@@ -172,16 +213,7 @@ using System;
                 // Session key for HMAC message signing (os.urandom(32))
                 var sessionKey = NetCompat.GetRandomBytes(32);
                 lock (_lock) { _sessionKeys[pid] = sessionKey; _authenticated[pid] = false; }
-
-                // Send welcome with pid, token, session key
-                var welcome = new ServerMsg
-                {
-                    Type = "welcome",
-                    Pid = pid,
-                    YourToken = $"tok_{pid}_{DateTime.Now.Ticks}",
-                    SessionKey = Convert.ToBase64String(sessionKey),
-                };
-                SendMsg(stream, welcome);
+                int helloAttempts = 0;
 
                 while (_running && client.Connected)
                 {
@@ -227,41 +259,60 @@ using System;
                         catch { /* invalid JSON — не роняет сервер */ }
                         if (msg == null || string.IsNullOrEmpty(msg.Type)) continue;
 
+                        // До hello нельзя слать input/chat/save_world и т.п.
+                        if (msg.Type != "hello" && !IsAuthenticated(pid))
+                        {
+                            kill = true;
+                            break;
+                        }
+
                         // HMAC-подпись: обязательна для аутентифицированных
                         // после hello (отсутствие подписи = подделка).
                         // Payload — тот же объект без Sig, а не
                         // строковая хирургия исходного JSON.
-                        lock (_lock)
+                        if (IsAuthenticated(pid))
                         {
-                            if (_authenticated.GetValueOrDefault(pid))
+                            if (msg.Sig == null || !VerifyHmac(pid, msg))
                             {
-                                if (msg.Sig == null || !VerifyHmac(pid, msg))
-                                {
-                                    kill = true;  // подделка — разрыв
-                                    break;
-                                }
+                                kill = true;  // подделка — разрыв
+                                break;
                             }
                         }
 
                         if (msg.Type == "hello")
                         {
+                            // Повторный hello на уже аутентифицированном
+                            // соединении — попытка сбросить состояние игрока.
+                            if (IsAuthenticated(pid))
+                            {
+                                kill = true;
+                                break;
+                            }
+                            // PBKDF2 дорогой: ограничиваем число попыток
+                            // подбора пароля на одно TCP-соединение.
+                            if (++helloAttempts > 5)
+                            {
+                                kill = true;
+                                break;
+                            }
                             if (msg.ProtocolVersion != Protocol.Version)
                             {
                                 SendMsg(stream, new ServerMsg
                                 {
                                     Type = "error",
                                     Msg = $"protocol mismatch: server={Protocol.Version}, client={msg.ProtocolVersion}"
-                                });
+                                }, pid);
+                                kill = true;
                                 break;
                             }
                             // MaxPlayers: пятый клиент получает error
-                            lock (_lock)
+                            bool full;
+                            lock (_lock) full = Core.Players.Count >= MaxPlayers;
+                            if (full)
                             {
-                                if (Core.Players.Count >= MaxPlayers)
-                                {
-                                    SendMsg(stream, new ServerMsg { Type = "error", Msg = "server full" });
-                                    break;
-                                }
+                                SendMsg(stream, new ServerMsg { Type = "error", Msg = "server full" }, pid);
+                                kill = true;
+                                break;
                             }
                             string classKey = msg.Class ?? "warrior";
                             // Пароль сервера — PBKDF2-хеш + constant-time проверка.
@@ -273,18 +324,25 @@ using System;
                                     {
                                         Type = "error",
                                         Msg = "Wrong server password"
-                                    });
+                                    }, pid);
+                                    kill = true;
                                     break;
                                 }
                             }
-                            lock (_lock)
+                            // Welcome — только после успешного hello: до
+                            // авторизации клиент не получает ни pid, ни ключ
+                            // подписи. Пока _authenticated=false, снапшоты
+                            // этому клиенту не отправляются.
+                            lock (_lock) Core.AddPlayer(pid, classKey);
+                            SendMsg(stream, new ServerMsg
                             {
-                                Core.AddPlayer(pid, classKey);
-                                _authenticated[pid] = true;
-                            }
-                            // Remember player by token+IP
-                            if (!string.IsNullOrEmpty(msg.Token))
-                                _savedPlayers[$"{msg.Token}|{remoteIp}"] = classKey;
+                                Type = "welcome",
+                                Pid = pid,
+                                YourToken = $"tok_{pid}_{DateTime.Now.Ticks}",
+                                SessionKey = Convert.ToBase64String(sessionKey),
+                            }, pid);
+                            lock (_lock) _authenticated[pid] = true;
+                            try { client.ReceiveTimeout = 0; } catch { }
                         }
                         else if (msg.Type == "input")
                         {
@@ -309,7 +367,19 @@ using System;
                         {
                             lock (_lock)
                             {
-                                Core.SaveWorld();
+                                if (!Core.IsHost(pid))
+                                {
+                                    Core.AddEvent($"P{pid}: save_world разрешён только host.");
+                                }
+                                else if ((DateTime.UtcNow - _lastWorldSave).TotalSeconds < 5)
+                                {
+                                    Core.AddEvent("save_world: слишком часто, подождите.");
+                                }
+                                else
+                                {
+                                    _lastWorldSave = DateTime.UtcNow;
+                                    Core.SaveWorld();
+                                }
                             }
                         }
                         else if (msg.Type == "speed")
@@ -332,16 +402,28 @@ using System;
                     if (kill) break;
                 }
             }
-            catch { }
+            catch (IOException)
+            {
+                // Клиент закрыл соединение — это нормальный выход, не ошибка.
+            }
+            catch (Exception ex)
+            {
+                Report($"client pid={pid}: {ex.Message}");
+            }
             finally
             {
                 lock (_lock)
                 {
                     Core.RemovePlayer(pid);
                     _clients.Remove(pid);
+                    if (_streams.Remove(pid, out var stream))
+                    {
+                        try { stream.Dispose(); } catch { }
+                    }
                     _sessionKeys.Remove(pid);
                     _authenticated.Remove(pid);
                     _lastTilesVersion.Remove(pid);
+                    _sendLocks.Remove(pid);
                 }
                 try { client.Close(); } catch { }
             }
@@ -401,12 +483,15 @@ using System;
         {
             // Собираем DTO под lock (читаем живое состояние), но сериализуем
             // и пишем в сокет уже вне блокировки — сеть не тормозит симуляцию.
-            var snapshots = new List<(TcpClient Client, int Pid, Snapshot Snap)>();
+            var snapshots = new List<(Stream Stream, int Pid, Snapshot Snap)>();
             lock (_lock)
             {
                 foreach (var (pid, client) in _clients)
                 {
                     if (!client.Connected) continue;
+                    // Снапшоты — только после успешного hello.
+                    if (!_authenticated.GetValueOrDefault(pid)) continue;
+                    if (!_streams.TryGetValue(pid, out var stream)) continue;
                     try
                     {
                         var snap = Core.BuildSnapshot(pid);
@@ -415,19 +500,25 @@ using System;
                         // Tiles и подставляют свой кэш по TilesVersion.
                         if (snap.TilesVersion == _lastTilesVersion.GetValueOrDefault(pid))
                             snap.Tiles.Clear();
-                        snapshots.Add((client, pid, snap));
+                        snapshots.Add((stream, pid, snap));
                     }
-                    catch { }
+                    catch (Exception ex)
+                    {
+                        Report($"snapshot build pid={pid}: {ex.Message}");
+                    }
                 }
             }
 
-            foreach (var (client, pid, snap) in snapshots)
+            foreach (var (stream, pid, snap) in snapshots)
             {
                 try
                 {
                     var json = Protocol.Serialize(snap) + "\n";
                     var bytes = Encoding.UTF8.GetBytes(json);
-                    client.GetStream().Write(bytes, 0, bytes.Length);
+                    lock (SendLock(pid))
+                    {
+                        stream.Write(bytes, 0, bytes.Length);
+                    }
                     // Версия считается доставленной только после успешной
                     // записи: при сбое следующий тик пошлёт тайлы снова.
                     lock (_lock)
@@ -435,19 +526,41 @@ using System;
                         _lastTilesVersion[pid] = snap.TilesVersion;
                     }
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    Report($"snapshot send pid={pid}: {ex.Message}");
+                }
             }
         }
 
-        private void SendMsg(NetworkStream stream, ServerMsg msg)
+        private object SendLock(int pid)
+        {
+            lock (_lock)
+            {
+                if (!_sendLocks.TryGetValue(pid, out var gate))
+                {
+                    gate = new object();
+                    _sendLocks[pid] = gate;
+                }
+                return gate;
+            }
+        }
+
+        private void SendMsg(Stream stream, ServerMsg msg, int pid)
         {
             try
             {
                 var json = Protocol.Serialize(msg) + "\n";
                 var bytes = Encoding.UTF8.GetBytes(json);
-                stream.Write(bytes, 0, bytes.Length);
+                lock (SendLock(pid))
+                {
+                    stream.Write(bytes, 0, bytes.Length);
+                }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Report($"send pid={pid}: {ex.Message}");
+            }
         }
     }
 }

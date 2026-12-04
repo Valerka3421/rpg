@@ -28,7 +28,7 @@ using System;
         /// <summary>Таймер погоды (сек реального времени до следующей смены).</summary>
         private static float _weatherTimer = 180f;
 
-        private static readonly Random WeatherRng = new();
+        private static readonly SafeRandom WeatherRng = new();
 
         /// <summary>
         /// Тик серверных часов. dt — секунды РЕАЛЬНОГО времени (как в SP):

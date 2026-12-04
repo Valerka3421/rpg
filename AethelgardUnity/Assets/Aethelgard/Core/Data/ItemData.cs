@@ -124,7 +124,7 @@ using System;
             [3] = new Color(255, 180, 80),
         };
     
-        private static readonly Random Rng = new();
+        private static readonly SafeRandom Rng = new();
     
         public static ItemType KindOf(string type) => type switch
         {
@@ -433,7 +433,7 @@ using System;
             };
         }
     
-        private static readonly Random LootRng = new();
+        private static readonly SafeRandom LootRng = new();
     
         /// <summary>
         /// Пул возможного лута сундуков на глубине depth. В оригинале

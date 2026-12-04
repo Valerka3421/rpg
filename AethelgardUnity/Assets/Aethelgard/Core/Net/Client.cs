@@ -35,7 +35,7 @@ using System;
     public class GameClient
     {
         private TcpClient? _tcp;
-        private NetworkStream? _stream;
+        private Stream? _stream;
         private Thread? _recvThread;
         private volatile bool _running;
 
@@ -136,8 +136,16 @@ using System;
             {
                 host = ValidateHost(host);
                 _tcp = new TcpClient();
-                _tcp.Connect(host, port);
-                _stream = _tcp.GetStream();
+                _tcp.ReceiveTimeout = 5000;
+                _tcp.SendTimeout = 5000;
+                // ConnectAsync + таймаут: TcpClient.Connect на недоступный
+                // адрес может висеть десятки секунд и замораживать UI.
+                if (!_tcp.ConnectAsync(host, port).Wait(5000))
+                    throw new TimeoutException("connection timeout");
+                // TLS: пароль, токен и снапшоты больше не идут открытым текстом.
+                _stream = TlsSupport.WrapClient(_tcp.GetStream(), host, port);
+                _tcp.ReceiveTimeout = 0;
+                _tcp.SendTimeout = 0;
                 _running = true;
 
                 // Send hello with persistent player token
@@ -158,7 +166,15 @@ using System;
             }
             catch (Exception e)
             {
-                ErrorMessage = e.Message;
+                ErrorMessage = e is System.Security.Authentication.AuthenticationException
+                    ? "TLS: сертификат сервера отклонён. Проверьте ETHELGARD_TLS_PIN " +
+                      "или удалите known_hosts и подтвердите новый отпечаток. " + e.Message
+                    : e.Message;
+                try { _stream?.Dispose(); } catch { }
+                try { _tcp?.Close(); } catch { }
+                _stream = null;
+                _tcp = null;
+                _running = false;
                 return false;
             }
         }
@@ -307,7 +323,11 @@ using System;
                 try
                 {
                     int read = _stream!.Read(buf, 0, buf.Length);
-                    if (read == 0) break;
+                    if (read == 0)
+                    {
+                        if (_running) ErrorMessage = "Соединение закрыто сервером";
+                        break;
+                    }
 
                     // Декодируем через stateful Decoder: иначе многобайтовый
                     // UTF-8 (кириллица) может разорваться между чтениями.
@@ -391,8 +411,9 @@ using System;
                         catch { }
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
+                    if (_running) ErrorMessage = $"recv: {ex.Message}";
                     break;
                 }
             }
@@ -415,7 +436,11 @@ using System;
                     var bytes = Encoding.UTF8.GetBytes(json);
                     _stream.Write(bytes, 0, bytes.Length);
                 }
-                catch { }
+                catch (Exception ex)
+                {
+                    ErrorMessage = $"send {msg.Type}: {ex.Message}";
+                    _running = false;
+                }
             }
         }
     }

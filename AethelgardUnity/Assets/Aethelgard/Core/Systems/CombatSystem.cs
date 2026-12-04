@@ -334,7 +334,7 @@ namespace Aethelgard.Systems
 
         // ── Трофеи, титулы и репутация гоблинов ──
 
-        private static readonly Random Rng = new();
+        private static readonly SafeRandom Rng = new();
 
         /// <summary>Титулы за боссов подземелья (глубины 5/10/15/20).</summary>
         private static readonly Dictionary<string, string> BossTitles = new()

@@ -2,6 +2,8 @@ using System;
     using System.Collections.Generic;
     using System.IO;
     using System.Linq;
+    using System.Security.Cryptography;
+    using System.Text;
     using System.Text.Json;
     using System.Text.Json.Serialization;
     namespace Aethelgard.Systems
@@ -39,6 +41,8 @@ using System;
     public static class SaveSystem
     {
         public const int SaveVersion = Config.SaveVersion;  // 8
+        /// <summary>Жёсткий лимит размера сейва: защита от OOM при загрузке.</summary>
+        public const int MaxSaveBytes = 16 * 1024 * 1024;
         public static readonly string SaveDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "Aethelgard", "saves");
@@ -62,6 +66,8 @@ using System;
         {
             public int Version { get; set; } = SaveVersion;
             public DateTime Timestamp { get; set; }
+            /// <summary>SHA-256 конверта. Пусто у старых сейвов (v8-).</summary>
+            public string? Checksum { get; set; }
             public PlayerData Player { get; set; } = new();
             public WorldData World { get; set; } = new();
             public QuestDataSave Quests { get; set; } = new();
@@ -138,6 +144,12 @@ using System;
             public string Mode { get; set; } = "overworld";
             public int Depth { get; set; }
             public string? Location { get; set; }
+            /// <summary>Время суток 0..24 (Config.TimeOfDay).</summary>
+            public float TimeOfDay { get; set; } = 9f;
+            /// <summary>Погода: 0 Clear, 1 Rain, 2 Fog.</summary>
+            public int Weather { get; set; }
+            /// <summary>Оставшееся время до следующей смены погоды.</summary>
+            public float WeatherTimer { get; set; } = 180f;
             // Игровые сутки (Config.TimeOfDay): дедлайны контрактов —
             // абсолютные дни; дефолт 0 — старые сейвы читаются как раньше.
             public int DaysElapsed { get; set; }
@@ -294,6 +306,9 @@ using System;
                         Mode = game.WorldMode,
                         Depth = game.Depth,
                         Location = game.CurrentMap.LocationKey,
+                        TimeOfDay = Config.TimeOfDay,
+                        Weather = (int)Config.Weather,
+                        WeatherTimer = game.WeatherTimer,
                         DaysElapsed = game.DaysPlayed,
                     },
                     Quests = new QuestDataSave
@@ -338,12 +353,22 @@ using System;
                     data.Floors.Add(FloorToData(0, map));
     
                 string path = SlotPath(slot);
+                data.Checksum = null;
+                data.Checksum = ComputeChecksum(data);
                 string json = Serialize(data);
                 // Атомарная запись: .tmp + replace
                 string tmp = path + ".tmp";
                 File.WriteAllText(tmp, json);
-                if (File.Exists(path)) File.Replace(tmp, path, null);
-                else File.Move(tmp, path);
+                if (File.Exists(path))
+                {
+                    // Бэкап предыдущего сейва: File.Replace с явным backup.
+                    File.Copy(path, path + ".bak", true);
+                    File.Replace(tmp, path, null);
+                }
+                else
+                {
+                    File.Move(tmp, path);
+                }
                 LastError = null;
                 return true;
             }
@@ -364,23 +389,105 @@ using System;
         {
             var data = JsonSerializer.Deserialize<SaveData>(json, JsonOptions);
             if (data == null) return null;
-            if (data.Version > SaveVersion) return null;  // too new
+            if (data.Version <= 0 || data.Version > SaveVersion) return null;
+
+            // Checksum появился в v8; старые сейвы читаем без него.
+            if (!string.IsNullOrEmpty(data.Checksum))
+            {
+                string expected = data.Checksum;
+                data.Checksum = null;
+                string actual = ComputeChecksum(data);
+                if (!CryptographicOperations.FixedTimeEquals(
+                        Encoding.UTF8.GetBytes(expected),
+                        Encoding.UTF8.GetBytes(actual)))
+                    return null;
+                data.Checksum = expected;
+            }
+
+            if (!Migrate(data)) return null;
             return data;
+        }
+
+        /// <summary>SHA-256 канонического JSON без поля Checksum.</summary>
+        public static string ComputeChecksum(SaveData data)
+        {
+            string? saved = data.Checksum;
+            data.Checksum = null;
+            try
+            {
+                byte[] bytes = Encoding.UTF8.GetBytes(
+                    JsonSerializer.Serialize(data, JsonOptions));
+                return Convert.ToBase64String(NetCompat.Sha256(bytes));
+            }
+            finally
+            {
+                data.Checksum = saved;
+            }
+        }
+
+        /// <summary>
+        /// Явная цепочка миграций. Сейчас формат один (v8), но все поля
+        /// нормализуются, чтобы старые/частичные JSON не давали null.
+        /// </summary>
+        private static bool Migrate(SaveData data)
+        {
+            if (data.Version > SaveVersion || data.Version <= 0) return false;
+            data.Player ??= new PlayerData();
+            data.World ??= new WorldData();
+            data.Quests ??= new QuestDataSave();
+            data.Floors ??= new List<FloorData>();
+            data.Quests.Available ??= new List<string>();
+            data.Quests.Active ??= new List<ActiveQuestSave>();
+            data.Quests.Completed ??= new List<string>();
+            data.Quests.TurnedIn ??= new List<string>();
+            data.Quests.Contracts ??= new List<ContractSave>();
+            data.Player.Inventory ??= new Dictionary<string, int>();
+            data.Player.LearnedNodes ??= new List<string>();
+            data.Player.Blueprints ??= new List<string>();
+            data.Player.Hotbar ??= new List<string?>();
+            data.Player.CraftLevels ??= new Dictionary<string, int>();
+            data.Player.CraftXp ??= new Dictionary<string, int>();
+            data.Player.CraftNodes ??= new List<string>();
+            data.Player.Statuses ??= new Dictionary<string, int>();
+            data.Player.BossTrophies ??= new List<string>();
+            data.World.TimeOfDay = float.IsFinite(data.World.TimeOfDay)
+                ? Math.Clamp(data.World.TimeOfDay, 0f, 24f) : 9f;
+            data.World.Weather = Math.Clamp(data.World.Weather, 0, 2);
+            data.World.WeatherTimer = float.IsFinite(data.World.WeatherTimer)
+                ? Math.Clamp(data.World.WeatherTimer, 0f, 600f) : 180f;
+            data.Version = SaveVersion;
+            return true;
         }
     
         /// <summary>
         /// Load game from a slot. Returns null if failed.
         /// Версия новее текущей → отказ (core/save.py).
         /// </summary>
+        private static SaveData? TryLoadFile(string path)
+        {
+            if (!File.Exists(path)) return null;
+            var info = new FileInfo(path);
+            if (info.Length <= 0 || info.Length > MaxSaveBytes)
+            {
+                LastError = $"Save file {path}: invalid size {info.Length}";
+                return null;
+            }
+            return Deserialize(File.ReadAllText(path));
+        }
+
         public static SaveData? Load(int slot)
         {
             try
             {
                 string path = SlotPath(slot);
-                if (!File.Exists(path)) return null;
-    
-                string json = File.ReadAllText(path);
-                var data = Deserialize(json);
+                SaveData? data = TryLoadFile(path);
+                if (data == null && File.Exists(path + ".bak"))
+                {
+                    // Повреждённый основной файл: пробуем атомарный бэкап.
+                    data = TryLoadFile(path + ".bak");
+                    if (data != null)
+                        LastError = $"Save slot {slot}: восстановлен из .bak";
+                }
                 if (data == null)
                 {
                     LastError = $"Save slot {slot}: invalid or unsupported save format";
@@ -435,12 +542,14 @@ using System;
             try
             {
                 string path = SlotPath(slot);
-                if (File.Exists(path))
+                bool removed = false;
+                foreach (string candidate in new[] { path, path + ".bak", path + ".tmp" })
                 {
-                    File.Delete(path);
-                    return true;
+                    if (!File.Exists(candidate)) continue;
+                    File.Delete(candidate);
+                    removed = true;
                 }
-                return false;
+                return removed;
             }
             catch
             {
@@ -455,6 +564,9 @@ using System;
         {
             try
             {
+                // Кэши локаций/этажей и transient-UI прошлой игры не должны
+                // смешиваться с загружаемым миром (второй load в процессе).
+                game.ResetTransientState();
                 // Битый/подделанный сейв не должен крашить игру или ломать
                 // мир: сначала приводим данные к допустимым значениям
                 // (SanitizePlayerData потеряли при переносе в ядро — тест
@@ -511,6 +623,8 @@ using System;
                 p.Mana = Math.Clamp(p.Mana, 0, Math.Max(0, p.MaxMana));
                 // Игровые сутки: дедлайны контрактов — абсолютные дни.
                 game.DaysPlayed = Math.Max(1, data.World.DaysElapsed);
+                game.RestoreClock(data.World.TimeOfDay,
+                    (Weather)data.World.Weather, data.World.WeatherTimer);
     
                 // Restore floor cache
                 foreach (var fd in data.Floors)
@@ -988,6 +1102,9 @@ using System;
     
         private static string SlotPath(int slot)
         {
+            if (slot < 1 || slot > 3)
+                throw new ArgumentOutOfRangeException(nameof(slot),
+                    "Save slot must be in range 1..3");
             return Path.Combine(SaveDir, $"savegame_{slot}.json");
         }
     

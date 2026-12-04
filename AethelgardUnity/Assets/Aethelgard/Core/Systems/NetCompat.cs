@@ -17,6 +17,13 @@ namespace Aethelgard.Systems
         }
 
         /// <summary>RandomNumberGenerator.GetBytes — отсутствует в .NET Standard 2.1.</summary>
+        /// <summary>SHA256.HashData отсутствует в Unity/.NET Standard 2.1.</summary>
+        public static byte[] Sha256(byte[] data)
+        {
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            return sha.ComputeHash(data);
+        }
+
         public static byte[] GetRandomBytes(int count)
         {
             var b = new byte[count];

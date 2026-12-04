@@ -116,7 +116,7 @@ namespace Aethelgard.Entities.Monsters
 
         // ── Чемпионы (#7): ролл модификаторов и ленивое усиление ──
 
-        private static readonly Random Rng = new();
+        private static readonly SafeRandom Rng = new();
 
         /// <summary>Шанс обычного спавна стать чемпионом.</summary>
         public const double ChampionChance = 0.10;

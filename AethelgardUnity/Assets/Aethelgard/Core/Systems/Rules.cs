@@ -25,7 +25,7 @@ using System;
     /// </summary>
     public static class Rules
     {
-        private static readonly Random Rng = new();
+        private static readonly SafeRandom Rng = new();
 
         // ── Модификаторы окружения (день/ночь, погода) ──
 

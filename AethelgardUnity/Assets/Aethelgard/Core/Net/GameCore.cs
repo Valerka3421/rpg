@@ -51,6 +51,17 @@ using System;
     
         /// <summary>Активные сессии обмена (пара PID'ов → сессия).</summary>
         private readonly Dictionary<int, TradeSession> _trades = new();
+
+        /// <summary>Первый аутентифицированный игрок — host/admin сервера.</summary>
+        public int HostPid { get; private set; } = -1;
+
+        public bool IsHost(int pid) => pid > 0 && pid == HostPid;
+
+        /// <summary>Явно назначает host-права (локальный игрок запустил сервер).</summary>
+        public void SetHost(int pid)
+        {
+            if (pid > 0) HostPid = pid;
+        }
     
         private string _worldMode = "overworld";
         private readonly Dictionary<int, Dungeon> _floorCache = new();
@@ -140,22 +151,8 @@ using System;
     
             // Скейлинг существующих мобов под размер отряда. Считаем от базовых
             // статов, а не от текущих: иначе каждый новый игрок накапливал множитель.
-            int party = Math.Max(1, Players.Count);
-            if (party > 1)
-            {
-                double hpFactor = 1 + Config.MpHpScalePerPlayer * (party - 1);
-                double atkFactor = 1 + Config.MpAtkScalePerPlayer * (party - 1);
-                foreach (var m in CurrentMap.Monsters)
-                {
-                    if (m.IsNpc || !m.Alive) continue;
-                    int baseHp = m.BaseMaxHp > 0 ? m.BaseMaxHp : m.MaxHp;
-                    int baseAtk = m.BaseAtk > 0 ? m.BaseAtk : m.Atk;
-                    double hpRatio = m.MaxHp > 0 ? m.Hp / (double)m.MaxHp : 1.0;
-                    m.MaxHp = Math.Max(1, (int)(baseHp * hpFactor));
-                    m.Hp = Math.Max(1, Math.Min(m.MaxHp, (int)(m.MaxHp * hpRatio)));
-                    m.Atk = Math.Max(1, (int)(baseAtk * atkFactor));
-                }
-            }
+            if (HostPid < 0) HostPid = pid;
+            RecalculateMonsterScaling();
     
             AddEvent($"Игрок {pid} вступил в отряд ({classKey})");
             return player;
@@ -165,6 +162,9 @@ using System;
         {
             CancelTrade(pid, "opponent left");
             Players.Remove(pid);
+            if (HostPid == pid)
+                HostPid = Players.Count > 0 ? Players.Keys.Min() : -1;
+            RecalculateMonsterScaling();
             AddEvent($"Игрок {pid} покинул игру");
         }
     
@@ -172,6 +172,39 @@ using System;
         /// Process input from a client. Валидация шага: ровно один шаг по одной
         /// оси (net/core.py:_is_valid_step) — «телепорты» отклоняются.
         /// </summary>
+        /// <summary>
+        /// Пересчитывает HP/ATK всех монстров от базовых значений под текущий
+        /// размер группы. Вызывается и на входе, и на выходе игрока, поэтому
+        /// после ухода последнего множитель возвращается к 1.0.
+        /// </summary>
+        public void RecalculateMonsterScaling()
+        {
+            int party = Math.Max(1, Players.Count);
+            double hpFactor = 1 + Config.MpHpScalePerPlayer * (party - 1);
+            double atkFactor = 1 + Config.MpAtkScalePerPlayer * (party - 1);
+
+            var maps = new HashSet<Dungeon> { Overworld, Dungeon };
+            if (_currentLocation != null) maps.Add(_currentLocation);
+            foreach (var floor in _floorCache.Values) maps.Add(floor);
+            foreach (var loc in _locationCache.Values) maps.Add(loc);
+
+            foreach (var map in maps)
+            {
+                foreach (var m in map.Monsters)
+                {
+                    if (m.IsNpc) continue;
+                    int baseHp = m.BaseMaxHp > 0 ? m.BaseMaxHp : m.MaxHp;
+                    int baseAtk = m.BaseAtk > 0 ? m.BaseAtk : m.Atk;
+                    if (m.BaseMaxHp <= 0) m.BaseMaxHp = baseHp;
+                    if (m.BaseAtk <= 0) m.BaseAtk = baseAtk;
+                    double hpRatio = m.MaxHp > 0 ? m.Hp / (double)m.MaxHp : 1.0;
+                    m.MaxHp = Math.Max(1, (int)(baseHp * hpFactor));
+                    m.Hp = Math.Max(1, Math.Min(m.MaxHp, (int)(m.MaxHp * hpRatio)));
+                    m.Atk = Math.Max(1, (int)(baseAtk * atkFactor));
+                }
+            }
+        }
+
         public void ProcessInput(int pid, ClientMsg msg)
         {
             if (!Players.TryGetValue(pid, out var player)) return;
@@ -422,18 +455,23 @@ using System;
 
         /// <summary>
         /// Смена скорости игры в MP: сообщение «speed» (ClientMsg.Speed) или
-        /// chat-команда «/speed N» принимаются от любого игрока (хост-поля в
-        /// протоколе нет — минимальный вариант ТЗ), в событии пишется кто и
-        /// на что сменил. null — сброс к ×1. Скорость масштабирует тик
-        /// WorldClock (время суток/погода видны по часам в снапшоте);
-        /// клиентской паузы в MP нет — симуляция на сервере.
+        /// chat-команда «/speed N» принимаются только от хоста; в событии
+        /// пишется кто и на что сменил. null — сброс к ×1. Скорость
+        /// масштабирует тик WorldClock (время суток/погода видны по часам
+        /// в снапшоте); клиентской паузы в MP нет — симуляция на сервере.
         /// </summary>
-        public void SetSpeed(int pid, float? speed)
+        public bool SetSpeed(int pid, float? speed)
         {
-            if (!Players.TryGetValue(pid, out var player)) return;
+            if (!Players.ContainsKey(pid)) return false;
+            if (!IsHost(pid))
+            {
+                AddEvent($"P{pid}: скорость меняет только host.");
+                return false;
+            }
             float v = Math.Clamp(speed ?? 1f, MinSpeed, MaxSpeed);
             Config.GameSpeed = v;
             AddEvent($"Игрок P{pid} сменил скорость ×{v:0.##}");
+            return true;
         }
 
         /// <summary>
@@ -518,30 +556,33 @@ using System;
                     }
                     break;
                 case "add":
-                    if (_trades.TryGetValue(pid, out var st3) && !string.IsNullOrEmpty(msg.TradeItemKey)
-                        && BothAccepted(st3))
+                    if (_trades.TryGetValue(pid, out var st3) && !string.IsNullOrEmpty(msg.TradeItemKey))
                     {
                         int count = Math.Max(1, msg.TradeCount ?? 1);
                         var offer = pid == st3.PidA ? st3.OfferA : st3.OfferB;
                         if (player.ItemCount(msg.TradeItemKey) >= count)
+                        {
                             offer[msg.TradeItemKey] = offer.GetValueOrDefault(msg.TradeItemKey) + count;
+                            ResetTradeConsent(st3);
+                        }
                     }
                     break;
                 case "remove":
-                    if (_trades.TryGetValue(pid, out var st4) && !string.IsNullOrEmpty(msg.TradeItemKey)
-                        && BothAccepted(st4))
+                    if (_trades.TryGetValue(pid, out var st4) && !string.IsNullOrEmpty(msg.TradeItemKey))
                     {
                         var offer2 = pid == st4.PidA ? st4.OfferA : st4.OfferB;
-                        offer2.Remove(msg.TradeItemKey);
+                        if (offer2.Remove(msg.TradeItemKey))
+                            ResetTradeConsent(st4);
                     }
                     break;
                 case "gold":
-                    if (_trades.TryGetValue(pid, out var st5) && BothAccepted(st5))
+                    if (_trades.TryGetValue(pid, out var st5))
                     {
                         int gold = Math.Max(0, msg.TradeGold ?? 0);
                         if (player.Gold >= gold)
                         {
                             if (pid == st5.PidA) st5.GoldA = gold; else st5.GoldB = gold;
+                            ResetTradeConsent(st5);
                         }
                     }
                     break;
@@ -549,6 +590,18 @@ using System;
         }
     
         private static bool BothAccepted(TradeSession s) => s.AcceptedA && s.AcceptedB;
+
+        /// <summary>
+        /// Любое изменение состава сделки аннулирует прежние согласия/готовность:
+        /// второй игрок должен увидеть финальный оффер и подтвердить заново.
+        /// </summary>
+        private static void ResetTradeConsent(TradeSession s)
+        {
+            s.AcceptedA = false;
+            s.AcceptedB = false;
+            s.ReadyA = false;
+            s.ReadyB = false;
+        }
     
         private void ExecuteIfReady(TradeSession s)
         {
@@ -778,7 +831,7 @@ using System;
         private void KillMonster(Player killer, Entity monster)
         {
             CombatSystem.AwardKill(killer, CurrentMap, monster, Depth, Players.Values.ToList());
-            Quests.UpdateKill(monster.Ch);
+            Quests.UpdateKill(monster.MonsterKey ?? "", monster.Ch);
             AddEvent($"{killer.ClassName} убил {monster.Name}");
         }
     
@@ -1062,7 +1115,7 @@ using System;
     
         private float _statusAccum;
     
-        private void AddEvent(string msg)
+        public void AddEvent(string msg)
         {
             Events.Add(msg);
         }
@@ -1107,6 +1160,15 @@ using System;
                 Weather = (int)Config.Weather,
             };
 
+            // FOV снапшота: клиент не получает сущности за пределами
+            // радиуса (античит + трафик). Игроки и тайлы идут целиком.
+            Players.TryGetValue(forPid, out var viewer);
+            int vx = viewer?.X ?? 0, vy = viewer?.Y ?? 0;
+            bool InView(double x, double y) =>
+                Config.SnapshotRadius <= 0 ||
+                (Math.Abs(x - vx) <= Config.SnapshotRadius &&
+                 Math.Abs(y - vy) <= Config.SnapshotRadius);
+
             // Кооп-рычаги (#14): только ещё НЕ активированные — маркер
             // исчезает с поля, когда рычаг нажат.
             foreach (var (lx, ly) in CurrentMap.Levers)
@@ -1131,7 +1193,8 @@ using System;
     
             // Живые узлы ресурсов (E — добыть)
             foreach (var ((hx, hy), rec) in CurrentMap.Harvestables)
-                if (rec.Has) snap.Harvests.Add(new PointState { X = hx, Y = hy });
+                if (rec.Has && InView(hx, hy))
+                    snap.Harvests.Add(new PointState { X = hx, Y = hy });
     
             // Players (расширенный набор полей как в snapshot_builder.py)
             foreach (var (pid, p) in Players)
@@ -1168,6 +1231,7 @@ using System;
             // Monsters
             foreach (var m in CurrentMap.Monsters)
             {
+                if (!InView(m.X, m.Y)) continue;
                 snap.Monsters.Add(new Snapshot.MonsterState
                 {
                     X = m.X, Y = m.Y,
@@ -1181,16 +1245,18 @@ using System;
     
             // Items
             foreach (var ((x, y), key) in CurrentMap.Items)
-                snap.Items.Add(new Snapshot.ItemState { X = x, Y = y, Key = key });
-    
+                if (InView(x, y))
+                    snap.Items.Add(new Snapshot.ItemState { X = x, Y = y, Key = key });
+
             // Projectiles (визуальные снаряды — рисуются клиентом)
             foreach (var p in Projectiles)
-                snap.Projectiles.Add(new Snapshot.VoidObject { X = p.X, Y = p.Y, Kind = p.Kind, Color = p.Color });
-    
+                if (InView(p.X, p.Y))
+                    snap.Projectiles.Add(new Snapshot.VoidObject { X = p.X, Y = p.Y, Kind = p.Kind, Color = p.Color });
+
             // NPCs (городские + торговец/доска подземелья)
             foreach (var m in CurrentMap.Monsters)
             {
-                if (m.IsNpc && m.Alive)
+                if (m.IsNpc && m.Alive && InView(m.X, m.Y))
                     snap.Npcs.Add(new Snapshot.NpcEntry
                     {
                         X = m.X, Y = m.Y, Ch = m.Ch, Color = m.Color,
@@ -1244,20 +1310,20 @@ using System;
             }
     
             // Дерево навыков и доступные повышения (панель N)
-            if (Players.TryGetValue(forPid, out var myPlayer))
+            if (viewer != null)
             {
-                foreach (var node in SkillTree.GetNodes(myPlayer))
+                foreach (var node in SkillTree.GetNodes(viewer))
                     snap.Skills.Add(new Snapshot.SkillEntry
                     {
                         Name = node.Name, Level = node.Level,
-                        Learned = myPlayer.LearnedNodes.Contains(node.Key),
+                        Learned = viewer.LearnedNodes.Contains(node.Key),
                     });
-                foreach (var sk in myPlayer.ActiveSkills())
+                foreach (var sk in viewer.ActiveSkills())
                     snap.ActiveSkills.Add(new Snapshot.ActiveSkillEntry
                     {
                         Name = sk.Name, Mana = sk.Mana,
                     });
-                snap.Promotions.AddRange(ClassData.AvailablePromotions(myPlayer));
+                snap.Promotions.AddRange(ClassData.AvailablePromotions(viewer));
             }
     
             // Events
@@ -1865,7 +1931,9 @@ using System;
         {
             string[] notes = { "lore_note_1", "lore_note_2", "lore_note_3" };
             var present = new HashSet<string>(map.Items.Values);
-            var rng = new Random();
+            // Детерминированно от зерна мира: одинаковый мир даёт одинаковые
+            // места записок, а локальный Random не делится между потоками.
+            var rng = new Random(Config.WorldSeed ^ map.W ^ (map.H << 16));
             var taken = new HashSet<(int, int)>();
             var (rx, ry, rw, rh) = Aethelgard.World.Overworld.CityRuinsRect;
 

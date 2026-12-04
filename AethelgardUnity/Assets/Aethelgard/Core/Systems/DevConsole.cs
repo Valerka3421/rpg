@@ -60,6 +60,7 @@ using System;
         private bool _unlocked = false;
         private int _attempts = 0;
         private DateTime _lockedUntil = DateTime.MinValue;
+        private static readonly SafeRandom Rng = new();
         private static readonly string? PasswordHash = LoadPasswordHash();
     
         /// <summary>
@@ -355,7 +356,7 @@ using System;
                 return $"Неизвестный монстр: {key}";
             int count = args.Length > 1 && int.TryParse(args[1], out var n) ? n : 1;
             int spawned = 0;
-            var rng = new Random();
+            var rng = Rng;
             for (int i = 0; i < count; i++)
             {
                 // Find free tile near player
@@ -451,7 +452,7 @@ using System;
             if (!MonsterData.All.ContainsKey(key))
                 return $"Неизвестный монстр: {key}";
             var boss = MonsterData.CreateEntity(key, Math.Max(1, game.Depth));
-            var rng = new Random();
+            var rng = Rng;
             // Свободная проходимая клетка рядом с игроком (сперва справа —
             // как в boss <этаж>, затем поиск в радиусе 5)
             for (int attempt = 0; attempt < 20; attempt++)

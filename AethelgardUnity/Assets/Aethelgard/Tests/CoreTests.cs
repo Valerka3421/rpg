@@ -1,6 +1,7 @@
 using System;
     using System.Collections.Generic;
     using System.Linq;
+    using System.Threading.Tasks;
     using Aethelgard.Data;
     using Aethelgard.Entities;
     using Aethelgard.Net;
@@ -405,6 +406,157 @@ using System;
             Assert.AreEqual(50 - damage, target.Hp);
             Assert.AreEqual(100 - skill.Mana, player.Mana);
             Assert.IsTrue(player.ActiveSkillCd.ContainsKey(skill.Key));
+        }
+    }
+
+    public class HardeningTests
+    {
+        [Test]
+        public void Save_RoundTripsClockAndWeather()
+        {
+            var data = new SaveSystem.SaveData
+            {
+                World = new SaveSystem.WorldData
+                {
+                    TimeOfDay = 23.5f,
+                    Weather = (int)Weather.Fog,
+                    WeatherTimer = 42f,
+                },
+            };
+
+            var back = SaveSystem.Deserialize(SaveSystem.Serialize(data));
+
+            Assert.IsNotNull(back);
+            Assert.AreEqual(23.5f, back!.World.TimeOfDay);
+            Assert.AreEqual((int)Weather.Fog, back.World.Weather);
+            Assert.AreEqual(42f, back.World.WeatherTimer);
+        }
+
+        [Test]
+        public void Save_RejectsTamperedChecksum()
+        {
+            var data = new SaveSystem.SaveData();
+            data.Checksum = SaveSystem.ComputeChecksum(data);
+            Assert.IsNotNull(SaveSystem.Deserialize(SaveSystem.Serialize(data)));
+
+            data.Checksum = "AAAA";
+            Assert.IsNull(SaveSystem.Deserialize(SaveSystem.Serialize(data)));
+        }
+
+        [Test]
+        public void Trade_ChangingOfferAfterAcceptRequiresNewConsent()
+        {
+            var core = new GameCore();
+            core.AddPlayer(1, "warrior");
+            core.AddPlayer(2, "warrior");
+            core.Players[1].AddItem("potion_s", 1);
+
+            core.ProcessInput(1, new ClientMsg
+            {
+                Type = "input", TradeTarget = 2, TradeAction = "request",
+            });
+            core.ProcessInput(2, new ClientMsg
+            {
+                Type = "input", TradeTarget = 1, TradeAction = "accept",
+            });
+
+            var accepted = core.BuildSnapshot(1).Trade!;
+            Assert.AreEqual(2, accepted.Accepted.Count);
+
+            core.ProcessInput(1, new ClientMsg
+            {
+                Type = "input", TradeTarget = 2, TradeAction = "add",
+                TradeItemKey = "potion_s", TradeCount = 1,
+            });
+
+            var changed = core.BuildSnapshot(1).Trade!;
+            Assert.IsEmpty(changed.Accepted);
+            Assert.IsEmpty(changed.Ready);
+        }
+
+        [Test]
+        public void SetSpeed_OnlyHostCanChangeWorldSpeed()
+        {
+            var core = new GameCore();
+            core.AddPlayer(1, "warrior");
+            core.AddPlayer(2, "warrior");
+
+            Assert.IsTrue(core.SetSpeed(1, 2f));
+            Assert.AreEqual(2f, Config.GameSpeed);
+            Assert.IsFalse(core.SetSpeed(2, 4f));
+            Assert.AreEqual(2f, Config.GameSpeed);
+            Config.GameSpeed = 1f;
+        }
+
+        [Test]
+        public void PartyScaling_ReturnsToBaseAfterPlayerLeaves()
+        {
+            var core = new GameCore();
+            core.AddPlayer(1, "warrior");
+            core.AddPlayer(2, "warrior");
+            var monster = core.CurrentMap.Monsters.First(m => !m.IsNpc);
+            Assert.IsTrue(monster.MaxHp > monster.BaseMaxHp);
+
+            core.RemovePlayer(2);
+
+            Assert.AreEqual(monster.BaseMaxHp, monster.MaxHp);
+            Assert.AreEqual(monster.BaseAtk, monster.Atk);
+        }
+
+        [Test]
+        public void Tls_ServerCertificateHasPrivateKey()
+        {
+            var cert = TlsSupport.ServerCertificate();
+            Assert.IsTrue(cert.HasPrivateKey);
+            Assert.IsFalse(string.IsNullOrEmpty(cert.Thumbprint));
+        }
+
+        [Test]
+        public void Snapshot_HidesEntitiesOutsideRadius()
+        {
+            var core = new GameCore();
+            core.AddPlayer(1, "warrior");
+            var player = core.Players[1];
+            var monster = core.CurrentMap.Monsters.First(m => !m.IsNpc);
+
+            monster.X = 0;
+            monster.Y = 0;
+            var far = core.BuildSnapshot(1);
+            Assert.IsFalse(far.Monsters.Any(m => m.X == 0 && m.Y == 0));
+
+            monster.X = player.X;
+            monster.Y = player.Y;
+            var near = core.BuildSnapshot(1);
+            Assert.IsTrue(near.Monsters.Any(m => m.X == player.X && m.Y == player.Y));
+        }
+
+        [Test]
+        public void SafeRandom_IsDeterministicAndThreadSafe()
+        {
+            var a = new SafeRandom(12345);
+            var b = new SafeRandom(12345);
+            for (int i = 0; i < 200; i++)
+                Assert.AreEqual(a.Next(10000), b.Next(10000));
+
+            var shared = new SafeRandom(7);
+            System.Threading.Tasks.Parallel.For(0, 8, _ =>
+            {
+                for (int i = 0; i < 2000; i++)
+                {
+                    Assert.That(shared.Next(0, 100), Is.InRange(0, 99));
+                    Assert.That(shared.NextDouble(), Is.InRange(0.0, 1.0));
+                }
+            });
+        }
+
+        [Test]
+        public void Tls_FingerprintMatchesCertificate()
+        {
+            var cert = TlsSupport.ServerCertificate();
+            string fingerprint = TlsSupport.Fingerprint(cert);
+            Assert.AreEqual(64, fingerprint.Length);
+            Assert.AreEqual(fingerprint, TlsSupport.Fingerprint(cert));
+            StringAssert.IsMatch("^[0-9A-F]+$", fingerprint);
         }
     }
 }

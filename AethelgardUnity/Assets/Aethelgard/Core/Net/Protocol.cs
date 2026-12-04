@@ -28,7 +28,7 @@ using System;
     public static class Protocol
     {
         /// <summary>Версия протокола. Несовпадение → сервер явно отклоняет клиента.</summary>
-        public const int Version = 2;
+        public const int Version = 3;
 
         public static readonly JsonSerializerOptions JsonOptions = new()
         {

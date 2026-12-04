@@ -35,6 +35,10 @@ using System.Collections.Generic;
         private readonly TileRenderer _tiles = new();
         private readonly Dictionary<(int, int), SpriteRenderer> _tilePool = new();
         private readonly Dictionary<Entity, SpriteRenderer> _entityPool = new();
+        private readonly Dictionary<Entity, Transform> _championRings = new();
+        private readonly Dictionary<Entity, (string Key, XnaColor Color, bool Boss, Sprite Sprite)> _spriteCache = new();
+        private readonly HashSet<Entity> _aliveBuffer = new();
+        private readonly List<Entity> _deadBuffer = new();
         private SpriteRenderer? _playerSr;
         private Transform? _playerT;
         private SpriteRenderer? _darkness;
@@ -284,13 +288,13 @@ using System.Collections.Generic;
 
         private void DrawEntities(List<Entity> entities, GameController game, int mapH)
         {
-            var alive = new HashSet<Entity>();
+            _aliveBuffer.Clear();
             if (entities != null)
             {
                 foreach (var e in entities)
                 {
                     if (e == null || !e.Alive) continue;
-                    alive.Add(e);
+                    _aliveBuffer.Add(e);
                     if (!_entityPool.TryGetValue(e, out var sr) || sr == null)
                     {
                         var go = new GameObject("ent_" + e.Name);
@@ -302,7 +306,18 @@ using System.Collections.Generic;
                     bool boss = e.Boss;
                     string key = !string.IsNullOrEmpty(e.MonsterKey)
                         ? e.MonsterKey : e.Name.ToLowerInvariant();
-                    sr.sprite = SpriteStore.Get(key, e.Color, boss);
+                    if (!_spriteCache.TryGetValue(e, out var cached) ||
+                        cached.Key != key || cached.Boss != boss ||
+                        !cached.Color.Equals(e.Color))
+                    {
+                        var sprite = SpriteStore.Get(key, e.Color, boss);
+                        _spriteCache[e] = (key, e.Color, boss, sprite);
+                        sr.sprite = sprite;
+                    }
+                    else
+                    {
+                        sr.sprite = cached.Sprite;
+                    }
                     // Боевая анимация: тик таймеров, выпад по направлению взгляда
                     // и вспышка/сжатие при уроне (см. AnimationSystem).
                     AnimationSystem.Update(e, Time.deltaTime);
@@ -320,18 +335,30 @@ using System.Collections.Generic;
                     sr.gameObject.SetActive(true);
                     // Чемпион (#7): фиолетовое кольцо-обводка (parity с красной
                     // обводкой босса в desktop GameRenderer) — по флагу Champion
-                    DrawChampionRing(e);
+                    if (e.ChampionFlags == 0)
+                    {
+                        if (_championRings.TryGetValue(e, out var inactiveRing) &&
+                            inactiveRing != null)
+                            inactiveRing.gameObject.SetActive(false);
+                    }
+                    else
+                    {
+                        DrawChampionRing(e);
+                    }
                 }
             }
             // Убираем мёртвых/ушедших
-            var dead = new List<Entity>();
+            _deadBuffer.Clear();
             foreach (var kv in _entityPool)
-                if (!alive.Contains(kv.Key) || !kv.Key.Alive) dead.Add(kv.Key);
-            foreach (var e in dead)
+                if (!_aliveBuffer.Contains(kv.Key) || !kv.Key.Alive)
+                    _deadBuffer.Add(kv.Key);
+            foreach (var e in _deadBuffer)
             {
                 if (_entityPool.TryGetValue(e, out var sr) && sr != null)
                     UnityEngine.Object.Destroy(sr.gameObject);
                 _entityPool.Remove(e);
+                _championRings.Remove(e);
+                _spriteCache.Remove(e);
             }
         }
 
@@ -340,8 +367,7 @@ using System.Collections.Generic;
         private void DrawChampionRing(Entity e)
         {
             if (!_entityPool.TryGetValue(e, out var sr) || sr == null) return;
-            var ring = sr.transform.Find("champion_ring");
-            if (ring == null)
+            if (!_championRings.TryGetValue(e, out var ring) || ring == null)
             {
                 var go = new GameObject("champion_ring");
                 go.transform.SetParent(sr.transform, false);
@@ -349,6 +375,7 @@ using System.Collections.Generic;
                 r.sortingOrder = 3; // под сущностью (4), над тайлами/предметами
                 r.sprite = ChampionRingSprite();
                 ring = go.transform;
+                _championRings[e] = ring;
             }
             ring.gameObject.SetActive(true);
         }

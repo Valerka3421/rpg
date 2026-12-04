@@ -32,7 +32,7 @@ using System;
     public static class DungeonGen
     {
         /// <summary>Отдельный генератор для дропа — не влияет на карту.</summary>
-        private static readonly Random DropRng = new();
+        private static readonly SafeRandom DropRng = new();
     
         /// <summary>
         /// Generate a dungeon floor.
