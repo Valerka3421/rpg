@@ -373,6 +373,24 @@ using System;
             return $"{baseKey}{q}#{(affixRarity >= 2 ? "m" : "r")}:{body}~{seq}";
         }
     
+        /// <summary>
+        /// Ключ предмета, скрафченного с бонусными характеристиками класса
+        /// (кузнец: extra_stats=3). Отличается от MakeAffixKey тем, что
+        /// количество аффиксов задаётся эффектом класса, а не редкостью лута;
+        /// маркер «r» нужен только для отображения/разбора аффиксов.
+        /// </summary>
+        public static string MakeCraftedAffixKey(string baseKey, int quality, int statCount)
+        {
+            if (statCount <= 0) return MakeLootKey(baseKey, quality);
+            var affixes = RollAffixes(statCount);
+            if (affixes.Count == 0) return MakeLootKey(baseKey, quality);
+            string body = string.Join(",", affixes.Select(a =>
+                $"{a.Key}={a.Val.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}"));
+            string q = quality > 0 ? $"+{quality}" : "";
+            int seq = _affixSeq++;
+            return $"{baseKey}{q}#r:{body}~{seq}";
+        }
+    
         /// <summary>Аффиксная редкость ключа: 0 обычный, 1 редкий, 2 мастерский.</summary>
         public static int AffixRarityOf(string? fullKey)
         {

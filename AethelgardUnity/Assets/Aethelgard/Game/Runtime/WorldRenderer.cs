@@ -143,8 +143,10 @@ using System.Collections.Generic;
                     child.gameObject.SetActive(false);
             }
 
-            // ── Сущности ──
-            DrawEntities(map.Monsters, game, mapH);
+            // ── Сущности (монстры/NPC + спутники игрока) ──
+            var entities = new List<Entity>(map.Monsters);
+            entities.AddRange(map.Companions);
+            DrawEntities(entities, game, mapH);
 
             // ── Игрок ──
             if (_playerSr == null)
@@ -186,7 +188,8 @@ using System.Collections.Generic;
             }
             float darkAlpha = Config.IsNight() ? 200f / 255f : 135f / 255f;
             _darkness.color = new Color(5f / 255f, 7f / 255f, 12f / 255f, darkAlpha);
-            float darkDiameter = 2f * Math.Max(2, Config.FovRadius + 1 + Rules.ViewRadiusMod) * Tile;
+            float darkDiameter = 2f * Math.Max(2,
+                Config.FovRadius + 1 + Rules.ViewRadiusMod + game.Player.VisionBonus) * Tile;
             var dbounds = _darkness.sprite.bounds;
             _darkness.transform.localScale = new Vector3(
                 darkDiameter / dbounds.size.x, darkDiameter / dbounds.size.y, 1f);

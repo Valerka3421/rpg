@@ -116,7 +116,7 @@ public class GameRenderer
         int endY = Math.Min(d.H, startY + Config.ViewH + 2);
 
         // Радиус видимости с поправкой окружения (ночь −1, туман −2; кламп ≥2)
-        int fov = Math.Max(2, Config.FovRadius + Rules.ViewRadiusMod);
+        int fov = Math.Max(2, Config.FovRadius + Rules.ViewRadiusMod + player.VisionBonus);
 
         for (int y = startY; y < endY; y++)
         {
@@ -263,6 +263,12 @@ public class GameRenderer
             if (!m.Alive) continue;
             if (!IsVisible(m.X, m.Y)) continue;
             _drawList.Add((m.Y, m, null));
+        }
+        foreach (var c in d.Companions)
+        {
+            if (!c.Alive) continue;
+            if (!IsVisible(c.X, c.Y)) continue;
+            _drawList.Add((c.Y, c, null));
         }
         _drawList.Add((player.Y, null!, player));
         _drawList.Sort((a, b) => a.Y.CompareTo(b.Y));
@@ -472,6 +478,17 @@ public class GameRenderer
             if (!d.Explored.Contains((m.X, m.Y))) continue;
             _sb.Draw(_blankTex, new Rectangle(ox + mx * scale, oy + my * scale, scale, scale),
                 m.Boss ? MapPalette.Boss : MapPalette.Monster);
+        }
+
+        // Companions
+        foreach (var comp in d.Companions)
+        {
+            if (!comp.Alive) continue;
+            int cx = comp.X - viewX, cy = comp.Y - viewY;
+            if (cx < 0 || cy < 0 || cx >= cellsX || cy >= cellsY) continue;
+            if (!d.Explored.Contains((comp.X, comp.Y))) continue;
+            _sb.Draw(_blankTex, new Rectangle(ox + cx * scale, oy + cy * scale, scale, scale),
+                MapPalette.Npc);
         }
 
         // NPCs

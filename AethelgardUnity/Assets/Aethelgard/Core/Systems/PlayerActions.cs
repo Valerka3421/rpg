@@ -40,11 +40,25 @@ namespace Aethelgard.Systems
         }
     
         /// <summary>Лечение собой; возвращает фактически восстановленное HP.</summary>
-        public static int Heal(Player player, ClassData.ActiveSkill skill)
+        public static int Heal(Player player, ClassData.ActiveSkill skill) =>
+            HealEntity(player, skill);
+    
+        /// <summary>Лечение любой сущности (игрок или спутник-союзник).</summary>
+        public static int HealEntity(Entity target, ClassData.ActiveSkill skill)
         {
-            int before = player.Hp;
-            player.Hp = Math.Min(player.MaxHp, player.Hp + skill.Damage);
-            return player.Hp - before;
+            // У лечебных навыков Damage отрицательный (−20), поэтому берём
+            // модуль — иначе «лечение» уменьшало бы HP.
+            int amount = Math.Abs(skill.Damage);
+            int before = target.Hp;
+            target.Hp = Math.Min(target.MaxHp, target.Hp + amount);
+            return target.Hp - before;
+        }
+    
+        /// <summary>Наложить статус-баф навыка вида «buff».</summary>
+        public static void ApplyBuff(Entity target, ClassData.ActiveSkill skill)
+        {
+            if (!string.IsNullOrEmpty(skill.Status))
+                target.AddStatus(skill.Status);
         }
     
         /// <summary>Урон по цели (с бонусом интеллекта) и статус заморозки.</summary>
@@ -54,7 +68,9 @@ namespace Aethelgard.Systems
             int damage = skill.Damage + player.TotalInt;
             target.Hp -= damage;
             AnimationSystem.OnHurt(target);
-            if (skill.Key == "frost_bolt" || skill.Kind.Contains("frost", StringComparison.Ordinal))
+            if (!string.IsNullOrEmpty(skill.Status))
+                target.AddStatus(skill.Status);
+            else if (skill.Key == "frost_bolt" || skill.Kind.Contains("frost", StringComparison.Ordinal))
                 target.AddStatus("slow");
             return damage;
         }
@@ -64,6 +80,19 @@ namespace Aethelgard.Systems
         {
             player.Mana -= skill.Mana;
             player.ActiveSkillCd[skill.Key] = (float)skill.Cooldown;
+        }
+    
+        /// <summary>Тик кулдаунов активных навыков (общий для SP и MP).</summary>
+        public static void TickCooldowns(Player player, float dt)
+        {
+            if (player == null || dt <= 0) return;
+            var keys = player.ActiveSkillCd.Keys.ToList();
+            foreach (var k in keys)
+            {
+                float v = player.ActiveSkillCd[k] - dt;
+                if (v <= 0) player.ActiveSkillCd.Remove(k);
+                else player.ActiveSkillCd[k] = v;
+            }
         }
     }
     

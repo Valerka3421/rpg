@@ -88,6 +88,12 @@ using Microsoft.Xna.Framework;
         public bool IsMerchant;
         public bool IsNpc;
         public string? NpcType;
+
+        // ── Спутники игрока (Dungeon.Companions) ──
+        /// <summary>Сущность — спутник, а не монстр/NPC.</summary>
+        public bool IsCompanion;
+        /// <summary>Тип спутника: spirit / undead / beast (см. CompanionSystem).</summary>
+        public string CompanionKind = "";
     
         // Поведенческие флаги монстров (python: passive/flees/ranged/healer)
         public bool Passive;

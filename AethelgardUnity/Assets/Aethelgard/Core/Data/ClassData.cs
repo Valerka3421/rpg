@@ -37,6 +37,8 @@ using System;
             public int Mana;
             public double Cooldown;
             public int Damage;
+            /// <summary>Статус, который накладывает навык вида «buff».</summary>
+            public string? Status;
             public string? Desc;
         }
     

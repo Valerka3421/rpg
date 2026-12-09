@@ -97,7 +97,8 @@ using Microsoft.Xna.Framework;
         // Узлы открываются уровнем ветки (эффект действует от уровня, py
         // aggregate); множество — отмеченное состояние для UI и сохранений.
         public HashSet<string> CraftNodes = new();
-    
+        private Dictionary<string, double>? _effectsCache;
+        private int _effectsCacheVersion;
         // Квикбар и активные навыки. Слоты сверх Config.QuickbarSlots (10)
         // открываются трофейным магазином старейшины (QuickbarExtra, макс +4).
         public string?[] Quickbar = new string?[Config.QuickbarSlots + QuickbarExtraMax];
@@ -250,7 +251,7 @@ using Microsoft.Xna.Framework;
         /// <summary>Сумма пассивных бонусов узлов навыков, класса и статус-эффектов.</summary>
         public Dictionary<string, double> Effects()
         {
-            if (_effectsCache != null && _effectsStatusVersion == StatusVersion)
+            if (_effectsCache != null && _effectsCacheVersion == StatusVersion)
                 return _effectsCache;
     
             var totals = SkillTree.Aggregate(this);
@@ -284,7 +285,7 @@ using Microsoft.Xna.Framework;
             }
 
             _effectsCache = totals;
-            _effectsStatusVersion = StatusVersion;
+            _effectsCacheVersion = StatusVersion;
             return totals;
         }
     
@@ -306,13 +307,8 @@ using Microsoft.Xna.Framework;
         public int TotalDfStat => DfStat + (int)Effect("df_stat");
         public int TotalInt => IntStat + (int)Effect("int");
     
-        // Кэш эффектов: пересобирается при смене узлов/класса/статусов,
-        // а не на каждый вызов из UI/боя.
-        private Dictionary<string, double>? _effectsCache;
-        private int _effectsStatusVersion = -1;
-    
+        /// <summary>Сбросить кэш эффектов (после смены узлов/класса/экипировки).</summary>
         public void InvalidateEffects() => _effectsCache = null;
-    
         public void Recalc()
         {
             int oldMax = MaxHp;
@@ -376,8 +372,44 @@ using Microsoft.Xna.Framework;
     
         public bool HasCompanion => (int)Effect("summon") != 0;
     
-        public List<ClassData.ActiveSkill> ActiveSkills() =>
-            ClassData.Data(ClassKey).ActiveSkills;
+        /// <summary>
+        /// Дополнительный урон оружием ближнего боя при дальней атаке
+        /// (ниндзя: эффект ranged_melee). Правило применяется в
+        /// Rules.ResolveAttack, когда удар помечен как дальний.
+        /// </summary>
+        public int RangedMeleeBonus
+        {
+            get
+            {
+                if (string.IsNullOrEmpty(Weapon)) return 0;
+                var (baseKey, lvl) = ItemData.ParseItemKey(Weapon);
+                var def = ItemData.Get(baseKey);
+                return def == null ? 0 : Math.Max(0, def.IntValue + lvl);
+            }
+        }
+    
+        /// <summary>
+        /// Активные навыки класса вместе с унаследованными от базовых классов
+        /// (повышение не должно отнимать заклинания мага/воина). Порядок:
+        /// сначала собственные навыки, затем ближайших предков; дубли по Key
+        /// отбрасываются.
+        /// </summary>
+        public List<ClassData.ActiveSkill> ActiveSkills()
+        {
+            var result = new List<ClassData.ActiveSkill>();
+            var seen = new HashSet<string>();
+            var visited = new HashSet<string>();
+            string? cur = ClassKey;
+            while (!string.IsNullOrEmpty(cur) && visited.Add(cur))
+            {
+                var def = ClassData.Data(cur);
+                foreach (var sk in def.ActiveSkills)
+                    if (seen.Add(sk.Key)) result.Add(sk);
+                if (string.IsNullOrEmpty(def.Base) || def.Base == cur) break;
+                cur = def.Base;
+            }
+            return result;
+        }
     
         public bool AssignQuickbar(int slotIdx, string? itemKey)
         {
@@ -478,7 +510,7 @@ using Microsoft.Xna.Framework;
                 _ => null,
             };
             if (slot == null) return false;
-            var (ok, _) = ClassData.CanUse(ClassKey, baseKey);
+            var (ok, _) = ClassData.CanUse(ClassKey, key);
             if (!ok) return false;
     
             string? current = slot switch
@@ -554,14 +586,21 @@ using Microsoft.Xna.Framework;
                          or ItemData.ItemType.Boots)
                 return EquipItem(fullKey);
     
-            // Чертёж — не расходуется, открывает рецепт
+            // Чертёж: открывает рецепт и расходуется. Классовый гейт — по
+            // craft_classes самого рецепта (чертёж понятен только ветке).
             if (def.Kind == ItemData.ItemType.Blueprint)
             {
                 string learns = !string.IsNullOrEmpty(def.Teaches)
                     ? def.Teaches
                     : (baseKey ?? "").Replace("blueprint_", "");
+                if (string.IsNullOrEmpty(learns)) return false;
+                var recipeItem = ItemData.Get(learns);
+                if (recipeItem != null && recipeItem.CraftClasses.Length > 0 &&
+                    !recipeItem.CraftClasses.Contains(ClassKey))
+                    return false;
                 if (Blueprints.Contains(learns)) return false;
                 Blueprints.Add(learns);
+                RemoveItem(fullKey, 1);
                 return true;
             }
     
@@ -581,6 +620,30 @@ using Microsoft.Xna.Framework;
                     && def.Heal <= 0) return false;
             }
     
+            // Флакон яда: нужна цель — иначе предмет не тратится. Ближайший
+            // живой враг в радиусе 8 (манхэттен) получает урон и статус «яд».
+            if (def.Kind == ItemData.ItemType.Poison)
+            {
+                if (map == null) return false;
+                Entity? target = null;
+                int best = int.MaxValue;
+                foreach (var m in map.Monsters)
+                {
+                    if (!m.Alive || m.IsNpc) continue;
+                    int dist = Math.Abs(m.X - X) + Math.Abs(m.Y - Y);
+                    if (dist <= 8 && dist < best)
+                    {
+                        best = dist;
+                        target = m;
+                    }
+                }
+                if (target == null) return false;
+                RemoveItem(fullKey, 1);
+                target.Hp -= Math.Max(1, def.IntValue);
+                target.AddStatus("poison", 4);
+                return true;
+            }
+
             if (!RemoveItem(fullKey, 1) && !RemoveItem(baseKey ?? fullKey, 1)) return false;
     
             switch (def.Kind)
@@ -618,13 +681,11 @@ using Microsoft.Xna.Framework;
                     else if (!string.IsNullOrEmpty(def.Effect)) AddStatus(def.Effect);
                     if (def.Heal > 0) Hp = Math.Min(MaxHp, Hp + def.Heal);
                     if (def.Mana > 0) Mana = Math.Min(MaxMana, Mana + def.Mana);
+                    Recalc(); // бафф меняет ATK/DEF
                     break;
     
                 case ItemData.ItemType.Poison:
-                    // Отравление — статус действует и на игрока (риск при использовании)
-                    AddStatus(def.Status ?? "poisoned");
-                    if (def.Value > 0)
-                        Hp = Math.Min(MaxHp, Hp + def.IntValue); // слабое зелье-противоядие
+                    // Обработано выше (нужна цель на карте).
                     break;
     
                 case ItemData.ItemType.Food:
@@ -641,6 +702,7 @@ using Microsoft.Xna.Framework;
                     if (!string.IsNullOrEmpty(def.Status)) AddStatus(def.Status);
                     if (!string.IsNullOrEmpty(def.Effect)) AddStatus(def.Effect);
                     if (def.Heal > 0) Hp = Math.Min(MaxHp, Hp + def.Heal);
+                    Recalc(); // статус меняет кэшированные ATK/DEF
                     break;
             }
     

@@ -27,6 +27,10 @@ using Microsoft.Xna.Framework;
         public Tile[][] Tiles;       // [y][x]
         public List<Room> Rooms = new();
         public List<Entity> Monsters = new();
+        /// <summary>Спутники игрока (дух друида, нежить некроманта, зверь
+        /// охотника). Живут отдельно от Monsters, чтобы ИИ монстров и поиск
+        /// цели не принимали их за врагов.</summary>
+        public List<Entity> Companions = new();
         public Dictionary<(int, int), string> Items = new();
         public (int, int)? StairsPos;
         public Dictionary<(int, int), HarvestRecord> Harvestables = new();
