@@ -654,8 +654,16 @@ using Microsoft.Xna.Framework;
                     break;
     
                 case ItemData.ItemType.Mana:
-                    Mana = Math.Min(MaxMana, Mana + Math.Max(def.Mana, def.IntValue));
+                {
+                    // Зелья маны восстанавливают процент от максимума (Value = %),
+                    // а не фиксированное число: при пуле 176–191 на 20 уровне
+                    // зелье на 12–24 маны почти бесполезно.
+                    int manaRestore = def.Mana > 0
+                        ? def.Mana
+                        : Math.Max(1, MaxMana * Math.Max(1, def.IntValue) / 100);
+                    Mana = Math.Min(MaxMana, Mana + manaRestore);
                     break;
+                }
     
                 case ItemData.ItemType.Book:
                     // Книга повышает характеристику из def.Stat на def.Value

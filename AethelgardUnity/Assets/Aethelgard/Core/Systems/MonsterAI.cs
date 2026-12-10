@@ -101,8 +101,8 @@ using System;
                         && bestDist <= Config.BossBreathRangeMax)
                     {
                         m.BreathTimer = 0;
-                        int damage = Math.Max(1,
-                            (int)(m.Atk * Config.BossBreathPower) - nearest.Df);
+                        int damage = Rules.DamageAfterDefense(
+                            (int)(m.Atk * Config.BossBreathPower), nearest);
                         if (!nearest.GodModeStat)
                             nearest.Hp -= damage;
                         AnimationSystem.OnAttack(m);

@@ -52,6 +52,25 @@ using System;
             public int Healed;       // вампиризм
             public int ThornsDamage; // ответный урон шипов
         }
+
+        /// <summary>
+        /// Доля урона, которую срезает DEF: 3% за пункт, не более 75%.
+        /// Защита процентная, а не вычитаемая — иначе при DEF ≥ ATK
+        /// персонаж получал ровно 1 урон и был неуязвим.
+        /// </summary>
+        public static double DefenseReduction(Entity defender)
+        {
+            if (defender == null) return 0.0;
+            return Math.Min(Config.DefReductionCap,
+                            Math.Max(0, defender.Df) * Config.DefReductionPerPoint);
+        }
+
+        /// <summary>Урон после процентной защиты: atk × (1 − reduction), минимум 1.</summary>
+        public static int DamageAfterDefense(int atk, Entity defender)
+        {
+            double incoming = Math.Max(1, atk);
+            return Math.Max(1, (int)Math.Round(incoming * (1.0 - DefenseReduction(defender))));
+        }
     
         /// <summary>
         /// Resolve a melee attack: attacker → defender.
@@ -72,8 +91,9 @@ using System;
                 return result;
             }
     
-            // Base damage: max(1, atk - df + randint(-1, 1))
-            int baseDmg = Math.Max(1, attacker.Atk - defender.Df);
+            // Base damage: процентная защита DEF (3%/пункт, потолок 75%),
+            // затем случайный разброс ±DmgSpread.
+            int baseDmg = DamageAfterDefense(attacker.Atk, defender);
             baseDmg += Rng.Next(-Config.DmgSpread, Config.DmgSpread + 1);
 
             // Ночь: монстры бьют больнее (NightAtkMul ×1.2) — только урон

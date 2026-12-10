@@ -995,11 +995,27 @@ using System;
             }
         }
     
+        /// <summary>
+        /// Средний уровень всех персонажей в мире (MP): от него зависит
+        /// уровень монстров на этаже (MonsterData.EffectiveLevel).
+        /// </summary>
+        public int AveragePartyLevel()
+        {
+            int sum = 0, count = 0;
+            foreach (var p in Players.Values)
+            {
+                if (p == null) continue;
+                sum += p.Level;
+                count++;
+            }
+            return count == 0 ? 0 : (int)Math.Round(sum / (double)count);
+        }
+
         private Dungeon GetOrGenerateFloor(int depth)
         {
             if (_floorCache.TryGetValue(depth, out var floor))
                 return floor;
-            var newFloor = DungeonGen.Generate(depth);
+            var newFloor = DungeonGen.Generate(depth, null, AveragePartyLevel());
             _floorCache[depth] = newFloor;
             return newFloor;
         }
@@ -1834,7 +1850,7 @@ using System;
                 if (_worldMode == "dungeon")
                 {
                     // Торговец, доска заданий и монстры этажа + сток лавки
-                    donor = DungeonGen.Generate(Math.Max(1, Depth));
+                    donor = DungeonGen.Generate(Math.Max(1, Depth), null, AveragePartyLevel());
                     overworldNpcs = false;
                 }
                 else if (!string.IsNullOrEmpty(locationKey)

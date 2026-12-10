@@ -138,6 +138,21 @@ using System;
         public const float CritTotalCap = 0.50f;
         public const int ThornsDamage = 2;
         public const float DoubleStrikeChance = 0.15f;
+
+        // ── Защита: DEF даёт процентное снижение урона (не вычитание) ──
+        // 1 DEF = 3% снижения, но не более 75% (порог главного персонажа).
+        // Раньше урон был max(1, ATK − DEF): при DEF ≥ ATK персонаж получал
+        // ровно 1 урон и становился неуязвимым (рыцарь против финального
+        // босса — 88 с до смерти при 11 с до убийства босса).
+        public const double DefReductionPerPoint = 0.03;
+        public const double DefReductionCap = 0.75;
+
+        // ── Уровень монстров: этаж + средний уровень группы на карте ──
+        // effective = depth * 0.6 + avgPlayerLevel * 0.4. При нормальной
+        // игре (уровень ≈ этаж) масштаб не меняется; перекачанный игрок
+        // получает более крепких мобов, недоукомплектованная группа — слабее.
+        public const double MonsterLevelDepthWeight = 0.60;
+        public const double MonsterLevelPartyWeight = 0.40;
         public const int SkillCap = 25;
         public const int CitySafeMargin = 8;
         public const double ManaCrystalChance = 0.08;

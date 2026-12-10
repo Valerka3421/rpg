@@ -41,7 +41,10 @@ using System;
         /// масштабирование мобов/лута продолжается). Higher = more monsters, better loot.</param>
         /// <param name="seed">Зерно. null — стабильное зерно от глубины, поэтому
         /// один и тот же этаж воспроизводим.</param>
-        public static Dungeon Generate(int depth, int? seed = null)
+        /// <param name="avgPlayerLevel">Средний уровень группы на карте (0 —
+        /// только этаж). Подмешивается к уровню монстров, см.
+        /// MonsterData.EffectiveLevel.</param>
+        public static Dungeon Generate(int depth, int? seed = null, int avgPlayerLevel = 0)
         {
             var rng = new Random(seed ?? (Config.WorldSeed + depth * 7919));
             // Use full 140×70 map (was 60×40 — right half was empty).
@@ -116,7 +119,7 @@ using System;
             // на этажах 25/30/35/… после сюжетных 5/10/15/20.
             if (MonsterData.BossKeyForDepth(depth) != null)
             {
-                PlaceBossComplex(d, deepestRoom, depth, rooms);
+                PlaceBossComplex(d, deepestRoom, depth, rooms, avgPlayerLevel);
             }
 
             // 5b. Merchant on floors 3/6/9/12/15/18 (MERCHANT_FLOORS)
@@ -132,7 +135,7 @@ using System;
             }
     
             // 6. Spawn monsters
-            SpawnDungeonMonsters(d, depth, rooms, rng);
+            SpawnDungeonMonsters(d, depth, rooms, rng, avgPlayerLevel);
 
             // 7. Place chests
             PlaceChests(d, depth, rooms, rng);
@@ -207,7 +210,7 @@ using System;
         }
     
         private static void PlaceBossComplex(Dungeon d, Room arenaRoom, int depth,
-            List<Room> rooms)
+            List<Room> rooms, int avgPlayerLevel = 0)
         {
             // Expand the deepest room into an arena
             int ax = Math.Max(0, arenaRoom.X - 3);
@@ -260,7 +263,7 @@ using System;
             // Spawn boss in arena center (?? — страховка: сюда зовут только
             // после проверки BossKeyForDepth(depth) != null в Generate).
             string bossKey = MonsterData.BossKeyForDepth(depth) ?? "boss_g_5";
-            var boss = MonsterData.CreateEntity(bossKey, depth);
+            var boss = MonsterData.CreateEntity(bossKey, depth, false, avgPlayerLevel);
             boss.X = arenaRoom.CX;
             boss.Y = arenaRoom.CY;
             d.Monsters.Add(boss);
@@ -295,7 +298,8 @@ using System;
         /// слаб для двойных статов элитки.</summary>
         public const double EliteTurtleChance = 0.06;
 
-        private static void SpawnDungeonMonsters(Dungeon d, int depth, List<Room> rooms, Random rng)
+        private static void SpawnDungeonMonsters(Dungeon d, int depth, List<Room> rooms,
+            Random rng, int avgPlayerLevel = 0)
         {
             var pool = MonsterData.PoolForDepth(depth);
             int monsterCount = Math.Min(15, 4 + depth);
@@ -320,7 +324,7 @@ using System;
             foreach (var (x, y) in floorCells)
             {
                 if (spawned >= monsterCount) break;
-                var m = SpawnDungeonOrEliteTurtle(d, depth, pool, rng, x, y);
+                var m = SpawnDungeonOrEliteTurtle(d, depth, pool, rng, x, y, avgPlayerLevel);
                 if (m == null) continue; // клетку заняла элитка (не расходует слот)
                 d.Monsters.Add(m);
                 spawned++;
@@ -335,17 +339,18 @@ using System;
         /// пул этажа не попадает — поэтому отдельный ролл поверх пула).
         /// </summary>
         private static Entity? SpawnDungeonOrEliteTurtle(Dungeon d, int depth,
-            string[] pool, Random rng, int x, int y)
+            string[] pool, Random rng, int x, int y, int avgPlayerLevel = 0)
         {
             if (depth >= 2 && rng.NextDouble() < EliteTurtleChance)
             {
-                var elite = MonsterData.CreateEntity("turtle", depth, elite: true);
+                var elite = MonsterData.CreateEntity("turtle", depth, elite: true,
+                                                     avgPlayerLevel: avgPlayerLevel);
                 elite.X = x; elite.Y = y;
                 d.Monsters.Add(elite);
                 return null; // клетка занята элиткой — обычного моба сюда не сажаем
             }
             string key = pool[rng.Next(pool.Length)];
-            return MonsterData.CreateEntity(key, depth);
+            return MonsterData.CreateEntity(key, depth, false, avgPlayerLevel);
         }
     
         private static void PlaceChests(Dungeon d, int depth, List<Room> rooms, Random rng)

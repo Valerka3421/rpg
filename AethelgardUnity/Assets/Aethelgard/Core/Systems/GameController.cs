@@ -1795,7 +1795,8 @@ using System;
         {
             if (_floorCache.TryGetValue(depth, out var floor))
                 return floor;
-            var newFloor = DungeonGen.Generate(depth);
+            int avgLevel = Player != null ? Player.Level : 0;
+            var newFloor = DungeonGen.Generate(depth, null, avgLevel);
             _floorCache[depth] = newFloor;
             return newFloor;
         }
@@ -2175,7 +2176,7 @@ using System;
                     // Дальняя атака летит снарядом; урон считается при попадании
                     // через Rules (dodge/crit/статусы), как в одиночной игре.
                     Projectiles.Add(ProjectileSystem.Create(
-                        m, p, CombatSystem.ProjectileKindFor(m), Math.Max(1, m.Atk - p.Df)));
+                        m, p, CombatSystem.ProjectileKindFor(m), Rules.DamageAfterDefense(m.Atk, p)));
                 },
                 onBreath: (m, _, damage) =>
                 {

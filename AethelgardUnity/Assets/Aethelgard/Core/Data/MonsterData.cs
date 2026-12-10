@@ -232,19 +232,36 @@ using System;
         }
     
         /// <summary>
+        /// Уровень, по которому масштабируются мобы: смесь этажа и среднего
+        /// уровня группы на карте. При нормальной игре (уровень ≈ этаж)
+        /// результат совпадает с глубиной; перекачанный игрок встречает
+        /// более крепких мобов, недоукомплектованная группа — более слабых.
+        /// </summary>
+        public static int EffectiveLevel(int depth, int avgPlayerLevel)
+        {
+            if (avgPlayerLevel <= 0) return Math.Max(1, depth);
+            double level = depth * Config.MonsterLevelDepthWeight
+                         + avgPlayerLevel * Config.MonsterLevelPartyWeight;
+            return Math.Max(1, (int)Math.Round(level));
+        }
+
+        /// <summary>
         /// Создать масштабированного монстра/босса. Делегирует фабрике видов
         /// MonsterFactory (каждый вид — отдельный класс со своим Spawn).
         /// elite=true — элитная особь: усиление применяется ПОСЛЕ Spawn
         /// (InitFromDef перезаписывает статы), поверх масштаба глубины.
+        /// avgPlayerLevel &gt; 0 подмешивает средний уровень группы к глубине
+        /// (см. EffectiveLevel); 0 — чистое масштабирование по этажу.
         /// </summary>
-        public static Entity CreateEntity(string key, int depth, bool elite = false)
+        public static Entity CreateEntity(string key, int depth, bool elite = false,
+                                          int avgPlayerLevel = 0)
         {
             if (!All.ContainsKey(key))
                 throw new ArgumentException($"Unknown monster: {key}");
             var monster = MonsterFactory.Create(key)
                 ?? throw new ArgumentException($"No species class for monster: {key}");
             var list = new List<Entity>();
-            monster.Spawn(depth, list);
+            monster.Spawn(EffectiveLevel(depth, avgPlayerLevel), list);
             if (elite) MonsterFactory.ApplyElite(monster);
             return monster;
         }

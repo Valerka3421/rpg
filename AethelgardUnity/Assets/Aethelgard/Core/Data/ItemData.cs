@@ -78,6 +78,8 @@ using System;
             public ItemType Kind;
             /// <summary>Стихия предмета (оружие задаёт атаку, броня — защиту).</summary>
             public Element Element = Aethelgard.Data.Element.Neutral;
+            /// <summary>Урон/защита/лечение; для зелий маны (Type="mana") —
+            /// процент от MaxMana, а не фиксированное число.</summary>
             public double Value;
             public Color Color = Color.White;
             public int Tier = 1;
