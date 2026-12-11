@@ -3,6 +3,7 @@ using System.Threading;
 
 namespace Aethelgard.Net
 {
+
     /// <summary>
     /// Запуск/подключение MP-сессии: создание сервера, TLS-соединение,
     /// ожидание welcome и проверка ошибок авторизации. Вынесено из

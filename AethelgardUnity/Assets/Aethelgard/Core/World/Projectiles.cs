@@ -1,22 +1,19 @@
 using System;
-    using System.Collections.Generic;
-    using Microsoft.Xna.Framework;
-    
-    namespace Aethelgard.World
-    {
-    
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
+
+namespace Aethelgard.World
+{
+
     /// <summary>
     /// Projectile system — arrows, fireballs, frost, lightning, heal.
     /// 100% parity with Python core/rules.py ranged attack system.

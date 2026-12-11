@@ -19,7 +19,6 @@ using Aethelgard.Render;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Магазин (порт Render/ShopScreen.cs): сетка товаров 3 колонки,
     /// переключение Покупка/Продажа, переролл, цены и золото.
@@ -93,14 +92,17 @@ using Aethelgard.Render;
             var p = _game.Player!;
             UiKit.ScrimOnce(Root, _t);
             _panel = UiKit.Panel(Root, 240, 120, 1440, 840, _t, "ShopPanel");
+            // Фирменные угловые «заклёпки» главного модального окна
+            UiKit.CornerStuds((RectTransform)_panel.transform, _t);
             var parent = _panel.transform;
 
-            UiKit.Label(parent, 0, 20, 1440, 44, "СТАРЕЙШИНА · ТРОФЕИ", _t.H1Size,
-                _t.Merch, _t, TextAnchor.MiddleCenter, "Title");
-            UiKit.CloseButton(parent, 1440 - 10, 10,
+            // Шапка окна: полоса 40px с золотым титулом + линия снизу
+            UiKit.PanelHeader(parent, 0, 0, 1440, "СТАРЕЙШИНА · ТРОФЕИ", _t);
+            UiKit.CloseButton(parent, 1440 - 6, 3,
                 () => _pending = (false, -1, -1, false, false, true), _t);
-            UiKit.Label(parent, 24, 78, 300, 24, $"Трофеи: {p.Trophies}",
+            UiKit.Label(parent, 24, 54, 300, 24, $"Трофеи: {p.Trophies}",
                 _t.SmallSize, _t.Gold, _t, TextAnchor.UpperLeft, "Trophies");
+            UiKit.Separator(parent, 24, 86, 1440 - 48, _t);
 
             var offers = ShopSystem.TrophyOffers;
             int cellW = 340, cellH = 120, gap = 16;
@@ -144,40 +146,43 @@ using Aethelgard.Render;
             // Модальное окно python-final (_base.py) + заголовок T.MERCH
             UiKit.ScrimOnce(Root, _t);
             _panel = UiKit.Panel(Root, 240, 120, 1440, 840, _t, "ShopPanel");
+            // Фирменные угловые «заклёпки» главного модального окна
+            UiKit.CornerStuds((RectTransform)_panel.transform, _t);
             var parent = _panel.transform;
 
+            // Шапка окна: полоса 40px с золотым титулом + линия снизу
             string npc = _game.ActiveShopNpc ?? "merchant";
-            UiKit.Label(parent, 0, 20, 1440, 44, $"ЛАВКА · {NpcName(npc).ToUpperInvariant()}",
-                _t.H1Size, _t.Merch, _t, TextAnchor.MiddleCenter, "Title");
-            UiKit.CloseButton(parent, 1440 - 10, 10,
+            UiKit.PanelHeader(parent, 0, 0, 1440, $"ЛАВКА · {NpcName(npc).ToUpperInvariant()}", _t);
+            UiKit.CloseButton(parent, 1440 - 6, 3,
                 () => _pending = (false, -1, -1, false, false, true), _t);
-            UiKit.Label(parent, 24, 78, 300, 24, $"Золото: {p.Gold}",
+            UiKit.Label(parent, 24, 54, 300, 24, $"Золото: {p.Gold}",
                 _t.SmallSize, _t.Gold, _t, TextAnchor.UpperLeft, "Gold");
 
             // Скупщик Клык: скидка по репутации с деревней гоблинов (0/5/10/15%)
             if (npc == "fence")
             {
                 int discount = CityData.FenceDiscountPercent(p.GoblinRep);
-                UiKit.Label(parent, 340, 78, 500, 24,
+                UiKit.Label(parent, 340, 54, 500, 24,
                     $"Репутация: {p.GoblinRep}   Скидка: {discount}%",
                     _t.SmallSize, discount > 0 ? _t.Xp : _t.TextDim, _t,
                     TextAnchor.UpperLeft, "FenceDiscount");
             }
+            UiKit.Separator(parent, 24, 86, 1440 - 48, _t);
 
             // Переключатель режима: покупка = золото, продажа = HP_CRIT (_shop.py)
             bool buy = _game.ShopSubMode == "buy";
-            var modeBtn = UiKit.WidgetButton(parent, 700, 74, 150, 30,
+            var modeBtn = UiKit.WidgetButton(parent, 700, 50, 150, 30,
                 buy ? "ПРОДАТЬ" : "КУПИТЬ", _t.SmallSize, _t);
             modeBtn.image.color = buy ? _t.HpCrit : _t.Gold;
             modeBtn.onClick.AddListener(() => _pending = (false, -1, -1, true, false, false));
 
-            var reroll = UiKit.WidgetButton(parent, 880, 74, 220, 30, "Обновить (реролл)",
+            var reroll = UiKit.WidgetButton(parent, 880, 50, 220, 30, "Обновить (реролл)",
                 _t.SmallSize, _t);
             reroll.onClick.AddListener(() => _pending = (false, -1, -1, false, true, false));
 
             // Товары: сетка 3×3, ячейка 112×96 gap 10 (_shop.py)
             int cellW = 112, cellH = 96, gap = 10;
-            int startX = 60, startY = 140;
+            int startX = 60, startY = 112;
             for (int i = 0; i < 9; i++)
             {
                 int col = i % 3, row = i / 3;

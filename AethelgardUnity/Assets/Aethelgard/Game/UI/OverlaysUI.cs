@@ -20,7 +20,6 @@ using System;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Прочие экраны: диалог NPC, большая карта, дев-консоль,
     /// экран смерти/победы (закрывает пробел паритета с python overlay_renderer),
@@ -74,14 +73,15 @@ using System;
 
             string roleKey = FindNpcRole(_game.DialogueNpc);
             var role = RoleColors.GetValueOrDefault(roleKey, RoleColors["default"]);
+            // Шапка окна: имя NPC — золотом, полоса 40px
+            UiKit.PanelHeader(parent, 0, 0, 1200, _game.DialogueNpc.ToUpperInvariant(), _t);
+            UiKit.CornerStuds((RectTransform)_panel.transform, _t);
             var portrait = UiKit.Slot(parent, -60, -110, 160, _t, "Portrait");
             UiKit.Frame((RectTransform)portrait.transform, role, 3);
-            UiKit.Label(parent, 60, 60, 1080, 30, _game.DialogueNpc.ToUpperInvariant(),
-                _t.H2Size, _t.Gold, _t, TextAnchor.UpperLeft, "Name");
-            UiKit.Label(parent, 60, 110, 1080, 120, _game.DialogueText, _t.BodySize,
-                _t.Ink, _t, TextAnchor.UpperLeft, "Text");
+            UiKit.Label(parent, 60, 60, 1080, 130, _game.DialogueText, _t.BodySize,
+                _t.Text, _t, TextAnchor.UpperLeft, "Text");
             UiKit.Label(parent, 800, 210, 380, 24, "Enter / T / Esc — далее",
-                _t.TinySize, _t.InkFaint, _t, TextAnchor.LowerRight, "Hint");
+                _t.TinySize, _t.TextMuted, _t, TextAnchor.LowerRight, "Hint");
         }
 
         private string FindNpcRole(string name)
@@ -134,8 +134,8 @@ using System;
 
             _panel = UiKit.Panel(Root, 260, 40, 1400, 1000, _t, "BigmapPanel");
             var parent = _panel.transform;
-            UiKit.Label(parent, 0, 20, 1400, 40, "КАРТА МИРА", _t.H2Size, _t.Gold, _t,
-                TextAnchor.MiddleCenter, "Title");
+            UiKit.PanelHeader(parent, 0, 0, 1400, "КАРТА МИРА", _t);
+            UiKit.CornerStuds((RectTransform)_panel.transform, _t);
 
             // Карта — RawImage с текстурой, сгенерированной из MapPalette
             int mw = map.W, mh = map.H; // размеры текущей локации, не глобальные
@@ -154,13 +154,50 @@ using System;
             raw.texture = tex;
             raw.raycastTarget = false;
 
-            // Маркеры: игрок
+            // Маркеры: игрок, NPC, монстры, врата/лестницы (как на миникарте)
+            var npcs = new System.Collections.Generic.HashSet<(int, int)>();
+            foreach (var n in _game.AllNpcs()) npcs.Add((n.X, n.Y));
+            foreach (var m in map.Monsters)
+            {
+                if (!m.Alive || m.IsNpc) continue;
+                Mark(parent, mw, mh, m.X, m.Y, 8,
+                    m.Boss ? MapPalette.Boss : MapPalette.Monster);
+            }
+            foreach (var (pos, _) in map.Transitions)
+                Mark(parent, mw, mh, pos.Item1, pos.Item2, 8, MapPalette.Stairs);
+            foreach (var (pos, _) in map.Harvestables)
+                if (pos.Item1 >= 0 && pos.Item1 < mw && pos.Item2 >= 0 && pos.Item2 < mh)
+                    Mark(parent, mw, mh, pos.Item1, pos.Item2, 4,
+                        new Color32(110, 204, 90, 255));
+            foreach (var (pos, _) in map.Items)
+                if (pos.Item1 >= 0 && pos.Item1 < mw && pos.Item2 >= 0 && pos.Item2 < mh)
+                    Mark(parent, mw, mh, pos.Item1, pos.Item2, 4, MapPalette.Item);
+            foreach (var pos in npcs)
+                Mark(parent, mw, mh, pos.Item1, pos.Item2, 8, MapPalette.Npc);
             int px = 100 + _game.Player!.X * 1200 / mw;
             int py = 80 + (mh - 1 - _game.Player.Y) * 800 / mh;
-            UiKit.Solid(parent, px - 5, py - 5, 10, 10, MapPalette.Player, "PlayerDot");
+            var dot = UiKit.Solid(parent, px - 7, py - 7, 14, 14, MapPalette.Player, "PlayerDot");
+            UiKit.Frame((RectTransform)dot.transform, new Color32(20, 18, 12, 255), 2);
+
+            string title = _game.WorldMode == "dungeon"
+                ? $"Подземелье — этаж {_game.Depth}"
+                : Aethelgard.World.Locations.All.TryGetValue(_game.CurrentLocation,
+                    out var ld) ? ld.Name : "Поверхность";
+            UiKit.Label(parent, 0, 42, 1400, 30, title, _t.H2Size, _t.Title, _t,
+                TextAnchor.MiddleCenter, "LocTitle");
 
             UiKit.Label(parent, 0, 920, 1400, 24, "B/Esc — закрыть", _t.TinySize,
-                _t.InkFaint, _t, TextAnchor.MiddleCenter, "Hint");
+                _t.TextMuted, _t, TextAnchor.MiddleCenter, "Hint");
+        }
+
+        /// <summary>Маркер точки на карте: цветной квадрат, привязанный к тайлу.</summary>
+        private static void Mark(Transform parent, int mw, int mh, int x, int y, int size,
+            Color32 c)
+        {
+            int mx = 100 + x * 1200 / mw - size / 2;
+            int my = 80 + (mh - 1 - y) * 800 / mh - size / 2;
+            var go = UiKit.Solid(parent, mx, my, size, size, c, "Mark");
+            go.GetComponent<Image>().raycastTarget = false;
         }
     }
 
@@ -194,10 +231,12 @@ using System;
             if (_panel == null)
             {
                 _panel = UiKit.Panel(Root, 200, 400, 1520, 620, _t, "ConsolePanel");
-                UiKit.Label(_panel.transform, 20, 14, 800, 24, "КОНСОЛЬ РАЗРАБОТЧИКА (F12)",
-                    _t.SmallSize, _t.Gold, _t, TextAnchor.UpperLeft, "Title");
-                _output = UiKit.Label(_panel.transform, 20, 46, 1480, 440, c.Output,
-                    _t.SmallSize, _t.Ink, _t, TextAnchor.UpperLeft, "Output");
+                UiKit.PanelHeader(_panel.transform, 0, 0, 1520,
+                    "КОНСОЛЬ РАЗРАБОТЧИКА (F12)", _t);
+                UiKit.CornerStuds((RectTransform)_panel.transform, _t);
+
+                _output = UiKit.Label(_panel.transform, 20, 54, 1480, 440, c.Output,
+                    _t.SmallSize, _t.Text, _t, TextAnchor.UpperLeft, "Output");
                 _input = UiKit.Label(_panel.transform, 20, 520, 1480, 30, "> " + c.Buffer,
                     _t.BodySize, _t.Gold, _t, TextAnchor.UpperLeft, "Input");
             }
@@ -236,6 +275,7 @@ using System;
             _dim = UiKit.Solid(Root, 0, 0, 1920, 1080, UITheme.C(7, 6, 5, 225f / 255f), "Dim");
             _rootPanel = UiKit.Panel(Root, victory ? 700 : 610, victory ? 430 : 260,
                 victory ? 520 : 700, victory ? 170 : 480, _t, "OverlayPanel");
+            UiKit.CornerStuds((RectTransform)_rootPanel.transform, _t);
             var parent = _rootPanel.transform;
 
             UiKit.Label(parent, 0, 30, victory ? 520 : 700, 60, victory ? "ПОБЕДА!" : "ВЫ ПОГИБЛИ",
@@ -339,15 +379,26 @@ using System;
 
         public void Draw()
         {
-            bool show = _game.LastMessage != null && _game.MessageTimer > 0;
+            // Всплывающие уведомления в игре убраны: вся информация дублируется
+            // в журнал с вкладками (HUD). Попап остаётся только в меню/подменю,
+            // где журнала нет, — и в виде компактного тоста внизу слева.
+            // Показываем ТОЛЬКО в меню/подменю (там, где нет журнала);
+            // в игре и игровых модалках информацию несёт журнал HUD.
+            bool inMenu = _game.ScreenMode is
+                Screens.Menu or Screens.MenuSaves or Screens.MenuSettings
+                or Screens.MenuControls or Screens.MenuCredits
+                or Screens.MenuMultiplayer or Screens.MenuMpJoin
+                or Screens.ClassSelect;
+            bool show = inMenu && _game.LastMessage != null && _game.MessageTimer > 0;
             Root.gameObject.SetActive(show);
             if (!show) return;
             if (_panel == null)
             {
-                _panel = UiKit.Panel(Root, 660, 940, 600, 70, _t, "MsgPanel");
-                _label = UiKit.Label(_panel.transform, 10, 10, 580, 50,
-                    _game.LastMessage ?? "", _t.BodySize, _t.Gold, _t,
-                    TextAnchor.MiddleCenter, "Msg");
+                _panel = UiKit.Panel(Root, 24, 1000, 760, 60, _t, "MsgPanel");
+                UiKit.CornerStuds((RectTransform)_panel.transform, _t);
+                _label = UiKit.Label(_panel.transform, 14, 8, 732, 44,
+                    _game.LastMessage ?? "", _t.SmallSize, _t.Gold, _t,
+                    TextAnchor.MiddleLeft, "Msg");
             }
             if (_label != null) _label.text = _game.LastMessage ?? "";
         }

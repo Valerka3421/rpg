@@ -2,22 +2,22 @@
     // АВТОГЕНЕРАЦИЯ: scripts/embed_tables.py (перенос data/recipes.json в код).
     // Данные живут в классах; правьте здесь, а не в JSON.
     // ═══════════════════════════════════════════════════════════════════
-    
-    namespace Aethelgard.Data
-    {
-    
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
+
+namespace Aethelgard.Data
+{
+
     /// <summary>Данные ремёсел (перенесены из data/recipes.json).</summary>
     internal static class RecipeDefs
     {

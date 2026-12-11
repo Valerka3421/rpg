@@ -15,7 +15,6 @@ using System;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Программный холст для процедурных текстур (порт MonoGame PixelCanvas).
     /// Пиксели собираются в памяти и один раз загружаются в Texture2D
@@ -105,7 +104,19 @@ using System;
             var tex = new Texture2D(Width, Height, TextureFormat.RGBA32, false);
             tex.filterMode = FilterMode.Point;
             tex.wrapMode = TextureWrapMode.Clamp;
-            tex.SetPixels32(Pixels);
+            // Unity-текстуры читаются снизу вверх (v=0 — нижняя строка),
+            // холст рисуется сверху вниз — переворачиваем строки, иначе
+            // ВСЕ процедурные текстуры (тайлы, спрайты) оказываются
+            // вверх ногами.
+            var flipped = new Color32[Pixels.Length];
+            for (int y = 0; y < Height; y++)
+            {
+                int srcRow = (Height - 1 - y) * Width;
+                int dstRow = y * Width;
+                for (int x = 0; x < Width; x++)
+                    flipped[dstRow + x] = Pixels[srcRow + x];
+            }
+            tex.SetPixels32(flipped);
             tex.Apply(false, false);
             return tex;
         }

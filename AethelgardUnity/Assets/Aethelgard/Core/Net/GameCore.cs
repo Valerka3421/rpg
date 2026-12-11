@@ -1,24 +1,21 @@
 using System;
-    using System.Collections.Generic;
-    using System.IO;
-    using System.Linq;
-    using System.Text.Json;
-    
-    namespace Aethelgard.Net
-    {
-    
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.Json;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
+
+namespace Aethelgard.Net
+{
+
     /// <summary>
     /// Authoritative server game state.
     /// Ported from Python net/core.py:GameCore.
@@ -45,6 +42,9 @@ using System;
     
         /// <summary>Визуальные снаряды текущей карты (стрелы/файрболы монстров и навыков).</summary>
         public List<Projectile> Projectiles = new();
+
+        /// <summary>Последняя ошибка SaveWorld/LoadWorld (для UI и логов).</summary>
+        public string? LastPersistenceError { get; private set; }
     
         /// <summary>Общий журнал квестов отряда (parity: quest_log в снапшоте).</summary>
         public QuestLog Quests = new();
@@ -1126,7 +1126,7 @@ using System;
         /// хэш → растёт TilesVersion → клиенты получают полный Tiles один
         /// раз, а не 20 раз в секунду.
         /// </summary>
-        private uint HashTiles()
+        public uint ComputeTilesHash()
         {
             var map = CurrentMap;
             uint hash = 2166136261;
@@ -1137,12 +1137,36 @@ using System;
                     hash = (hash ^ (uint)t) * 16777619;
             return hash;
         }
+
+        /// <summary>
+        /// Пересчитывает версию/строки тайлов, только если хеш изменился.
+        /// Сервер считает хеш один раз на тик и передаёт его всем клиентам,
+        /// чтобы не обходить карту N раз (по разу на игрока).
+        /// </summary>
+        private void EnsureTilesVersion(uint tilesHash)
+        {
+            if (_tilesHashValid && tilesHash == _lastTilesHash) return;
+            _lastTilesHash = tilesHash;
+            _tilesHashValid = true;
+            _tilesVersion++;
+            _tilesStrings.Clear();
+            foreach (var row in CurrentMap.Tiles)
+                _tilesStrings.Add(new string(row.Select(t => (char)('0' + (int)t)).ToArray()));
+        }
     
         /// <summary>
         /// Build a snapshot for a specific client (their view).
         /// NPC и сток торговца включены (test_mp_ui/test_new_features).
         /// </summary>
-        public Snapshot BuildSnapshot(int forPid)
+        public Snapshot BuildSnapshot(int forPid) =>
+            BuildSnapshot(forPid, ComputeTilesHash(), -1);
+
+        /// <summary>
+        /// Сборка снапшота с уже посчитанным хешем тайлов и известной
+        /// клиенту версией. knownTilesVersion ≥ 0 и совпадает с текущей →
+        /// полная карта не копируется (дельта-снапшот).
+        /// </summary>
+        public Snapshot BuildSnapshot(int forPid, uint tilesHash, int knownTilesVersion)
         {
             var snap = new Snapshot
             {
@@ -1178,18 +1202,10 @@ using System;
             // Карта тайлов (стены/лестницы/ворота рисуются как в сингле).
             // Дельта: полный список строк собирается только при смене
             // FNV-1a хэша карты, номер версии уходит в каждом снапшоте.
-            uint tilesHash = HashTiles();
-            if (!_tilesHashValid || tilesHash != _lastTilesHash)
-            {
-                _lastTilesHash = tilesHash;
-                _tilesHashValid = true;
-                _tilesVersion++;
-                _tilesStrings.Clear();
-                foreach (var row in CurrentMap.Tiles)
-                    _tilesStrings.Add(new string(row.Select(t => (char)('0' + (int)t)).ToArray()));
-            }
+            EnsureTilesVersion(tilesHash);
             snap.TilesVersion = _tilesVersion;
-            snap.Tiles.AddRange(_tilesStrings);
+            if (knownTilesVersion != _tilesVersion)
+                snap.Tiles.AddRange(_tilesStrings);
     
             // Живые узлы ресурсов (E — добыть)
             foreach (var ((hx, hy), rec) in CurrentMap.Harvestables)
@@ -1360,126 +1376,169 @@ using System;
         /// Сохранение мира MP-сессии хостом (net/core.py:save_world):
         /// savegame_mp_world.json (мета мира) + savegame_mp_players.json (игроки).
         /// </summary>
+        public (string WorldJson, string PlayersJson, int PlayerCount) BuildSaveWorldPayload()
+    {
+            var dir = Config.DataDir;
+
+            // Мир сервера (#17): NPC ходят по расписаниям — сохраняем их
+            // фактические позиции по ВСЕМ картам (оверворлд, этажи,
+            // локации), иначе после загрузки горожане/торговцы стояли бы
+            // на дефолтных точках спавна. Ключ — NpcType (для торговца/
+            // доски/старейшины) или имя (простые горожане без типа).
+            var npcPositions = new List<object?>();
+            void CollectNpcs(string mapId, Dungeon map)
+            {
+                foreach (var m in map.Monsters)
+                {
+                    if (!m.IsNpc) continue;
+                    npcPositions.Add(new Dictionary<string, object?>
+                    {
+                        ["map"] = mapId,
+                        ["key"] = m.NpcType ?? m.Name,
+                        ["x"] = m.X, ["y"] = m.Y,
+                    });
+                }
+            }
+            CollectNpcs("overworld", Overworld);
+            foreach (var (fdepth, floor) in _floorCache)
+                CollectNpcs($"dungeon:{fdepth}", floor);
+            foreach (var (locKey, loc) in _locationCache)
+                CollectNpcs($"loc:{locKey}", loc);
+
+            var world = new Dictionary<string, object?>
+            {
+                ["version"] = 8,
+                ["world_mode"] = _worldMode,
+                ["depth"] = Depth,
+                ["map_w"] = CurrentMap.W,
+                ["map_h"] = CurrentMap.H,
+                ["tiles"] = CurrentMap.Tiles.Select(r => new string(r.Select(t => (char)('0' + (int)t)).ToArray())).ToList(),
+                ["monsters"] = CurrentMap.Monsters.Select(m => new Dictionary<string, object?>
+                {
+                    ["key"] = m.MonsterKey, ["name"] = m.Name, ["ch"] = m.Ch,
+                    ["x"] = m.X, ["y"] = m.Y, ["hp"] = m.Hp, ["max_hp"] = m.MaxHp,
+                }).ToList(),
+                ["items"] = CurrentMap.Items.Select(kv => new Dictionary<string, object?>
+                {
+                    ["x"] = kv.Key.Item1, ["y"] = kv.Key.Item2, ["key"] = kv.Value,
+                }).ToList(),
+                ["harvestables"] = HarvestSystem.Serialize(CurrentMap),
+                ["quests"] = Quests.Active.Select(kv => new Dictionary<string, object?>
+                {
+                    ["key"] = kv.Key, ["progress"] = kv.Value.Progress, ["count"] = kv.Value.Count,
+                }).ToList(),
+                // Полный журнал квестов: без available/completed/turned_in
+                // после перезагрузки мира выполненные квесты (включая
+                // «Эхо руин») становились доступными заново. Поля
+                // опциональны — старые сейвы без них читаются как раньше.
+                ["quests_available"] = Quests.Available.ToList(),
+                ["quests_completed"] = Quests.Completed.ToList(),
+                ["quests_turned_in"] = Quests.TurnedIn.ToList(),
+                // Полное состояние всех посещённых этажей и локаций: без этого
+                // после загрузки терялись открытые сундуки, лут, ресурсы и
+                // ассортимент торговцев на других картах.
+                ["floors"] = _floorCache.OrderBy(kv => kv.Key).Select(kv => new Dictionary<string, object?>
+                {
+                    ["depth"] = kv.Key,
+                    ["floor"] = SaveSystem.FloorToData(kv.Key, kv.Value),
+                }).ToList(),
+                ["locations"] = _locationCache.OrderBy(kv => kv.Key).Select(kv => new Dictionary<string, object?>
+                {
+                    ["key"] = kv.Key,
+                    ["floor"] = SaveSystem.FloorToData(0, kv.Value),
+                }).ToList(),
+                ["current_location"] = _currentLocation?.LocationKey,
+                // Позиции NPC всех карт (формат: [{map,key,x,y}, ...],
+                // map = "overworld" | "dungeon:<depth>" | "loc:<key>").
+                ["npc_positions"] = npcPositions,
+                ["saved_at"] = DateTime.UtcNow.ToString("o"),
+            };
+            string worldJson = JsonSerializer.Serialize(world,
+                new JsonSerializerOptions { WriteIndented = true });
+
+            var players = new Dictionary<string, object?>();
+            foreach (var (pid, p) in Players)
+            {
+                players[pid.ToString()] = new Dictionary<string, object?>
+                {
+                    ["class_key"] = p.ClassKey, ["class_name"] = p.ClassName, ["class_tier"] = p.ClassTier,
+                    ["level"] = p.Level, ["xp"] = p.Xp, ["gold"] = p.Gold,
+                    ["hp"] = p.Hp, ["mana"] = p.Mana,
+                    ["str"] = p.Str, ["agi"] = p.Agi, ["vit"] = p.Vit,
+                    ["luk"] = p.Luk, ["df_stat"] = p.DfStat, ["int"] = p.IntStat,
+                    ["inventory"] = p.Inventory,
+                    ["equipment"] = new Dictionary<string, object?>
+                    {
+                        ["weapon"] = p.Weapon, ["armor"] = p.Armor, ["head"] = p.Head,
+                        ["legs"] = p.Legs, ["boots"] = p.Boots,
+                    },
+                    ["skill_nodes"] = p.LearnedNodes.ToList(),
+                    ["skill_points"] = p.SkillPoints,
+                    ["blueprints"] = p.Blueprints.ToList(),
+                    // Трофеи/титул/репутация гоблинов: без них после
+                    // перезагрузки мира сбрасывались бы скидка Скупщика
+                    // Клыка и награды квестов. Поля опциональные — старые
+                    // сейвы без них читаются как раньше.
+                    ["goblin_rep"] = p.GoblinRep,
+                    ["trophies"] = p.Trophies,
+                    ["boss_trophies"] = p.BossTrophies.ToList(),
+                    ["title"] = p.Title,
+                };
+            }
+            string playersJson = JsonSerializer.Serialize(players,
+                new JsonSerializerOptions { WriteIndented = true });
+            return (worldJson, playersJson, Players.Count);
+        }
+
+        /// <summary>
+        /// Записывает сейв, собранный <see cref="BuildSaveWorldPayload"/>.
+        /// Вызывается вне лока симуляции: диск не должен блокировать сервер.
+        /// </summary>
+        public void WriteSaveWorldPayload(
+            (string WorldJson, string PlayersJson, int PlayerCount) payload)
+        {
+            var dir = Config.DataDir;
+            WriteAtomicWithChecksum(
+                Path.Combine(dir, "savegame_mp_world.json"), payload.WorldJson);
+            WriteAtomicWithChecksum(
+                Path.Combine(dir, "savegame_mp_players.json"), payload.PlayersJson);
+            AddEvent("Мир сохранён.");
+            LastPersistenceError = null;
+        }
+
         public int SaveWorld()
         {
             try
             {
-                var dir = Config.DataDir;
-                var worldPath = Path.Combine(dir, "savegame_mp_world.json");
-
-                // Мир сервера (#17): NPC ходят по расписаниям — сохраняем их
-                // фактические позиции по ВСЕМ картам (оверворлд, этажи,
-                // локации), иначе после загрузки горожане/торговцы стояли бы
-                // на дефолтных точках спавна. Ключ — NpcType (для торговца/
-                // доски/старейшины) или имя (простые горожане без типа).
-                var npcPositions = new List<object?>();
-                void CollectNpcs(string mapId, Dungeon map)
-                {
-                    foreach (var m in map.Monsters)
-                    {
-                        if (!m.IsNpc) continue;
-                        npcPositions.Add(new Dictionary<string, object?>
-                        {
-                            ["map"] = mapId,
-                            ["key"] = m.NpcType ?? m.Name,
-                            ["x"] = m.X, ["y"] = m.Y,
-                        });
-                    }
-                }
-                CollectNpcs("overworld", Overworld);
-                foreach (var (fdepth, floor) in _floorCache)
-                    CollectNpcs($"dungeon:{fdepth}", floor);
-                foreach (var (locKey, loc) in _locationCache)
-                    CollectNpcs($"loc:{locKey}", loc);
-
-                var world = new Dictionary<string, object?>
-                {
-                    ["version"] = 8,
-                    ["world_mode"] = _worldMode,
-                    ["depth"] = Depth,
-                    ["map_w"] = CurrentMap.W,
-                    ["map_h"] = CurrentMap.H,
-                    ["tiles"] = CurrentMap.Tiles.Select(r => new string(r.Select(t => (char)('0' + (int)t)).ToArray())).ToList(),
-                    ["monsters"] = CurrentMap.Monsters.Select(m => new Dictionary<string, object?>
-                    {
-                        ["key"] = m.MonsterKey, ["name"] = m.Name, ["ch"] = m.Ch,
-                        ["x"] = m.X, ["y"] = m.Y, ["hp"] = m.Hp, ["max_hp"] = m.MaxHp,
-                    }).ToList(),
-                    ["items"] = CurrentMap.Items.Select(kv => new Dictionary<string, object?>
-                    {
-                        ["x"] = kv.Key.Item1, ["y"] = kv.Key.Item2, ["key"] = kv.Value,
-                    }).ToList(),
-                    ["harvestables"] = HarvestSystem.Serialize(CurrentMap),
-                    ["quests"] = Quests.Active.Select(kv => new Dictionary<string, object?>
-                    {
-                        ["key"] = kv.Key, ["progress"] = kv.Value.Progress, ["count"] = kv.Value.Count,
-                    }).ToList(),
-                    // Полный журнал квестов: без available/completed/turned_in
-                    // после перезагрузки мира выполненные квесты (включая
-                    // «Эхо руин») становились доступными заново. Поля
-                    // опциональны — старые сейвы без них читаются как раньше.
-                    ["quests_available"] = Quests.Available.ToList(),
-                    ["quests_completed"] = Quests.Completed.ToList(),
-                    ["quests_turned_in"] = Quests.TurnedIn.ToList(),
-                    // Полное состояние всех посещённых этажей и локаций: без этого
-                    // после загрузки терялись открытые сундуки, лут, ресурсы и
-                    // ассортимент торговцев на других картах.
-                    ["floors"] = _floorCache.OrderBy(kv => kv.Key).Select(kv => new Dictionary<string, object?>
-                    {
-                        ["depth"] = kv.Key,
-                        ["floor"] = SaveSystem.FloorToData(kv.Key, kv.Value),
-                    }).ToList(),
-                    ["locations"] = _locationCache.OrderBy(kv => kv.Key).Select(kv => new Dictionary<string, object?>
-                    {
-                        ["key"] = kv.Key,
-                        ["floor"] = SaveSystem.FloorToData(0, kv.Value),
-                    }).ToList(),
-                    ["current_location"] = _currentLocation?.LocationKey,
-                    // Позиции NPC всех карт (формат: [{map,key,x,y}, ...],
-                    // map = "overworld" | "dungeon:<depth>" | "loc:<key>").
-                    ["npc_positions"] = npcPositions,
-                    ["saved_at"] = DateTime.UtcNow.ToString("o"),
-                };
-                File.WriteAllText(worldPath, JsonSerializer.Serialize(world, new JsonSerializerOptions { WriteIndented = true }));
-    
-                var playersPath = Path.Combine(dir, "savegame_mp_players.json");
-                var players = new Dictionary<string, object?>();
-                foreach (var (pid, p) in Players)
-                {
-                    players[pid.ToString()] = new Dictionary<string, object?>
-                    {
-                        ["class_key"] = p.ClassKey, ["class_name"] = p.ClassName, ["class_tier"] = p.ClassTier,
-                        ["level"] = p.Level, ["xp"] = p.Xp, ["gold"] = p.Gold,
-                        ["hp"] = p.Hp, ["mana"] = p.Mana,
-                        ["str"] = p.Str, ["agi"] = p.Agi, ["vit"] = p.Vit,
-                        ["luk"] = p.Luk, ["df_stat"] = p.DfStat, ["int"] = p.IntStat,
-                        ["inventory"] = p.Inventory,
-                        ["equipment"] = new Dictionary<string, object?>
-                        {
-                            ["weapon"] = p.Weapon, ["armor"] = p.Armor, ["head"] = p.Head,
-                            ["legs"] = p.Legs, ["boots"] = p.Boots,
-                        },
-                        ["skill_nodes"] = p.LearnedNodes.ToList(),
-                        ["skill_points"] = p.SkillPoints,
-                        ["blueprints"] = p.Blueprints.ToList(),
-                        // Трофеи/титул/репутация гоблинов: без них после
-                        // перезагрузки мира сбрасывались бы скидка Скупщика
-                        // Клыка и награды квестов. Поля опциональные — старые
-                        // сейвы без них читаются как раньше.
-                        ["goblin_rep"] = p.GoblinRep,
-                        ["trophies"] = p.Trophies,
-                        ["boss_trophies"] = p.BossTrophies.ToList(),
-                        ["title"] = p.Title,
-                    };
-                }
-                File.WriteAllText(playersPath, JsonSerializer.Serialize(players, new JsonSerializerOptions { WriteIndented = true }));
-                AddEvent("Мир сохранён.");
-                return Players.Count;
+                var payload = BuildSaveWorldPayload();
+                WriteSaveWorldPayload(payload);
+                return payload.PlayerCount;
             }
-            catch
+            catch (Exception ex)
             {
+                LastPersistenceError = $"SaveWorld: {ex.Message}";
+                System.Diagnostics.Debug.WriteLine(LastPersistenceError);
                 return -1;
             }
+        }
+
+        /// <summary>
+        /// Атомарная запись MP-файла: .tmp → .bak → replace + .sha256 sidecar.
+        /// Sidecar не защищает от злонамеренной подделки (хеш без ключа), но
+        /// ловит обрыв записи/порчу диска — как и checksum SP-сейвов.
+        /// </summary>
+        private static void WriteAtomicWithChecksum(string path, string json)
+        {
+            AtomicFile.WriteAllText(path, json, keepBackup: true);
+            string hash = Hex(NetCompat.Sha256(Encoding.UTF8.GetBytes(json)));
+            AtomicFile.WriteAllText(path + ".sha256", hash);
+        }
+
+        private static string Hex(byte[] bytes)
+        {
+            var sb = new StringBuilder(bytes.Length * 2);
+            foreach (byte b in bytes) sb.Append(b.ToString("X2"));
+            return sb.ToString();
         }
     
         /// <summary>Сохранённые игроки (восстанавливаются при «Продолжить игру»).</summary>
@@ -1497,8 +1556,21 @@ using System;
             {
                 var worldPath = Path.Combine(Config.DataDir, "savegame_mp_world.json");
                 if (!File.Exists(worldPath)) return false;
-    
-                using var doc = JsonDocument.Parse(File.ReadAllText(worldPath));
+
+                string worldText = File.ReadAllText(worldPath);
+                string hashPath = worldPath + ".sha256";
+                if (File.Exists(hashPath))
+                {
+                    string expected = File.ReadAllText(hashPath).Trim();
+                    string actual = Hex(NetCompat.Sha256(Encoding.UTF8.GetBytes(worldText)));
+                    if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+                    {
+                        LastPersistenceError = "LoadWorld: checksum mismatch — файл повреждён";
+                        return false;
+                    }
+                }
+
+                using var doc = JsonDocument.Parse(worldText);
                 var root = doc.RootElement;
     
                 if (root.TryGetProperty("world_mode", out var wm))
@@ -1759,7 +1831,19 @@ using System;
                 var playersPath = Path.Combine(Config.DataDir, "savegame_mp_players.json");
                 if (File.Exists(playersPath))
                 {
-                    using var pdoc = JsonDocument.Parse(File.ReadAllText(playersPath));
+                    string playersText = File.ReadAllText(playersPath);
+                    string playersHashPath = playersPath + ".sha256";
+                    if (File.Exists(playersHashPath))
+                    {
+                        string expected = File.ReadAllText(playersHashPath).Trim();
+                        string actual = Hex(NetCompat.Sha256(Encoding.UTF8.GetBytes(playersText)));
+                        if (!string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+                        {
+                            LastPersistenceError = "LoadWorld: checksum players mismatch — файл повреждён";
+                            return false;
+                        }
+                    }
+                    using var pdoc = JsonDocument.Parse(playersText);
                     foreach (var pe in pdoc.RootElement.EnumerateObject())
                         SavedPlayers[int.Parse(pe.Name)] = JsonSerializer
                             .Deserialize<Dictionary<string, object?>>(pe.Value.GetRawText())
@@ -1768,10 +1852,13 @@ using System;
     
                 Rules.InitActionTimers(CurrentMap.Monsters);
                 AddEvent("Мир загружен из сохранения.");
+                LastPersistenceError = null;
                 return true;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                LastPersistenceError = $"LoadWorld: {ex.Message}";
+                System.Diagnostics.Debug.WriteLine(LastPersistenceError);
                 return false;
             }
         }

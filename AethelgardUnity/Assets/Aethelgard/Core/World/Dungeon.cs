@@ -1,21 +1,19 @@
 using Microsoft.Xna.Framework;
-    using Aethelgard.Data;
-    
-    namespace Aethelgard.World
-    {
-    
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
+using Aethelgard.Data;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Net;
+
+namespace Aethelgard.World
+{
+
     /// <summary>
     /// Карта уровня: сетка тайлов + сущности + предметы. Перенесена из
     /// Entities.cs в отдельный файл слоя World. Комнаты — единый тип

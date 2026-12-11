@@ -1,25 +1,23 @@
 using System;
-    using System.Security.Cryptography;
-    using System.Text;
-    using System.Text.Json;
-    using System.Text.Json.Serialization;
-    using Microsoft.Xna.Framework;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Microsoft.Xna.Framework;
+using System.Collections.Generic;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
 
-    namespace Aethelgard.Net
-    {
+namespace Aethelgard.Net
+{
 
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Единый сетевой контракт: версия протокола, JSON-опции и подпись сообщений.
     /// Опции обязаны быть одинаковыми на клиенте и сервере, иначе HMAC и
@@ -42,6 +40,14 @@ using System;
 
         public static T? Deserialize<T>(string json) =>
             JsonSerializer.Deserialize<T>(json, JsonOptions);
+
+        /// <summary>
+        /// Дешёвая проверка типа пакета без исключений: у Snapshot есть
+        /// свойство MyPid, у ServerMsg — Type. Позволяет клиенту сделать
+        /// ровно одну десериализацию вместо «try Snapshot / catch / try Msg».
+        /// </summary>
+        public static bool LooksLikeSnapshot(string json) =>
+            json.IndexOf("\"MyPid\"", StringComparison.OrdinalIgnoreCase) >= 0;
 
         /// <summary>Каноническая полезная нагрузка: тот же объект без поля Sig.</summary>
         public static string SignedPayload(ClientMsg msg)

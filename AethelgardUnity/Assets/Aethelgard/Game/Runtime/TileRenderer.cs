@@ -17,24 +17,60 @@ using System;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
-    /// Процедурные тайлы 64×64 — порт MonoGame TileRenderer (оригинал:
-    /// render/tiles/ Python-версии). Текстуры генерируются PixelCanvas'ом
-    /// и кэшируются по ключу kind_variant_band (уровень света).
+    /// Тайлы 64×64. Сначала берётся готовый PNG из
+    /// Resources/TileTextures/{kind}.png (приоритет), и только если файла
+    /// нет — процедурная генерация (порт MonoGame TileRenderer), кэш по
+    /// ключу kind_variant_band (уровень света).
     /// </summary>
     public class TileRenderer
     {
         private readonly Dictionary<string, Texture2D> _cache = new();
+        // PNG-тайлы: Resources/TileTextures/{kind}.png. Отсутствие тоже
+        // кэшируется (null), чтобы не искать файл каждый кадр.
+        private readonly Dictionary<string, Texture2D?> _pngCache = new();
 
         public Texture2D GetTile(string kind, int variant, float light)
         {
+            // Приоритет — нарисованный PNG-тайл. Если его нет, рисуем
+            // процедурно, как раньше (фолбэк).
+            if (TryGetPngTile(kind, out var png) && png != null)
+                return png;
+
             int band = (int)Math.Round(Math.Clamp(light, 0.3f, 1.0f) * 20);
             string key = $"{kind}_{variant}_{band}";
             if (_cache.TryGetValue(key, out var tex)) return tex;
             tex = GenerateTile(kind, variant, band / 20f);
             _cache[key] = tex;
             return tex;
+        }
+
+        /// <summary>
+        /// Загружает 64×64 PNG из Resources/TileTextures/{kind}.png.
+        /// Возвращает false, если файла нет — тогда используется
+        /// процедурная генерация. Настройки фильтрации ставятся в Point,
+        /// чтобы пиксель-арт не размывался.
+        /// </summary>
+        private bool TryGetPngTile(string kind, out Texture2D? png)
+        {
+            if (_pngCache.TryGetValue(kind, out png))
+                return png != null;
+
+            png = Resources.Load<Texture2D>("TileTextures/" + kind);
+            if (png != null)
+            {
+                png.filterMode = FilterMode.Point;
+                png.wrapMode = TextureWrapMode.Clamp;
+            }
+            else
+            {
+                Debug.LogWarning(
+                    $"[TileRenderer] PNG не найден: Resources/TileTextures/{kind}.png — " +
+                    "используется процедурная генерация.");
+            }
+
+            _pngCache[kind] = png;
+            return png != null;
         }
 
         private Texture2D GenerateTile(string kind, int variant, float light)
@@ -46,6 +82,8 @@ using System;
             {
                 case "wall": case "wall_moss": case "wall_torch":
                     DrawWall(canvas, variant, kind); break;
+                case "mine_wall": DrawMineWall(canvas, variant); break;
+                case "mine_ground": DrawMineGround(canvas, variant); break;
                 case "floor": DrawFloor(canvas, variant); break;
                 case "grass_pine": case "grass_birch": case "grass_rock":
                 case "grass_autumn": case "grass_swamp": case "grass_dark":
@@ -117,8 +155,61 @@ using System;
             }
         }
 
-        private static void DrawFloor(PixelCanvas canvas, int variant)
+        /// <summary>Стена шахты: тёмная порода с деревянными подпорками —
+        /// узнаваемый «шахтный» вид вместо серого кирпича (переработка шахты).</summary>
+        private static void DrawMineWall(PixelCanvas canvas, int variant)
         {
+            // Порода: тёмно-коричневый камень с крупным зерном
+            canvas.FillRect(0, 0, 64, 64, new Color32(64, 54, 44, 255));
+            var rng = new System.Random(variant * 37 + 13);
+            for (int i = 0; i < 26; i++)
+            {
+                int w = rng.Next(6, 16), h = rng.Next(4, 10);
+                byte k = (byte)(70 + rng.Next(0, 30));
+                canvas.FillRect(rng.Next(0, 62 - w), rng.Next(0, 62 - h), w, h,
+                    new Color32(k, (byte)(k - 8), (byte)(k - 16), 255));
+            }
+            for (int i = 0; i < 10; i++)                      // блики породы
+                canvas.FillRect(rng.Next(0, 60), rng.Next(0, 60), 3, 2,
+                    new Color32(104, 92, 76, 255));
+            // Деревянные подпорки: вертикальный столб + горизонтальный брус
+            var beam = new Color32(110, 78, 44, 255);
+            var beamDark = new Color32(78, 54, 30, 255);
+            int bx = variant % 2 == 0 ? 8 : 44;
+            canvas.FillRect(bx, 0, 7, 64, beamDark);
+            canvas.FillRect(bx + 1, 0, 2, 64, beam);
+            canvas.FillRect(0, 6, 64, 7, beamDark);
+            canvas.FillRect(0, 7, 64, 2, beam);
+            canvas.FillRect(0, 52, 64, 6, beamDark);
+            for (int i = 0; i < 6; i++)                       // сучки на брусе
+                canvas.FillRect(rng.Next(2, 60), 8 + rng.Next(0, 3), 2, 2, beamDark);
+        }
+
+        /// <summary>Пол шахты: утоптанный грунт с досками настила и рельсами.</summary>
+        private static void DrawMineGround(PixelCanvas canvas, int variant)
+        {
+            canvas.FillRect(0, 0, 64, 64, new Color32(72, 60, 48, 255));
+            var rng = new System.Random(variant * 41 + 17);
+            for (int i = 0; i < 22; i++)                      // грунт
+                canvas.FillRect(rng.Next(0, 62), rng.Next(0, 62),
+                    rng.Next(3, 9), rng.Next(2, 6),
+                    new Color32((byte)(64 + rng.Next(0, 24)),
+                        (byte)(54 + rng.Next(0, 20)), (byte)(44 + rng.Next(0, 16)), 255));
+            // Доски настила — 2 горизонтальные линии
+            for (int i = 0; i < 8; i++)
+                canvas.FillRect(rng.Next(0, 56), rng.Next(0, 64), 9, 3,
+                    new Color32(96, 72, 46, 255));
+            // Рельсы: две тёмные направляющие со шпалками
+            if (variant % 2 == 0)
+            {
+                canvas.FillRect(0, 28, 64, 2, new Color32(46, 40, 34, 255));
+                canvas.FillRect(0, 36, 64, 2, new Color32(46, 40, 34, 255));
+                for (int x = 4; x < 64; x += 12)
+                    canvas.FillRect(x, 26, 3, 14, new Color32(84, 62, 40, 255));
+            }
+        }
+
+        private static void DrawFloor(PixelCanvas canvas, int variant)        {
             canvas.FillRect(0, 0, 64, 64, Config.FloorBase.U());
             var rng = new System.Random(variant * 13 + 7);
             for (int y = 0; y < 64; y += 16)
@@ -608,6 +699,14 @@ using System;
         /// <summary>Тип тайла для отрисовки (parity MonoGame TileRenderer.TileKindAt).</summary>
         public static string TileKindAt(Dungeon d, int x, int y)
         {
+            // Собранные ресурсы имеют два состояния: дерево → пень,
+            // рудный камень → пустая порода. Раньше клетка продолжала
+            // рисовать целое дерево/стену даже после рубки.
+            if (d.Harvestables.TryGetValue((x, y), out var harvest))
+            {
+                if (harvest.Kind == "tree" && !harvest.Has) return "tree_stump";
+                if (harvest.Kind == "ore") return harvest.Has ? "ore_rock" : "ore_empty";
+            }
             var tile = d.TileAt(x, y);
             if (tile == Tile.Wall) return WallKindFor(d, x, y);
             if (tile == Tile.Stairs) return "stairs";
@@ -623,13 +722,16 @@ using System;
             switch (d.LocationKey)
             {
                 case null:
-                case "village":
                     return Overworld.WallKind(x, y);
+                case "village":
+                    // За стеной — единый сосновый массив (без пестроты биомов)
+                    return Overworld.InVillage(x, y) ? "wall" : "tree_pine";
                 case "goblin_village":
                     return "tree_dark";
                 case "mine":
+                    return "mine_wall";
                 case "ruins":
-                    return "rock";
+                    return "city_ruins_wall";
                 default:
                     return d.LocationKey switch
                     {
@@ -647,6 +749,17 @@ using System;
             }
         }
 
+        /// <summary>
+        /// Поверхность, на которой стоит стена/объект (дерево, скала, статуя).
+        /// PNG-объекты имеют прозрачный фон, поэтому под ними нужно рисовать
+        /// землю, иначе вокруг кроны виден фон камеры.
+        /// </summary>
+        public static string? BaseGroundKindAt(Dungeon d, int x, int y)
+        {
+            if (d.TileAt(x, y) != Tile.Wall) return null;
+            return GroundKindFor(d, x, y);
+        }
+
         private static string GroundKindFor(Dungeon d, int x, int y)
         {
             switch (d.LocationKey)
@@ -656,12 +769,11 @@ using System;
                 case "village":
                     if (Locations.RoadCells("village").Contains((x, y)) ||
                         Overworld.IsRoad(x, y)) return "road";
-                    return Overworld.InVillage(x, y) ? "village_floor"
-                        : Overworld.GroundKind(x, y);
+                    return Overworld.InVillage(x, y) ? "village_floor" : "grass_pine";
                 case "goblin_village":
                     return "grass_goblin";
                 case "mine":
-                    return "floor";
+                    return "mine_ground";
                 case "ruins":
                     return "village_floor";
                 case "beach":

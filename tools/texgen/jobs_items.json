@@ -1,0 +1,1210 @@
+[
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/potion_s.png",
+  "prompt": "a small red healing potion in a round glass flask, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5000
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/potion_m.png",
+  "prompt": "a medium red healing potion in a tall glass flask, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5001
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/potion_l.png",
+  "prompt": "a large red healing potion in an ornate glass flask, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5002
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/mana_s.png",
+  "prompt": "a small blue mana potion in a round glass flask, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5003
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/mana_m.png",
+  "prompt": "a medium blue mana potion in a tall glass flask, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5004
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/potion_strength.png",
+  "prompt": "a potion strength potion bottle, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5005
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/potion_agility.png",
+  "prompt": "a potion agility potion bottle, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5006
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/potion_stone_skin.png",
+  "prompt": "a potion stone skin potion bottle, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5007
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/potion_speed.png",
+  "prompt": "a potion speed potion bottle, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5008
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/potion_dexterity.png",
+  "prompt": "a potion dexterity potion bottle, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5009
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/poison_vial.png",
+  "prompt": "a bubbling green poison vial with a skull stopper, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5010
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/elixir_life.png",
+  "prompt": "a glowing emerald life elixir in a crystal vial, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5011
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/fried_mushrooms.png",
+  "prompt": "a plate of fried mushrooms, food item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5012
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/berry_compote.png",
+  "prompt": "a plate of berry compote, food item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5013
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/roast_venison.png",
+  "prompt": "a plate of roast venison, food item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5014
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/roast_boar.png",
+  "prompt": "a plate of roast boar, food item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5015
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/roast_bear.png",
+  "prompt": "a plate of roast bear, food item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5016
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/dagger.png",
+  "prompt": "a dagger weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5017
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/knife.png",
+  "prompt": "a knife weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5018
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/rapier.png",
+  "prompt": "a rapier weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5019
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/spear.png",
+  "prompt": "a spear weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5020
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/crossbow.png",
+  "prompt": "a crossbow weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5021
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/fist_gloves.png",
+  "prompt": "a fist gloves weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5022
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/halberd.png",
+  "prompt": "a halberd weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5023
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/katana.png",
+  "prompt": "a katana weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5024
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/shortsword.png",
+  "prompt": "a shortsword weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5025
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/sword.png",
+  "prompt": "a sword weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5026
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/axe.png",
+  "prompt": "a axe weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5027
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/greatsword.png",
+  "prompt": "a greatsword weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5028
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/warhammer.png",
+  "prompt": "a warhammer weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5029
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/bone_sword.png",
+  "prompt": "a bone sword weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5030
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/demon_blade.png",
+  "prompt": "a demon blade weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5031
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/golem_hammer.png",
+  "prompt": "a golem hammer weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5032
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/wooden_club.png",
+  "prompt": "a wooden club weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5033
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/stone_hatchet.png",
+  "prompt": "a stone hatchet weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5034
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/wooden_shield.png",
+  "prompt": "a wooden shield weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5035
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/battle_hammer.png",
+  "prompt": "a battle hammer weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5036
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/hunting_bow.png",
+  "prompt": "a hunting bow weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5037
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/long_staff.png",
+  "prompt": "a long staff weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5038
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/runed_blade.png",
+  "prompt": "a runed blade weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5039
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/dragon_blade.png",
+  "prompt": "a dragon blade weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5040
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/iron_sword.png",
+  "prompt": "a iron sword weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5041
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/steel_sword.png",
+  "prompt": "a steel sword weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5042
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/tusk_axe.png",
+  "prompt": "a tusk axe weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5043
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/padded.png",
+  "prompt": "a padded chest armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5044
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/leather.png",
+  "prompt": "a leather chest armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5045
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/chain.png",
+  "prompt": "a chain chest armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5046
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/scale.png",
+  "prompt": "a scale chest armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5047
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/plate.png",
+  "prompt": "a plate chest armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5048
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/mithril.png",
+  "prompt": "a mithril chest armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5049
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/leather_armor.png",
+  "prompt": "a leather armor chest armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5050
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/dragon_armor.png",
+  "prompt": "a dragon armor chest armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5051
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/lich_robe.png",
+  "prompt": "a lich robe chest armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5052
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/mage_robe.png",
+  "prompt": "a mage robe chest armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5053
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/arcane_robe.png",
+  "prompt": "a arcane robe chest armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5054
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/leather_cap.png",
+  "prompt": "a leather cap helmet, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5055
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/iron_helm.png",
+  "prompt": "a iron helm helmet, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5056
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/steel_helm.png",
+  "prompt": "a steel helm helmet, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5057
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/crown.png",
+  "prompt": "a crown helmet, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5058
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/mage_hood.png",
+  "prompt": "a mage hood helmet, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5059
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/dragon_helm.png",
+  "prompt": "a dragon helm helmet, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5060
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/wolf_hood.png",
+  "prompt": "a wolf hood helmet, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5061
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/cloth_pants.png",
+  "prompt": "a pair of cloth pants leg armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5062
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/leather_boots.png",
+  "prompt": "a pair of leather boots boots, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5063
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/chain_boots.png",
+  "prompt": "a pair of chain boots boots, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5064
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/plate_boots.png",
+  "prompt": "a pair of plate boots boots, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5065
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/plate_greaves.png",
+  "prompt": "a pair of plate greaves leg armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5066
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/leather_legs.png",
+  "prompt": "a pair of leather legs leg armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5067
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/chain_legs.png",
+  "prompt": "a pair of chain legs leg armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5068
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/plate_legs.png",
+  "prompt": "a pair of plate legs leg armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5069
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/cloth_legs.png",
+  "prompt": "a pair of cloth legs leg armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5070
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/wolf_armor.png",
+  "prompt": "a wolf armor chest armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5071
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/bear_cloak.png",
+  "prompt": "a bear cloak chest armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5072
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/shell_cuirass.png",
+  "prompt": "a shell cuirass chest armor, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5073
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/gold_small.png",
+  "prompt": "a small pile of gold coins, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5074
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/gold_medium.png",
+  "prompt": "a medium pile of gold coins, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5075
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/gold_large.png",
+  "prompt": "a large treasure pile of gold coins, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5076
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/book_str.png",
+  "prompt": "a magical spellbook titled book str, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5077
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/book_agi.png",
+  "prompt": "a magical spellbook titled book agi, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5078
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/book_vit.png",
+  "prompt": "a magical spellbook titled book vit, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5079
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/book_luk.png",
+  "prompt": "a magical spellbook titled book luk, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5080
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/book_def.png",
+  "prompt": "a magical spellbook titled book def, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5081
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/book_int.png",
+  "prompt": "a magical spellbook titled book int, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5082
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/book_double.png",
+  "prompt": "a magical spellbook titled book double, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5083
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/book_regen.png",
+  "prompt": "a magical spellbook titled book regen, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5084
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/book_vampire.png",
+  "prompt": "a magical spellbook titled book vampire, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5085
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/book_thorns.png",
+  "prompt": "a magical spellbook titled book thorns, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5086
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/book_greedy.png",
+  "prompt": "a magical spellbook titled book greedy, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5087
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/mushroom.png",
+  "prompt": "a cluster of brown forest mushrooms, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5088
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/berry.png",
+  "prompt": "a cluster of red wild berries, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5089
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/boss_key.png",
+  "prompt": "an ornate ancient boss key with a skull motif, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5090
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/wood.png",
+  "prompt": "a bundle of cut wooden logs, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5091
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/stone.png",
+  "prompt": "a pile of grey stone chunks, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5092
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/ore.png",
+  "prompt": "a chunk of raw ore with mineral veins, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5093
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/hide.png",
+  "prompt": "a folded animal hide, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5094
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/bone.png",
+  "prompt": "a bundle of dry animal bones, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5095
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/ogre_leather.png",
+  "prompt": "a ogre leather crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5096
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/goblin_ear.png",
+  "prompt": "a goblin ear crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5097
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/lore_note_1.png",
+  "prompt": "a rolled parchment lore note, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5098
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/lore_note_2.png",
+  "prompt": "a rolled parchment lore note, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5099
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/lore_note_3.png",
+  "prompt": "a rolled parchment lore note, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5100
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/rat_tail.png",
+  "prompt": "a rat tail crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5101
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/orc_tusk.png",
+  "prompt": "a orc tusk crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5102
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/demon_scale.png",
+  "prompt": "a demon scale crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5103
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/vampire_fang.png",
+  "prompt": "a vampire fang crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5104
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/dragon_scale.png",
+  "prompt": "a dragon scale crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5105
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/golem_core.png",
+  "prompt": "a golem core crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5106
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/wraith_essence.png",
+  "prompt": "a wraith essence crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5107
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/turtle_shell.png",
+  "prompt": "a turtle shell crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5108
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/venison.png",
+  "prompt": "a venison crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5109
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/wolf_pelt.png",
+  "prompt": "a wolf pelt crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5110
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/bear_pelt.png",
+  "prompt": "a bear pelt crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5111
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/bear_claw.png",
+  "prompt": "a bear claw crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5112
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/slime_gel.png",
+  "prompt": "a slime gel crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5113
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/boar_tusk.png",
+  "prompt": "a boar tusk crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5114
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/mana_crystal_small.png",
+  "prompt": "a mana crystal small crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5115
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/mana_crystal.png",
+  "prompt": "a mana crystal crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5116
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/mana_crystal_large.png",
+  "prompt": "a mana crystal large crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5117
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/magic_powder.png",
+  "prompt": "a magic powder crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5118
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/iron_ingot.png",
+  "prompt": "a iron ingot crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5119
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/steel_ingot.png",
+  "prompt": "a steel ingot crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5120
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/mithril_ingot.png",
+  "prompt": "a mithril ingot crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5121
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/artisan_blade.png",
+  "prompt": "a artisan blade weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5122
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/philosophers_stone.png",
+  "prompt": "a philosophers stone crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5123
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/grand_elixir.png",
+  "prompt": "a radiant golden grand elixir in an ornate flask, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5124
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/blueprint_artisan_blade.png",
+  "prompt": "a blueprint artisan blade blueprint scroll, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5125
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/blueprint_philosophers_stone.png",
+  "prompt": "a blueprint philosophers stone blueprint scroll, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5126
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/blueprint_grand_elixir.png",
+  "prompt": "a blueprint grand elixir blueprint scroll, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5127
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/blueprint_shell_cuirass.png",
+  "prompt": "a blueprint shell cuirass blueprint scroll, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5128
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/scroll_heal.png",
+  "prompt": "a scroll heal magic scroll, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5129
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/scroll_fireball.png",
+  "prompt": "a scroll fireball magic scroll, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5130
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/scroll_freeze.png",
+  "prompt": "a scroll freeze magic scroll, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5131
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/rune_fire.png",
+  "prompt": "a glowing rune fire rune stone, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5132
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/rune_frost.png",
+  "prompt": "a glowing rune frost rune stone, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5133
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/rune_heal.png",
+  "prompt": "a glowing rune heal rune stone, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5134
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/rune_flame.png",
+  "prompt": "a rune flame magic scroll, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5135
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/rune_ward.png",
+  "prompt": "a rune ward magic scroll, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5136
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/scroll_lightning.png",
+  "prompt": "a scroll lightning magic scroll, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5137
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/scroll_inferno.png",
+  "prompt": "a scroll inferno magic scroll, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5138
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/rune_guardian.png",
+  "prompt": "a rune guardian magic scroll, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5139
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/orb_arcane.png",
+  "prompt": "a orb arcane weapon, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5140
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/mort_hide.png",
+  "prompt": "a mort hide crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5141
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/iron_antler.png",
+  "prompt": "a iron antler crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5142
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/iron_fang.png",
+  "prompt": "a iron fang crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5143
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/bog_gel.png",
+  "prompt": "a bog gel crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5144
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/meadow_tusk.png",
+  "prompt": "a meadow tusk crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5145
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/reaper_bone.png",
+  "prompt": "a reaper bone crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5146
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/mine_guard_pelt.png",
+  "prompt": "a mine guard pelt crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5147
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/sand_shell.png",
+  "prompt": "a sand shell crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5148
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/lore_note_4.png",
+  "prompt": "a rolled parchment lore note, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5149
+ },
+ {
+  "output": "AethelgardUnity/Assets/Aethelgard/Resources/ItemIcons/treasure_cache.png",
+  "prompt": "a treasure cache crafting material, game item, dark low-fantasy RPG, muted earthy palette, bold readable icon silhouette",
+  "mode": "icon",
+  "size": 64,
+  "palette": "db32",
+  "seed": 5150
+ }
+]

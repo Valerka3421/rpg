@@ -1,21 +1,18 @@
 using System;
-    using System.Collections.Generic;
+using System.Collections.Generic;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
 
-    namespace Aethelgard.World
-    {
+namespace Aethelgard.World
+{
 
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Overworld layout constants — biomes, village, goblin village, city
     /// ruins, roads, dungeon entrance.
@@ -35,8 +32,12 @@ using System;
 
         // ── Village ──
         public static readonly (int, int) VillageCenter = (75, 53);
+        // Город увеличен (был (51,36,48,32)): стены x41..108, y30..75 —
+        // больше места под кварталы и горожан; здания и маршруты NPC
+        // по-прежнему внутри. Ворота в стене открывает CityWallCells
+        // (центральные оси + любые пересечения с дорогами).
         public static readonly (int X, int Y, int W, int H) VillageRect =
-            (51, 36, 48, 32);
+            (41, 30, 68, 46);
 
         // ── City wall gate ──
         public const int CityGateWidth = 3;
@@ -332,7 +333,9 @@ using System;
         }
 
         /// <summary>
-        /// City wall cells — ring around village with gates.
+        /// City wall cells — ring around village with gates. Проём становится
+        /// там, где стену пересекает дорога (включая дорогу к входу в
+        /// подземелье), поэтому «большой город» остаётся проходимым.
         /// </summary>
         public static HashSet<(int, int)> CityWallCells()
         {
@@ -345,16 +348,16 @@ using System;
             {
                 if (Math.Abs(x - cx) > half)
                 {
-                    cells.Add((x, vy));
-                    cells.Add((x, vy + vh - 1));
+                    if (!IsRoad(x, vy)) cells.Add((x, vy));
+                    if (!IsRoad(x, vy + vh - 1)) cells.Add((x, vy + vh - 1));
                 }
             }
             for (int y = vy; y < vy + vh; y++)
             {
                 if (Math.Abs(y - cy) > half)
                 {
-                    cells.Add((vx, y));
-                    cells.Add((vx + vw - 1, y));
+                    if (!IsRoad(vx, y)) cells.Add((vx, y));
+                    if (!IsRoad(vx + vw - 1, y)) cells.Add((vx + vw - 1, y));
                 }
             }
             return cells;

@@ -6,23 +6,22 @@
     // реплики (NpcDialogs). Логика движения — Core/Systems/NpcSchedule.cs.
     // ═══════════════════════════════════════════════════════════════════
 
-    using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
 
-    namespace Aethelgard.Data
-    {
+namespace Aethelgard.Data
+{
 
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>Данные города (перенесены из data/city.json). public: CityData
     /// (public) выставляет наружу его вложенные типы BuildingDef/NpcFamilyDef —
     /// internal-контейнер ломал сборку с CS0052.</summary>
@@ -68,6 +67,16 @@
             // Одиночки: прачка у колодца и рыбак у северной стены
             ["washerwoman"] = new CityData.NpcDef { Key = "washerwoman", Name = "Марта Вешалка", Ch = "M", Color = new Color(150,180,220), IsGuard = false, IsShop = false },
             ["fisherman"] = new CityData.NpcDef { Key = "fisherman", Name = "Стен Удочка", Ch = "S", Color = new Color(110,160,210), IsGuard = false, IsShop = false },
+            // Восточный квартал (город расширен: x41..108, y30..75) —
+            // 8 новых жителей, итого 32 горожана с расписаниями
+            ["baker"] = new CityData.NpcDef { Key = "baker", Name = "Ильза Пекарь", Ch = "P", Color = new Color(224,190,130), IsGuard = false, IsShop = false },
+            ["bard"] = new CityData.NpcDef { Key = "bard", Name = "Освальд Бард", Ch = "B", Color = new Color(200,140,200), IsGuard = false, IsShop = false },
+            ["sage"] = new CityData.NpcDef { Key = "sage", Name = "Каспар Мудрец", Ch = "W", Color = new Color(140,160,220), IsGuard = false, IsShop = false },
+            ["hunter"] = new CityData.NpcDef { Key = "hunter", Name = "Рольф Охотник", Ch = "R", Color = new Color(150,130,90), IsGuard = false, IsShop = false },
+            ["carpenter"] = new CityData.NpcDef { Key = "carpenter", Name = "Ганс Плотник", Ch = "C", Color = new Color(180,150,100), IsGuard = false, IsShop = false },
+            ["maid"] = new CityData.NpcDef { Key = "maid", Name = "Эльза Служанка", Ch = "e", Color = new Color(190,180,160), IsGuard = false, IsShop = false },
+            ["guard_falk"] = new CityData.NpcDef { Key = "guard_falk", Name = "Стражник Фальк", Ch = "G", Color = new Color(192,196,216), IsGuard = true, IsShop = false },
+            ["child_jorg"] = new CityData.NpcDef { Key = "child_jorg", Name = "Йорг", Ch = "j", Color = new Color(160,200,170), IsGuard = false, IsShop = false },
         };
 
         // Дома и посты горожан — стартовая позиция NPC (×1.5 вместе с картой).
@@ -101,6 +110,15 @@
             ["tim"] = (60, 63),
             ["washerwoman"] = (79, 46),  // дом у колодца
             ["fisherman"] = (67, 40),    // дом у северной стены
+            // Восточный квартал
+            ["baker"] = (100, 40),
+            ["bard"] = (102, 48),
+            ["sage"] = (104, 50),
+            ["hunter"] = (100, 58),
+            ["carpenter"] = (100, 66),
+            ["maid"] = (104, 36),
+            ["guard_falk"] = (104, 56),
+            ["child_jorg"] = (102, 44),
         };
 
         public static readonly Dictionary<string, (string Key, int Price)[]> CityShopStock = new()
@@ -175,6 +193,14 @@
             ["tim"] = new[] { "Тим Борозда: «Ян сказал, что за южной стеной поля до самого горизонта»." },
             ["washerwoman"] = new[] { "Марта Вешалка: «Бельё стираю у колодца — вода здесь самая чистая в городе»." },
             ["fisherman"] = new[] { "Стен Удочка: «Хожу к ручью у северной стены. Улов — на рынок, остаток — себе»." },
+            ["baker"] = new[] { "Ильза Пекарь: «Хлеб горячий, как горн Хольгера! Заходи к восточным воротам».", "Ильза Пекарь: «Тесто подходит, а город растёт — вот и печь придётся расширять»." },
+            ["bard"] = new[] { "Освальд Бард: «Сложу песню о твоих подвигах — когда подвигов наберётся».", "Освальд Бард: «В таверне любят баллады, а у ворот — частушки»." },
+            ["sage"] = new[] { "Каспар Мудрец: «Глубины под старым кладбищем не имеют дна. Проверено... почти».", "Каспар Мудрец: «Знание — единственное сокровище, которое не отнимут крысы»." },
+            ["hunter"] = new[] { "Рольф Охотник: «В сосновом бору волки жиреют. Шкуры меняю на зелья Селены».", "Рольф Охотник: «Мини-боссов по лесам развелось — поосторожнее там»." },
+            ["carpenter"] = new[] { "Ганс Плотник: «Город вырос — заборы тяну хоть всю неделю».", "Ганс Плотник: «Доски строгаю, двери чиню. Стучите к восточным воротам»." },
+            ["maid"] = new[] { "Эльза Служанка: «Бельё сушу, полы тру. В таверне Гуннар платит честно».", "Эльза Служанка: «Ветер с востока сегодня — бельё высохнет к полудню»." },
+            ["guard_falk"] = new[] { "Фальк: «Восточные врата теперь мои. Стена длиннее — патруль дольше»." },
+            ["child_jorg"] = new[] { "Йорг: «Я найду клад в шахте! Вот только мама не пускает».", "Йорг: «Освальд обещал написать про меня песню!»" },
         };
 
         // ── СЕМЬИ ГОРОДА ──
@@ -522,6 +548,80 @@
                 new NpcWaypoint(59, 44, 1, "возвращается домой"),
                 new NpcWaypoint(59, 47, 1, "возвращается домой"),
                 new NpcWaypoint(67, 47, 1, "возвращается домой"),
+            },
+            // ── Восточный квартал (маршруты только внутри открытой
+            // застройки x99..107 — стены и мебель не пересекают) ──
+            ["baker"] = new[]
+            {
+                new NpcWaypoint(100, 40, 30, "печёт хлеб"),
+                new NpcWaypoint(100, 44, 1, "выходит к воротам"),
+                new NpcWaypoint(102, 44, 1, "выходит к воротам"),
+                new NpcWaypoint(102, 48, 20, "продаёт хлеб у ворот"),
+                new NpcWaypoint(102, 44, 1, "возвращается"),
+                new NpcWaypoint(100, 44, 1, "возвращается"),
+            },
+            ["bard"] = new[]
+            {
+                new NpcWaypoint(102, 48, 25, "играет на лютне"),
+                new NpcWaypoint(102, 52, 1, "идёт к воротам"),
+                new NpcWaypoint(104, 52, 1, "идёт к воротам"),
+                new NpcWaypoint(104, 56, 20, "поёт у восточных ворот"),
+                new NpcWaypoint(104, 52, 1, "возвращается"),
+                new NpcWaypoint(102, 52, 1, "возвращается"),
+            },
+            ["sage"] = new[]
+            {
+                new NpcWaypoint(104, 50, 30, "изучает свитки"),
+                new NpcWaypoint(104, 46, 1, "гуляет у стены"),
+                new NpcWaypoint(102, 46, 1, "гуляет у стены"),
+                new NpcWaypoint(102, 44, 15, "размышляет у дороги"),
+                new NpcWaypoint(102, 46, 1, "возвращается"),
+                new NpcWaypoint(104, 46, 1, "возвращается"),
+            },
+            ["hunter"] = new[]
+            {
+                new NpcWaypoint(100, 58, 25, "чистит трофеи"),
+                new NpcWaypoint(100, 62, 1, "идёт во двор"),
+                new NpcWaypoint(102, 62, 1, "идёт во двор"),
+                new NpcWaypoint(102, 66, 20, "сушит шкуры"),
+                new NpcWaypoint(102, 62, 1, "возвращается"),
+                new NpcWaypoint(100, 62, 1, "возвращается"),
+            },
+            ["carpenter"] = new[]
+            {
+                new NpcWaypoint(100, 66, 25, "строгает доски"),
+                new NpcWaypoint(100, 70, 1, "идёт к забору"),
+                new NpcWaypoint(102, 70, 1, "идёт к забору"),
+                new NpcWaypoint(102, 66, 18, "чинит забор"),
+                new NpcWaypoint(102, 70, 1, "возвращается"),
+                new NpcWaypoint(100, 70, 1, "возвращается"),
+            },
+            ["maid"] = new[]
+            {
+                new NpcWaypoint(104, 36, 25, "сушит бельё"),
+                new NpcWaypoint(104, 40, 1, "идёт по двору"),
+                new NpcWaypoint(102, 40, 1, "идёт по двору"),
+                new NpcWaypoint(102, 36, 18, "вешает бельё"),
+                new NpcWaypoint(102, 40, 1, "возвращается"),
+                new NpcWaypoint(104, 40, 1, "возвращается"),
+            },
+            ["guard_falk"] = new[]
+            {
+                new NpcWaypoint(104, 56, 15, "охраняет восточные врата"),
+                new NpcWaypoint(104, 60, 1, "патрулирует квартал"),
+                new NpcWaypoint(102, 60, 1, "патрулирует квартал"),
+                new NpcWaypoint(102, 56, 10, "проверяет двор"),
+                new NpcWaypoint(102, 60, 1, "возвращается на пост"),
+                new NpcWaypoint(104, 60, 1, "возвращается на пост"),
+            },
+            ["child_jorg"] = new[]
+            {
+                new NpcWaypoint(102, 44, 12, "играет в мяч"),
+                new NpcWaypoint(102, 48, 1, "бегает по кварталу"),
+                new NpcWaypoint(100, 48, 1, "бегает по кварталу"),
+                new NpcWaypoint(100, 44, 12, "бегает по кварталу"),
+                new NpcWaypoint(100, 48, 1, "возвращается"),
+                new NpcWaypoint(102, 48, 1, "возвращается"),
             },
         };
 

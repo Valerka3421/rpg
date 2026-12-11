@@ -2,25 +2,23 @@
     // АВТОГЕНЕРАЦИЯ: scripts/embed_tables.py (перенос data/classes.json в код).
     // Данные живут в классах; правьте здесь, а не в JSON.
     // ═══════════════════════════════════════════════════════════════════
-    
-    using System.Collections.Generic;
-    using Microsoft.Xna.Framework;
-    
-    namespace Aethelgard.Data
-    {
-    
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
+
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using System;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
+
+namespace Aethelgard.Data
+{
+
     /// <summary>42 класса персонажа (перенесены из data/classes.json).</summary>
     internal static class ClassDefs
     {

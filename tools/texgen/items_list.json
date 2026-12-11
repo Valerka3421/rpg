@@ -1,0 +1,606 @@
+[
+ {
+  "key": "potion_s",
+  "type": "heal"
+ },
+ {
+  "key": "potion_m",
+  "type": "heal"
+ },
+ {
+  "key": "potion_l",
+  "type": "heal"
+ },
+ {
+  "key": "mana_s",
+  "type": "mana"
+ },
+ {
+  "key": "mana_m",
+  "type": "mana"
+ },
+ {
+  "key": "potion_strength",
+  "type": "buff"
+ },
+ {
+  "key": "potion_agility",
+  "type": "buff"
+ },
+ {
+  "key": "potion_stone_skin",
+  "type": "buff"
+ },
+ {
+  "key": "potion_speed",
+  "type": "buff"
+ },
+ {
+  "key": "potion_dexterity",
+  "type": "buff"
+ },
+ {
+  "key": "poison_vial",
+  "type": "poison"
+ },
+ {
+  "key": "elixir_life",
+  "type": "heal"
+ },
+ {
+  "key": "fried_mushrooms",
+  "type": "food"
+ },
+ {
+  "key": "berry_compote",
+  "type": "food"
+ },
+ {
+  "key": "roast_venison",
+  "type": "food"
+ },
+ {
+  "key": "roast_boar",
+  "type": "food"
+ },
+ {
+  "key": "roast_bear",
+  "type": "food"
+ },
+ {
+  "key": "dagger",
+  "type": "weapon"
+ },
+ {
+  "key": "knife",
+  "type": "weapon"
+ },
+ {
+  "key": "rapier",
+  "type": "weapon"
+ },
+ {
+  "key": "spear",
+  "type": "weapon"
+ },
+ {
+  "key": "crossbow",
+  "type": "weapon"
+ },
+ {
+  "key": "fist_gloves",
+  "type": "weapon"
+ },
+ {
+  "key": "halberd",
+  "type": "weapon"
+ },
+ {
+  "key": "katana",
+  "type": "weapon"
+ },
+ {
+  "key": "shortsword",
+  "type": "weapon"
+ },
+ {
+  "key": "sword",
+  "type": "weapon"
+ },
+ {
+  "key": "axe",
+  "type": "weapon"
+ },
+ {
+  "key": "greatsword",
+  "type": "weapon"
+ },
+ {
+  "key": "warhammer",
+  "type": "weapon"
+ },
+ {
+  "key": "bone_sword",
+  "type": "weapon"
+ },
+ {
+  "key": "demon_blade",
+  "type": "weapon"
+ },
+ {
+  "key": "golem_hammer",
+  "type": "weapon"
+ },
+ {
+  "key": "wooden_club",
+  "type": "weapon"
+ },
+ {
+  "key": "stone_hatchet",
+  "type": "weapon"
+ },
+ {
+  "key": "wooden_shield",
+  "type": "weapon"
+ },
+ {
+  "key": "battle_hammer",
+  "type": "weapon"
+ },
+ {
+  "key": "hunting_bow",
+  "type": "weapon"
+ },
+ {
+  "key": "long_staff",
+  "type": "weapon"
+ },
+ {
+  "key": "runed_blade",
+  "type": "weapon"
+ },
+ {
+  "key": "dragon_blade",
+  "type": "weapon"
+ },
+ {
+  "key": "iron_sword",
+  "type": "weapon"
+ },
+ {
+  "key": "steel_sword",
+  "type": "weapon"
+ },
+ {
+  "key": "tusk_axe",
+  "type": "weapon"
+ },
+ {
+  "key": "padded",
+  "type": "armor"
+ },
+ {
+  "key": "leather",
+  "type": "armor"
+ },
+ {
+  "key": "chain",
+  "type": "armor"
+ },
+ {
+  "key": "scale",
+  "type": "armor"
+ },
+ {
+  "key": "plate",
+  "type": "armor"
+ },
+ {
+  "key": "mithril",
+  "type": "armor"
+ },
+ {
+  "key": "leather_armor",
+  "type": "armor"
+ },
+ {
+  "key": "dragon_armor",
+  "type": "armor"
+ },
+ {
+  "key": "lich_robe",
+  "type": "armor"
+ },
+ {
+  "key": "mage_robe",
+  "type": "armor"
+ },
+ {
+  "key": "arcane_robe",
+  "type": "armor"
+ },
+ {
+  "key": "leather_cap",
+  "type": "head"
+ },
+ {
+  "key": "iron_helm",
+  "type": "head"
+ },
+ {
+  "key": "steel_helm",
+  "type": "head"
+ },
+ {
+  "key": "crown",
+  "type": "head"
+ },
+ {
+  "key": "mage_hood",
+  "type": "head"
+ },
+ {
+  "key": "dragon_helm",
+  "type": "head"
+ },
+ {
+  "key": "wolf_hood",
+  "type": "head"
+ },
+ {
+  "key": "cloth_pants",
+  "type": "legs"
+ },
+ {
+  "key": "leather_boots",
+  "type": "boots"
+ },
+ {
+  "key": "chain_boots",
+  "type": "boots"
+ },
+ {
+  "key": "plate_boots",
+  "type": "boots"
+ },
+ {
+  "key": "plate_greaves",
+  "type": "legs"
+ },
+ {
+  "key": "leather_legs",
+  "type": "legs"
+ },
+ {
+  "key": "chain_legs",
+  "type": "legs"
+ },
+ {
+  "key": "plate_legs",
+  "type": "legs"
+ },
+ {
+  "key": "cloth_legs",
+  "type": "legs"
+ },
+ {
+  "key": "wolf_armor",
+  "type": "armor"
+ },
+ {
+  "key": "bear_cloak",
+  "type": "armor"
+ },
+ {
+  "key": "shell_cuirass",
+  "type": "armor"
+ },
+ {
+  "key": "gold_small",
+  "type": "gold"
+ },
+ {
+  "key": "gold_medium",
+  "type": "gold"
+ },
+ {
+  "key": "gold_large",
+  "type": "gold"
+ },
+ {
+  "key": "book_str",
+  "type": "book"
+ },
+ {
+  "key": "book_agi",
+  "type": "book"
+ },
+ {
+  "key": "book_vit",
+  "type": "book"
+ },
+ {
+  "key": "book_luk",
+  "type": "book"
+ },
+ {
+  "key": "book_def",
+  "type": "book"
+ },
+ {
+  "key": "book_int",
+  "type": "book"
+ },
+ {
+  "key": "book_double",
+  "type": "book"
+ },
+ {
+  "key": "book_regen",
+  "type": "book"
+ },
+ {
+  "key": "book_vampire",
+  "type": "book"
+ },
+ {
+  "key": "book_thorns",
+  "type": "book"
+ },
+ {
+  "key": "book_greedy",
+  "type": "book"
+ },
+ {
+  "key": "mushroom",
+  "type": "resource"
+ },
+ {
+  "key": "berry",
+  "type": "resource"
+ },
+ {
+  "key": "boss_key",
+  "type": "key"
+ },
+ {
+  "key": "wood",
+  "type": "resource"
+ },
+ {
+  "key": "stone",
+  "type": "resource"
+ },
+ {
+  "key": "ore",
+  "type": "resource"
+ },
+ {
+  "key": "hide",
+  "type": "resource"
+ },
+ {
+  "key": "bone",
+  "type": "material"
+ },
+ {
+  "key": "ogre_leather",
+  "type": "material"
+ },
+ {
+  "key": "goblin_ear",
+  "type": "material"
+ },
+ {
+  "key": "lore_note_1",
+  "type": "lore"
+ },
+ {
+  "key": "lore_note_2",
+  "type": "lore"
+ },
+ {
+  "key": "lore_note_3",
+  "type": "lore"
+ },
+ {
+  "key": "rat_tail",
+  "type": "material"
+ },
+ {
+  "key": "orc_tusk",
+  "type": "material"
+ },
+ {
+  "key": "demon_scale",
+  "type": "material"
+ },
+ {
+  "key": "vampire_fang",
+  "type": "material"
+ },
+ {
+  "key": "dragon_scale",
+  "type": "material"
+ },
+ {
+  "key": "golem_core",
+  "type": "material"
+ },
+ {
+  "key": "wraith_essence",
+  "type": "material"
+ },
+ {
+  "key": "turtle_shell",
+  "type": "material"
+ },
+ {
+  "key": "venison",
+  "type": "material"
+ },
+ {
+  "key": "wolf_pelt",
+  "type": "material"
+ },
+ {
+  "key": "bear_pelt",
+  "type": "material"
+ },
+ {
+  "key": "bear_claw",
+  "type": "material"
+ },
+ {
+  "key": "slime_gel",
+  "type": "material"
+ },
+ {
+  "key": "boar_tusk",
+  "type": "material"
+ },
+ {
+  "key": "mana_crystal_small",
+  "type": "material"
+ },
+ {
+  "key": "mana_crystal",
+  "type": "material"
+ },
+ {
+  "key": "mana_crystal_large",
+  "type": "material"
+ },
+ {
+  "key": "magic_powder",
+  "type": "material"
+ },
+ {
+  "key": "iron_ingot",
+  "type": "material"
+ },
+ {
+  "key": "steel_ingot",
+  "type": "material"
+ },
+ {
+  "key": "mithril_ingot",
+  "type": "material"
+ },
+ {
+  "key": "artisan_blade",
+  "type": "weapon"
+ },
+ {
+  "key": "philosophers_stone",
+  "type": "material"
+ },
+ {
+  "key": "grand_elixir",
+  "type": "heal"
+ },
+ {
+  "key": "blueprint_artisan_blade",
+  "type": "blueprint"
+ },
+ {
+  "key": "blueprint_philosophers_stone",
+  "type": "blueprint"
+ },
+ {
+  "key": "blueprint_grand_elixir",
+  "type": "blueprint"
+ },
+ {
+  "key": "blueprint_shell_cuirass",
+  "type": "blueprint"
+ },
+ {
+  "key": "scroll_heal",
+  "type": "scroll"
+ },
+ {
+  "key": "scroll_fireball",
+  "type": "scroll"
+ },
+ {
+  "key": "scroll_freeze",
+  "type": "scroll"
+ },
+ {
+  "key": "rune_fire",
+  "type": "rune"
+ },
+ {
+  "key": "rune_frost",
+  "type": "rune"
+ },
+ {
+  "key": "rune_heal",
+  "type": "rune"
+ },
+ {
+  "key": "rune_flame",
+  "type": "scroll"
+ },
+ {
+  "key": "rune_ward",
+  "type": "scroll"
+ },
+ {
+  "key": "scroll_lightning",
+  "type": "scroll"
+ },
+ {
+  "key": "scroll_inferno",
+  "type": "scroll"
+ },
+ {
+  "key": "rune_guardian",
+  "type": "scroll"
+ },
+ {
+  "key": "orb_arcane",
+  "type": "weapon"
+ },
+ {
+  "key": "mort_hide",
+  "type": "material"
+ },
+ {
+  "key": "iron_antler",
+  "type": "material"
+ },
+ {
+  "key": "iron_fang",
+  "type": "material"
+ },
+ {
+  "key": "bog_gel",
+  "type": "material"
+ },
+ {
+  "key": "meadow_tusk",
+  "type": "material"
+ },
+ {
+  "key": "reaper_bone",
+  "type": "material"
+ },
+ {
+  "key": "mine_guard_pelt",
+  "type": "material"
+ },
+ {
+  "key": "sand_shell",
+  "type": "material"
+ },
+ {
+  "key": "lore_note_4",
+  "type": "lore"
+ },
+ {
+  "key": "treasure_cache",
+  "type": "material"
+ }
+]

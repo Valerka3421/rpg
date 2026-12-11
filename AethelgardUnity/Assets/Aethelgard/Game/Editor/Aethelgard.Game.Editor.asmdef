@@ -1,0 +1,20 @@
+{
+    "name": "Aethelgard.Game.Editor",
+    "rootNamespace": "Aethelgard.EditorTools",
+    "references": [
+        "Aethelgard.Core",
+        "Aethelgard.Game",
+        "UnityEngine.UI"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

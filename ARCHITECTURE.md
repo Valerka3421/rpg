@@ -1,57 +1,42 @@
 # Архитектура Aethelgard 0.3.0 (переработанная)
 
 Переработка проекта [Valerka3421/rpg](https://github.com/Valerka3421/rpg.git)
-(Aethelgard, MonoGame, .NET 8) по образцу архитектуры проекта «Пример»:
+(Aethelgard, Unity 6000, .NET 8) по образцу архитектуры проекта «Пример»:
 иерархия базовых классов с приватными полями и свойствами, фабрики Spawn
 для монстров, данные в структурах и перечислениях, аккуратные namespace.
 
 ## 1. Слои и каталоги
 
-Ядро игры (BaseClass/Entities/Structs/Data/World/Systems) живёт в
-Unity-проекте (`AethelgardUnity/Assets/Aethelgard/Core/`) и линкуется в MonoGame-сборку
-через `Compile Include` в `Aethelgard.csproj` — двойная компиляция: один и
-тот же код работает и на desktop (MonoGame), и в Unity (через shim
-`Core/Shim/`).
+Ядро игры (BaseClass/Entities/Structs/Data/World/Systems/Net) живёт в
+Unity-проекте (`AethelgardUnity/Assets/Aethelgard/Core/`) и является
+единственной реализацией игровой логики. `Aethelgard.csproj` собирает те же
+файлы `Core/` (включая `Shim/` — чистые C#-заглушки XNA `Color`/ввода) в
+обычную .NET-библиотеку для xUnit-тестов и CI. MonoGame-клиент удалён, чтобы
+не поддерживать два расходящихся клиента.
 
 ```
 Aethelgard/
-├── Program.cs                  — точка входа desktop (namespace Aethelgard)
-├── GlobalUsings.cs             — глобальные using всех слоёв desktop
-├── Aethelgard.csproj/.sln      — MonoGame-сборка (ядро линкуется из Unity)
-├── Desktop/                    — MonoGame-хост (namespace Aethelgard.Desktop)
-│   └── Game.cs                 — AethelgardGame : XnaGame (цикл, режимы экранов)
-├── Systems/                    — LEGACY: не компилируется (исключён в csproj).
-│   │                             Старый desktop-контроллер дублирует каноничный
-│   │                             GameController/DevConsole из ядра и ссылается
-│   │                             на несуществующий ISaveableGame. Каноничный
-│   │                             GameController — Core/Systems (один файл +
-│   │                             GameController.DesktopCompat.cs для desktop-
-│   │                             рендеров: журнал-вкладки, стек модалей, MP-
-│   │                             попапы, FastTravel).
-├── Render/                     — экраны и рендеры MonoGame (UiKit, SpriteStore,
-│   │                             RuntimeFont, MpRenderer, ChatPanel…)
-│   ├── icons/, tiles/          — процедурные иконки/тайлы
-├── Audio/                      — процедурный синтез звука (AudioSystem.cs)
-├── Content/fonts/              — шрифты DejaVu (свободная лицензия)
+├── Aethelgard.csproj/.sln      — .NET-сборка ядра для тестов/CI (без движка)
+├── Content/fonts/              — шрифты DejaVu (свободная лицензия, исходник)
 ├── assets/                     — иконки навыков, спрайты, иконка приложения
-├── tools/                      — gen_glyph_atlas.py (атлас глифов для Unity)
+├── tools/                      — gen_glyph_atlas.py, texgen (исходники контента)
+├── docs/                       — актуальная документация + archive/ (история)
 ├── tests/
-│   ├── Aethelgard.Tests/       — xUnit-тесты (сохранения, сеть, чат, данные)
-│   └── HangProbe/              — диагностический хост (проверка зависаний)
+│   └── Aethelgard.Tests/       — xUnit-тесты (сохранения, сеть, чат, данные)
 └── AethelgardUnity/            — Unity-проект (6000.x)
     └── Assets/Aethelgard/
-        ├── Core/               — ЯДРО (см. выше; линкуется в desktop-сборку):
+        ├── Core/               — ЯДРО, единственная реализация логики:
         │   ├── BaseClass/      — Specific: приватные поля + свойства, статусы
         │   ├── Entities/       — Entity : Specific, Player, Npc, Monsters/
         │   ├── Structs/        — Tile, Room, FloatText, HarvestRecord, ItemInstance
         │   ├── World/          — Dungeon/DungeonGen/WorldGen/Overworld/
         │   │                      Locations/Projectiles
-        │   ├── Systems/        — GameController (одним файлом), CombatSystem,
+        │   ├── Systems/        — GameController (partial-файлы), CombatSystem,
         │   │                      Rules, MonsterAI, PlayerActions, SkillTree,
         │   │                      QuestLog, SaveSystem, Settings, Modes, …
         │   ├── Data/           — таблицы в C#: *Defs.cs + логика *Data.cs
         │   ├── Net/            — кооп: Client/Server/GameCore/Snapshot/Protocol
-        │   └── Shim/           — shim Xna/ввода (только Unity-сборка)
+        │   └── Shim/           — C#-заглушки Xna/ввода (Unity и .NET-тесты)
         ├── Game/               — слой игры Unity (asmdef Aethelgard.Game):
         │   ├── Runtime/        — GameLoop, WorldRenderer, TileRenderer,
         │   │                      SpriteStore, PixelCanvas, UnityInput
@@ -59,13 +44,15 @@ Aethelgard/
         │   │                      (MenuUI/ClassSelectUI/InventoryUI/ShopUI/
         │   │                      CraftUI/SkillUI/StatsUI/QuestsUI/HudUI/MpUI),
         │   │                      ScreenPrefabs (правка UI в редакторе)
-        │   ├── Audio/          — AudioSystem : AudioSystemCore (процедурный звук)
-        │   └── Editor/         — генерация префабов, визуальный редактор UI
+        │   ├── Audio/          — AudioSystem : Abstractions.AudioSystemCore
+        │   │                      (namespace Aethelgard.Audio.Unity)
+        │   └── Editor/         — отдельная asmdef Aethelgard.Game.Editor:
+        │                          генерация префабов, визуальный редактор UI
         └── Tests/              — 48 EditMode-тестов
 ```
 
 Направление зависимостей: `BaseClass → (Entities, Data) → (World, Systems) →
-(Net, Audio) → Unity Game / Desktop`. Циклы namespace между Entities
+(Net, Audio) → Unity Game`. Циклы namespace между Entities
 и Data допустимы в одной сборке и остаются из-за API оригинала
 (MonsterData.CreateEntity ↔ Entity).
 
@@ -77,7 +64,7 @@ Aethelgard/
 | Наследники с собственными файлами | `Entities/Player.cs`, `Entities/Monsters/*.cs` (24 файла), `Entities/Npc.cs` |
 | Фабрика `Spawn(lvl, список)` у каждого моба | `Monster.Spawn(depth, list)` + `InitFromDef` + `MonsterFactory.Create` |
 | `Structs/` со структурами и перечислениями | `Structs/Tile.cs`, `Room.cs`, `HarvestRecord.cs`, `ItemInstance.cs` |
-| `World/` с миром и циклом | мир — `AethelgardUnity/Assets/Aethelgard/Core/World/` (Dungeon/WorldGen/…), игровой цикл — `Desktop/Game.cs` |
+| `World/` с миром и циклом | мир — `AethelgardUnity/Assets/Aethelgard/Core/World/` (Dungeon/WorldGen/…), игровой цикл — `Game/Runtime/GameLoop.cs` (Unity) |
 | Единые namespace по папкам | `Aethelgard.BaseClass / .Entities / .Structs / .World / .Systems / .Data` |
 
 ## 3. Исправленные проблемы оригинала
@@ -106,8 +93,8 @@ Aethelgard/
 4. **Несоответствия типов**: `Dungeon.Rooms` получал кортежи вместо `Room`;
    `SaveSystem` писал `Dictionary<string,int>` в `Dictionary<string,QuestState>`;
    `Harvestables` заполнялся строками вместо `HarvestRecord` — исправлено.
-5. **Отсутствующие using**: Render-файлы не видели `GameController`/`DevConsole`
-   (CS0246) — решено `GlobalUsings.cs`.
+5. **Отсутствующие using**: файлы экранов не видели `GameController`/`DevConsole`
+   (CS0246) — в каждый файл добавлены явные `using`.
 6. **Инверсия слоя**: `SaveSystem` (Core) зависел от `GameController` (Game) —
    оба теперь в одном слое `Systems`.
 7. **Магазин**: `ShopStock`/`Pos` у `NpcDef`, `BuyItem` через записи склада с
@@ -115,7 +102,7 @@ Aethelgard/
 8. **Рассинхрон дропа**: `Rules.AwardKill` сопоставлял имя монстра ключу через
    switch — теперь используется `MonsterKey` от фабрики.
 9. **Game1 / Game.ScreenW** — пережитки шаблона MonoGame, заменены на
-   `AethelgardGame`.
+   Unity `GameLoop`.
 
 ## 4. Данные: C#-таблицы → JSON
 
@@ -128,13 +115,14 @@ Aethelgard/
 
 - `dotnet build Aethelgard.sln -c Release -warnaserror` — **0 ошибок,
   0 предупреждений** (оригинал: 20+ ошибок).
-- `dotnet test Aethelgard.sln -c Release` — **47 тестов xUnit**: round-trip
+- `dotnet test Aethelgard.sln -c Release` — **48 тестов xUnit**: round-trip
   сохранений и всех полей `FloorData`, версия/чексумма сейва, часы и погода,
   JSON-протокол и HMAC, PBKDF2-пароли, эффекты классов/узлов, масштабирование
   монстров и trade-согласие, детерминизм оверворлда, подземелья
   и локаций, **валидатор ссылочной целостности данных** (WType классов ⊆
   предметы, стартовое снаряжение, материалы рецептов, чертежи, награды и
-  цели квестов).
+  цели квестов), **интеграционный тест сети** (`GameServer` на loopback +
+  `GameClient`: TLS-пин, welcome, первый снапшот).
 - Unity EditMode — **48 тестов** (тот же набор + сценарные тесты UI/анимаций),
   запуск: `Unity.exe -batchmode -projectPath AethelgardUnity -executeMethod
   Aethelgard.Tests.Editor.RunTestsCLI.Run`.
@@ -144,10 +132,8 @@ Aethelgard/
 
 ## 6. Ограничения
 
-- Проверены компиляция и логика ядра xUnit-тестами; полноценный запуск окна
-  MonoGame в headless-песочнице невозможен.
-- `RuntimeFont` использует System.Drawing: сборка кроссплатформенная, но
-  рендер шрифта рассчитан на Windows (как в оригинале).
+- Проверены компиляция и логика ядра xUnit-тестами; полноценный запуск
+  Unity-плеера в headless-песочнице невозможен, UI проверяется EditMode-тестами.
 - Функциональность сохранена полностью: кооператив (Net), процедурный звук
   (Audio), dev-консоль, 42 класса, 24 вида монстров, 4 босса.
 
@@ -181,8 +167,8 @@ Aethelgard/
 масштабом эффектов T2/T3. Функциональный результат эквивалентен: узлы не
 сгорают при повышении, бонусы специализации сильнее базовых.
 
-Ограничение среды: headless-песочница не открывает окно MonoGame, поэтому
-рендер проверен только компиляцией; логика покрыта xUnit-тестами (47).
+Ограничение среды: headless-песочница не запускает Unity-плеер, поэтому
+рендер проверен компиляцией и EditMode-тестами; логика покрыта xUnit-тестами (47).
 
 ## 13. Данные в классах (перенос из JSON)
 
@@ -249,7 +235,7 @@ platemail) — все ключи сверены с ItemDefs.
 ## 15. Главное меню и русификация (v2.4.0)
 
 Игра полностью русскоязычная. Точка входа — главное меню
-(`Render/MainMenuScreen.cs`, паритет `game/menu_controller.py` +
+(`Game/UI/MenuUI.cs`, паритет `game/menu_controller.py` +
 `render/menu_renderer.py`):
 
 ```
@@ -262,9 +248,9 @@ platemail) — все ключи сверены с ItemDefs.
 ```
 
 Навигация: ↑/↓/W/S, Enter/Space, Esc (возврат на уровень вверх), мышь.
-Настройки хранятся в `settings.json` (Systems/Settings.cs), окно меняет
-разрешение/полный экран через GraphicsDeviceManager; отрисовка всегда идёт
-в render target 1920×1080 и масштабируется под размер окна.
+Настройки хранятся в `settings.json` (`Core/Systems/Settings.cs`); в Unity
+разрешение и полный экран применяются через `Screen`, а UI масштабируется
+CanvasScaler'ом под размер окна.
 
 Мультиплеер из меню: «Продолжить игру» поднимает сервер и восстанавливает
 мир из `savegame_mp_world.json` + игроков из `savegame_mp_players.json`
@@ -272,12 +258,10 @@ platemail) — все ключи сверены с ItemDefs.
 «Создать/Начать новую» идёт через выбор класса с флагом PendingMpHost;
 «Присоединиться» подключается к `host:port`.
 
-Кириллица: RuntimeFont генерирует атлас ASCII + А–я + Ё/ё + типографику
-(«» — – … · № • ↑↓←→ × §) в двух кеглях (14 интерфейс, 22 меню).
-Раньше атлас был ASCII-only, из-за чего русский текст рисовался «?» —
-поэтому интерфейс был переведён на английский. Все строки интерфейса
-(HUD, экраны, меню, консоль, MP-панели, диалоги, названия локаций/NPC/
-узлов навыков/веток крафта) приведены к русским названиям python-final.
+Кириллица: в Unity-клиенте используется штатный рендер шрифтов uGUI, поэтому
+весь интерфейс (HUD, экраны, меню, консоль, MP-панели, диалоги, названия
+локаций/NPC/узлов навыков/веток крафта) сразу на русском. В удалённой
+MonoGame-версии для этого приходилось генерировать атлас `RuntimeFont`.
 
 ## 16. Надёжность, безопасность и тесты
 
@@ -291,8 +275,8 @@ platemail) — все ключи сверены с ItemDefs.
 | Пароли | PBKDF2-HMAC-SHA256, 210 000 итераций, случайная соль, `CryptographicOperations.FixedTimeEquals`; `ETHELGARD_DEV_PASSWORD_HASH` (готовый хеш) или legacy `ETHELGARD_DEV_PASSWORD` (хешируется при старте) |
 | Детерминизм | `Config.WorldSeed` + локальные `Random(seed)` в `WorldGen`, `DungeonGen`, `Locations`, `RecipeData.MakeShopStock`; статические генераторы удалены |
 | Эффекты | Проценты хранятся долями (0.15), статы пересчитываются через модификаторы, базовые значения не мутируются; кэш сбрасывается по `StatusVersion` |
-| Рендер | Процедурные текстуры строятся на CPU через `PixelCanvas`, `RenderTarget2D` не переключается внутри активного `SpriteBatch` |
-| CI | `dotnet build -warnaserror` + `dotnet test` на `windows-latest` (шрифты используют Windows-only System.Drawing) |
+| Рендер | Процедурные текстуры строятся на CPU через `PixelCanvas`; Unity-слой рисует их спрайтами без content pipeline |
+| CI | `dotnet build -warnaserror` + `dotnet test` на `windows-latest`; Unity EditMode — отдельный job |
 
 Осознанные ограничения: `GameController` и `Net/GameCore` остаются
 контроллерами состояния и ввода (SP и авторитетный MP-сервер) и намеренно
@@ -301,8 +285,8 @@ platemail) — все ключи сверены с ItemDefs.
 (`CombatSystem`, `Rules`), создание персонажа (`CharacterFactory`), ИИ
 монстров (`MonsterAI`), навыки/магазин/статы/прогресс (`PlayerActions`).
 `World/Projectiles.cs` (ядро, `AethelgardUnity/Assets/Aethelgard/Core/World/`) подключён к активному циклу и в SP, и в MP
-(визуальные снаряды передаются в снапшоте и рисуются `MpRenderer`), а
-`Systems/Modes.cs` — единый источник констант экранов для `Desktop/Game.cs`
+(визуальные снаряды передаются в снапшоте и рисуются `Game/UI/MpUI.cs`), а
+`Systems/Modes.cs` — единый источник констант экранов для Unity-цикла
 и `GameController`.
 
 ## 17. Общая симуляция синглплеера и MP
@@ -321,19 +305,19 @@ platemail) — все ключи сверены с ItemDefs.
 
 ## 18. Журнал, торговля, надёжность (0.3.0)
 
-**Журнал с вкладками** (`Core/Systems/GameChat.cs` + `Render/ChatPanel.cs`):
+**Журнал с вкладками** (`Core/Systems/GameChat.cs` + `Game/UI/MpUI.cs`):
 вкладки «Всё · Бой · Предметы · Общение · Опыт», каждая хранит последние
 200 сообщений, одно событие попадает в несколько вкладок (лут с моба —
 в «Бой» и «Предметы»). Ввод по Y работает и в одиночной игре, текст —
 через `Window.TextInput` (рус/англ раскладка), прокрутка PgUp/PgDn/Home/End.
 
 **Окно торговли MP** (`Net/Snapshot.cs:TradeSnapshot`, `Net/GameCore.cs`,
-`Systems/GameController.Mp.cs`, `Render/MpRenderer.cs`): фаза заявки
+`Systems/GameController.Mp.cs`, `Game/UI/MpUI.cs`): фаза заявки
 (Y — принять), два столбца предметов и золото, «Готов» по каждому игроку
 отдельно, попап «Обмен / Дуэль» по клику на игроке (1/2/Esc) — паритет
 `render/screens_renderer/_trade.py`.
 
-**Экран «Статистика забега»** (Tab, `Render/QuestScreen.DrawRunStats`):
+**Экран «Статистика забега»** (Tab, `Game/UI/QuestsUI.cs:DrawRunStats`):
 время, киллы/боссы/зелья/крафт/квесты, убийства по типам — паритет
 `run_summary()` python-final.
 
@@ -345,13 +329,13 @@ platemail) — все ключи сверены с ItemDefs.
   после hello, таймауты чтения сокета, flood реально рвёт соединение,
   `save_world` — только хост и запись на диск вне блокировки симуляции,
   серверный кулдаун атаки, кумулятивная проверка trade-офферов;
-- шрифты DejaVu Sans в комплекте (`Content/fonts/`), при их отсутствии —
-  понятная ошибка вместо падения;
-- `GameController` разрезан на частичные классы: `GameController.Mp.cs`
-  (мультиплеер), `.City.cs` (NPC/стражники/лавки), `.Craft.cs` (мини-игра
-  крафта с выбором варианта рецепта [ / ]), `.Shop.cs` (магазин/квесты);
-- кэш тайлов очищается при `GraphicsDevice.DeviceResetting` (полный экран,
-  смена разрешения) и ограничен 2000 текстур.
+- шрифты DejaVu Sans остаются исходным контентом в `Content/fonts/`;
+  Unity-клиент использует собственные шрифты uGUI;
+- `GameController` разрезан на частичные классы: `GameController.cs` (ввод,
+  цикл, бой, инвентарь), `.Mp.cs` (модальное MP-меню), `.Quests.cs` (квесты
+  и контракты), `.UiState.cs` (журнал, стек модалей, интерполяция MP);
+- кэш тайлов очищается Unity-слоем при смене сцены/выходе из Play
+  (статические кэши `SpriteStore`/`WorldRenderer` освобождаются в `GameLoop.OnDestroy`).
 
 ## 19. Раунд «остаток аудита» (0.3.x)
 
@@ -370,9 +354,9 @@ platemail) — все ключи сверены с ItemDefs.
 - **Шрифты при DeviceReset**: создание атласов вынесено в
   `AethelgardGame.CreateFonts()`, подписка `DeviceResetting` пересоздаёт
   шрифты (старые текстуры после сброса устройства недействительны).
-- **Декомпозиция GameController завершена**: main 1079 строк + частичные
-  файлы Mp (740), World (470), City (345), Inventory (163), Craft (147),
-  Skills (109), Shop (126) — ввод, мир, город, крафт и сеть разделены.
+- **Декомпозиция GameController продолжена**: `GameController.cs` ~2285 строк,
+  `.Mp.cs` ~548, `.Quests.cs` ~135, `.UiState.cs` ~81. Квесты и UI-состояние
+  уже вынесены; следующие кандидаты — бой, крафт и торговля.
 
 ## 20. Unity-порт (AethelgardUnity)
 
@@ -380,36 +364,39 @@ platemail) — все ключи сверены с ItemDefs.
 
 - **Ядро**: `Assets/Aethelgard/Core/` — BaseClass/Entities/Structs/Data/World/
   Systems/Net + `Shim/` (XnaShim/XnaInput подменяют Microsoft.Xna.Framework;
-  ядро без UnityEngine, C# 9-совместимое — блочные namespace, без GlobalUsings).
+  ядро без UnityEngine; `LangVersion=9.0` в `Aethelgard.csproj` совпадает
+  с Unity, поэтому CI ловит несовместимый синтаксис — блочные namespace,
+  без GlobalUsings).
 - **Слой игры**: asmdef `Aethelgard.Game` — `Runtime/` (GameLoop, WorldRenderer,
   TileRenderer, SpriteStore, PixelCanvas, MapPalette/WorldPalettes, UnityInput),
   `UI/` (UITheme 1:1 с python theme.py, UiKit, менеджер экранов UIManager,
   экраны MenuUI/ClassSelectUI/InventoryUI/ShopUI/CraftUI/SkillUI/StatsUI/
   QuestsUI/HudUI/MpUI/OverlaysUI, ScreenPrefabs — редактирование интерфейса
-  прямо в редакторе), `Audio/` (AudioSystem : AudioSystemCore — процедурный
-  синтез через AudioClip), `Editor/` (генерация префабов, визуальный
-  редактор интерфейса, превью экранов).
+  прямо в редакторе), `Audio/` (namespace `Aethelgard.Audio.Unity`,
+  `AudioSystem : Abstractions.AudioSystemCore` — процедурный синтез через
+  AudioClip), `Editor/` (отдельная asmdef `Aethelgard.Game.Editor`:
+  генерация префабов, визуальный редактор интерфейса, превью экранов).
 
   Примечание о палитрах: биомные палитры (WorldPalettes) и цвета большой
-  карты (MapPalette) живут ТОЛЬКО в Unity-слое — desktop их данных не
-  дублирует (у desktop-большой карты своя глиф-палитра `Render/MapPalette.cs`
-  с другим дизайном), поэтому выносить их в Core сейчас незачем. Вернуться
-  к выносу стоит, только если desktop получит биомный тайл-рендер.
+  карты (MapPalette) живут в Unity-слое (`Game/Runtime/`), потому что только
+  этот клиент рисует биомный тайл-рендер и большую карту. В ядро их не
+  выносим: у логики нет зависимости от конкретных цветов.
 - **Тесты**: `Assets/Aethelgard/Tests/` — 48 EditMode-тестов.
 
-Desktop-слой (`Desktop/`, `Systems/`, `Render/`, `Audio/`, `Program.cs`)
-сохранился в репозитории, но после перехода ядра на GameController одним
-файлом (без partial-частей) **требует адаптации**: `Aethelgard.csproj`
-линкует новое ядро (`Core/**` без `Shim/`), однако desktop-частичные
-файлы GameController и рендеры написаны под прежний API (модалки, кастом
-модалей) и пока не собираются. Компиляция без установленного .NET SDK не
-проверялась.
+Desktop-слой на MonoGame (`Program.cs`, `Desktop/`, `Render/`, `Audio/`,
+legacy `Systems/`) удалён: после перехода на Unity он не собирался и дублировал
+клиентскую логику. `Aethelgard.csproj` теперь — обычная .NET-библиотека ядра
+(`Core/**`, включая `Shim/`) для xUnit-тестов и CI; Unity-проект от неё не
+зависит и собирается самостоятельно.
 
 ## 21. Гигиена репозитория
 
-- Папки desktop-слоя в PascalCase: `Desktop/`, `Render/`, `Audio/`,
-  `Systems/`; ядро живёт в `AethelgardUnity/Assets/Aethelgard/Core/` (BaseClass,
-  Entities, Structs, Data, World, Systems, Net, Shim).
-- Локальные артефакты (settings.json, сейвы, кэши pytest, логи Unity CLI)
-  не коммитятся — см. `.gitignore`.
-- `unity_create.log` и пустые python-каталоги (core/, game/) удалены.
+- Ядро живёт в `AethelgardUnity/Assets/Aethelgard/Core/` (BaseClass,
+  Entities, Structs, Data, World, Systems, Net, Shim); клиентский слой — в
+  `AethelgardUnity/Assets/Aethelgard/Game/`; исходный контент — в `assets/`,
+  `Content/fonts/`, `tools/`.
+- Локальные артефакты (settings.json, сейвы, кэши, логи Unity CLI, `bin/`,
+  `obj/`, Unity `Library/`/`Temp/`/`Logs/`) не коммитятся — см. `.gitignore`.
+- Исторические отчёты и скрипты перенесены в `docs/archive/`; актуальная
+  документация — только `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md` и
+  `docs/ARTIST_TEXTURES.md`.

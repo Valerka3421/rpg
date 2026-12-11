@@ -1,6 +1,6 @@
 # Этельгард (Aethelgard) — 0.3.0
 
-Тайловая RPG с процедурной генерацией на C# / MonoGame (.NET 8). Переработанная
+Тайловая RPG с процедурной генерацией на C# / Unity 6000. Переработанная
 версия [оригинального репозитория](https://github.com/Valerka3421/rpg.git)
 с многослойной архитектурой — описание в [ARCHITECTURE.md](ARCHITECTURE.md).
 
@@ -37,21 +37,28 @@
 ## Архитектура
 
 Ядро (BaseClass/Entities/Structs/Data/World/Systems/Net) живёт в
-`AethelgardUnity/Assets/Aethelgard/Core/` и линкуется в MonoGame-сборку (двойная
-компиляция desktop + Unity). Подробности — [ARCHITECTURE.md](ARCHITECTURE.md).
+`AethelgardUnity/Assets/Aethelgard/Core/` и является единственным источником
+игровой логики: его использует Unity-клиент, а `Aethelgard.csproj` собирает то
+же ядро в обычную .NET-библиотеку для тестов и CI. Подробности —
+[ARCHITECTURE.md](ARCHITECTURE.md).
 
 | Слой | Каталог | Содержимое |
 |---|---|---|
-| Ядро | `AethelgardUnity/Assets/Aethelgard/Core/` | BaseClass/Entities/Structs/Data/World/Systems/Net (общие для desktop и Unity) |
-| Хост desktop | `Desktop/` | `AethelgardGame` — цикл MonoGame, режимы экранов |
-| Desktop-слой | `Render/`, `Audio/` (и legacy `Systems/`, не компилируется) | Экраны UiKit, процедурный звук |
-| Unity-слой | `AethelgardUnity/Assets/Aethelgard/Game/` | GameApp/WorldView/Hud, uGUI-экраны (UiKitCanvas), MP-меню, чат, звук |
+| Ядро | `AethelgardUnity/Assets/Aethelgard/Core/` | BaseClass/Entities/Structs/Data/World/Systems/Net |
+| Shim | `AethelgardUnity/Assets/Aethelgard/Core/Shim/` | Чистые C#-заглушки `Microsoft.Xna.Framework` (Color/ввод) без Unity и MonoGame; используются Unity-клиентом и .NET-тестами |
+| Unity-клиент | `AethelgardUnity/Assets/Aethelgard/Game/` | GameApp/WorldView/Hud, uGUI-экраны (UiKitCanvas), MP-меню, чат, звук |
+| Контент | `assets/`, `Content/fonts/` | Исходные спрайты/иконки и шрифты |
 
 ## Сборка и запуск
 
+Основной клиент запускается из Unity: откройте папку `AethelgardUnity/` через
+Unity Hub (Unity 6000.x) и нажмите Play. Отдельной desktop-сборки на MonoGame
+больше нет — она удалена, чтобы не поддерживать два расходящихся клиента.
+
+Ядро и xUnit-тесты собираются обычным .NET SDK:
+
 ```bash
 dotnet build Aethelgard.sln -c Release
-dotnet run --project Aethelgard.csproj
 ```
 
 Требуется .NET SDK 8.0+. Каталог сейвов/настроек можно переопределить:
@@ -63,19 +70,19 @@ dotnet run --project Aethelgard.csproj
 dotnet test Aethelgard.sln -c Release
 ```
 
-47 xUnit-тестов (включая валидатор ссылочной целостности данных) проверяют
+48 xUnit-тестов (включая валидатор ссылочной целостности данных) проверяют
 сохранения и `FloorData`, чексуммы, часы/погоду, сетевой протокол и HMAC,
 PBKDF2-пароли, эффекты классов/узлов, детерминизм генерации мира и общую
 симуляцию SP/MP (создание персонажа, бой, магазин, статы, навыки,
-масштабирование монстров, trade-согласие). Unity EditMode — 48 тестов.
+масштабирование монстров, trade-согласие), а также интеграционный тест
+`GameServer ↔ GameClient` (TLS, welcome, первый снапшот). Unity EditMode — 48 тестов.
 
-## Unity-версия
+## Unity-клиент
 
-Параллельная сборка под Unity 6000.x — проект `AethelgardUnity/` (открывается через
-Unity Hub). Тот же геймплей: uGUI-экраны (инвентарь/навыки/крафт/
-характеристики/квесты/магазин/диалоги), процедурный звук, сейвы в
-`Application.persistentDataPath`, кооператив по LAN с чатом. Детали —
-раздел 20 [ARCHITECTURE.md](ARCHITECTURE.md).
+Клиент — проект `AethelgardUnity/` (открывается через Unity Hub). Геймплей:
+uGUI-экраны (инвентарь/навыки/крафт/характеристики/квесты/магазин/диалоги),
+процедурный звук, сейвы в `Application.persistentDataPath`, кооператив по LAN с
+чатом. Детали — раздел 20 [ARCHITECTURE.md](ARCHITECTURE.md).
 
 ## Пароли
 

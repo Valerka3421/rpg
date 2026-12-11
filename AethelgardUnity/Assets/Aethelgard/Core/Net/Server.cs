@@ -1,27 +1,25 @@
 using System;
-    using System.Collections.Generic;
-    using System.IO;
-    using System.Net;
-    using System.Net.Sockets;
-    using System.Security.Cryptography;
-    using System.Text;
-    using System.Text.Json;
-    using System.Threading;
-    namespace Aethelgard.Net
-    {
+using System.Collections.Generic;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
 
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
+namespace Aethelgard.Net
+{
+
     /// <summary>
     /// TCP server for cooperative multiplayer.
     /// Ported from Python net/server.py.
@@ -55,7 +53,21 @@ using System;
         private readonly Dictionary<int, int> _lastTilesVersion = new();
         private readonly Dictionary<int, object> _sendLocks = new();
         private readonly object _lock = new();
+        // Запись сейва сериализуется отдельно и не держит _lock: иначе
+        // медленный диск останавливал бы симуляцию и приём ввода.
+        private readonly object _saveLock = new();
         private DateTime _lastWorldSave = DateTime.MinValue;
+
+        // ── Очередь исходящих снапшотов ──
+        // Логический поток только собирает DTO и кладёт байты в очередь;
+        // запись в сокет делает отдельный sender. Медленный клиент больше
+        // не может заморозить симуляцию (WriteTimeout + bounded queue).
+        private sealed record Outbound(int Pid, Stream Stream, byte[] Bytes, int TilesVersion);
+        private readonly Queue<Outbound> _outbox = new();
+        private readonly object _outboxLock = new();
+        private Thread? _sendThread;
+        private const int MaxOutbox = 512;
+        private const int SendTimeoutMs = 5000;
 
         public GameCore Core { get; } = new();
         public int Port { get; private set; }
@@ -106,13 +118,17 @@ using System;
             Port = port;
             _running = true;
 
-            // Bind
+            // Bind: по умолчанию вся LAN (кооператив), но интерфейс можно
+            // ограничить через ETHELGARD_BIND (IP или "loopback").
+            IPAddress bindAddress = ResolveBindAddress();
             for (int attempt = 0; attempt < 10; attempt++)
             {
                 try
                 {
-                    _listener = new TcpListener(IPAddress.Any, Port);
+                    _listener = new TcpListener(bindAddress, Port);
                     _listener.Start();
+                    // Порт 0 → ОС выбирает свободный; фиксируем фактический.
+                    Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
                     break;
                 }
                 catch
@@ -124,6 +140,11 @@ using System;
             if (_listener == null)
                 throw new Exception("Could not bind to any port");
 
+            Report($"Сервер слушает {bindAddress}:{Port}");
+
+            _sendThread = new Thread(SendLoop) { IsBackground = true };
+            _sendThread.Start();
+
             _acceptThread = new Thread(AcceptLoop) { IsBackground = true };
             _acceptThread.Start();
 
@@ -131,10 +152,20 @@ using System;
             _updateThread.Start();
         }
 
+        private static IPAddress ResolveBindAddress()
+        {
+            string? raw = Environment.GetEnvironmentVariable("ETHELGARD_BIND");
+            if (string.IsNullOrWhiteSpace(raw)) return IPAddress.Any;
+            if (string.Equals(raw, "loopback", StringComparison.OrdinalIgnoreCase))
+                return IPAddress.Loopback;
+            return IPAddress.TryParse(raw, out var address) ? address : IPAddress.Any;
+        }
+
         public void Stop()
         {
             _running = false;
             _listener?.Stop();
+            lock (_outboxLock) Monitor.PulseAll(_outboxLock);
             lock (_lock)
             {
                 foreach (var client in _clients.Values)
@@ -152,6 +183,8 @@ using System;
                 _lastTilesVersion.Clear();
                 _sendLocks.Clear();
             }
+            try { _sendThread?.Join(500); } catch { }
+            _sendThread = null;
         }
 
         private void AcceptLoop()
@@ -200,6 +233,12 @@ using System;
             {
                 // TLS: дальше по коду stream — уже шифрованный канал.
                 Stream stream = TlsSupport.WrapServer(client.GetStream());
+                try
+                {
+                    stream.ReadTimeout = 0;
+                    stream.WriteTimeout = SendTimeoutMs;
+                }
+                catch { /* не все Stream поддерживают таймауты */ }
                 lock (_lock) { _streams[pid] = stream; }
                 var buf = new byte[8192];
                 var lineBuf = new StringBuilder();
@@ -333,12 +372,22 @@ using System;
                             // авторизации клиент не получает ни pid, ни ключ
                             // подписи. Пока _authenticated=false, снапшоты
                             // этому клиенту не отправляются.
-                            lock (_lock) Core.AddPlayer(pid, classKey);
+                            lock (_lock)
+                            {
+                                Core.AddPlayer(pid, classKey);
+                                // Выделенный сервер (без локального MpConnector)
+                                // иначе остался бы без хоста: первый вошедший
+                                // получает host-права на save_world/speed.
+                                if (Core.HostPid <= 0) Core.SetHost(pid);
+                            }
                             SendMsg(stream, new ServerMsg
                             {
                                 Type = "welcome",
                                 Pid = pid,
-                                YourToken = $"tok_{pid}_{DateTime.Now.Ticks}",
+                                // Непредсказуемый идентификатор сессии, а не
+                                // DateTime.Now.Ticks (его легко угадать).
+                                YourToken = Convert.ToBase64String(
+                                    NetCompat.GetRandomBytes(24)),
                                 SessionKey = Convert.ToBase64String(sessionKey),
                             }, pid);
                             lock (_lock) _authenticated[pid] = true;
@@ -365,6 +414,10 @@ using System;
                         }
                         else if (msg.Type == "save_world")
                         {
+                            // Под локом только проверка и снятие консистентного
+                            // снимка. Запись на диск — вне _lock: иначе SaveWorld
+                            // блокировал симуляцию и всех клиентов на время I/O.
+                            (string WorldJson, string PlayersJson, int PlayerCount)? payload = null;
                             lock (_lock)
                             {
                                 if (!Core.IsHost(pid))
@@ -378,7 +431,26 @@ using System;
                                 else
                                 {
                                     _lastWorldSave = DateTime.UtcNow;
-                                    Core.SaveWorld();
+                                    try
+                                    {
+                                        payload = Core.BuildSaveWorldPayload();
+                                    }
+                                    catch (Exception ex)
+                                    {
+                                        Core.AddEvent($"save_world: {ex.Message}");
+                                    }
+                                }
+                            }
+                            if (payload is { } snapshot)
+                            {
+                                try
+                                {
+                                    lock (_saveLock)
+                                        Core.WriteSaveWorldPayload(snapshot);
+                                }
+                                catch (Exception ex)
+                                {
+                                    Report($"save_world: {ex.Message}");
                                 }
                             }
                         }
@@ -465,13 +537,14 @@ using System;
                     Core.Update(dt);
                 }
 
-                // Аккумулятор вместо сброса в 0: при dt > интервала догоняем
-                // пропущенные тики, средняя частота остаётся ровно 20 Гц.
-                // (dt ограничен 0.1 с = максимум 2 догоняющих снапшота.)
+                // Аккумулятор, но не более одного снапшота за тик: иначе
+                // после подвисания в очередь уходил залп «догоняющих»
+                // снапшотов, который только усиливал отставание.
                 snapshotTimer += dt;
-                while (snapshotTimer >= SnapshotInterval)
+                if (snapshotTimer >= SnapshotInterval)
                 {
-                    snapshotTimer -= SnapshotInterval;
+                    snapshotTimer = Math.Min(
+                        snapshotTimer - SnapshotInterval, SnapshotInterval);
                     SendSnapshots();
                 }
 
@@ -481,11 +554,13 @@ using System;
 
         private void SendSnapshots()
         {
-            // Собираем DTO под lock (читаем живое состояние), но сериализуем
-            // и пишем в сокет уже вне блокировки — сеть не тормозит симуляцию.
-            var snapshots = new List<(Stream Stream, int Pid, Snapshot Snap)>();
+            // Хеш тайлов считается ОДИН раз на тик, а не по разу на игрока.
+            // Сборка DTO — под _lock (читаем живое состояние), сериализация
+            // и запись — в отдельном потоке (см. SendLoop).
+            var built = new List<(Stream Stream, int Pid, Snapshot Snap)>();
             lock (_lock)
             {
+                uint tilesHash = Core.ComputeTilesHash();
                 foreach (var (pid, client) in _clients)
                 {
                     if (!client.Connected) continue;
@@ -494,13 +569,9 @@ using System;
                     if (!_streams.TryGetValue(pid, out var stream)) continue;
                     try
                     {
-                        var snap = Core.BuildSnapshot(pid);
-                        // Дельта тайлов: полная карта уходит только клиентам
-                        // с устаревшей версией; остальные получают пустой
-                        // Tiles и подставляют свой кэш по TilesVersion.
-                        if (snap.TilesVersion == _lastTilesVersion.GetValueOrDefault(pid))
-                            snap.Tiles.Clear();
-                        snapshots.Add((stream, pid, snap));
+                        int known = _lastTilesVersion.GetValueOrDefault(pid);
+                        var snap = Core.BuildSnapshot(pid, tilesHash, known);
+                        built.Add((stream, pid, snap));
                     }
                     catch (Exception ex)
                     {
@@ -509,26 +580,89 @@ using System;
                 }
             }
 
-            foreach (var (stream, pid, snap) in snapshots)
+            // Сериализация — уже вне глобального lock: она дорогая и не
+            // требует доступа к живому состоянию.
+            foreach (var (stream, pid, snap) in built)
             {
                 try
                 {
                     var json = Protocol.Serialize(snap) + "\n";
                     var bytes = Encoding.UTF8.GetBytes(json);
-                    lock (SendLock(pid))
+                    Enqueue(new Outbound(pid, stream, bytes, snap.TilesVersion));
+                }
+                catch (Exception ex)
+                {
+                    Report($"snapshot serialize pid={pid}: {ex.Message}");
+                }
+            }
+        }
+
+        private void Enqueue(Outbound item)
+        {
+            lock (_outboxLock)
+            {
+                // Ограниченная очередь: лучше потерять устаревший снапшот,
+                // чем копить память и отставание. Управляющие сообщения
+                // (welcome/error) идут синхронно через SendMsg и сюда не
+                // попадают, поэтому дропать их нельзя.
+                if (_outbox.Count >= MaxOutbox)
+                {
+                    Report($"outbox переполнен — снапшот pid={item.Pid} пропущен");
+                    return;
+                }
+                _outbox.Enqueue(item);
+                Monitor.Pulse(_outboxLock);
+            }
+        }
+
+        private void SendLoop()
+        {
+            while (_running)
+            {
+                Outbound? item = null;
+                lock (_outboxLock)
+                {
+                    while (_running && _outbox.Count == 0)
+                        Monitor.Wait(_outboxLock, 250);
+                    if (!_running) break;
+                    if (_outbox.Count > 0) item = _outbox.Dequeue();
+                }
+                if (item == null) continue;
+
+                try
+                {
+                    lock (SendLock(item.Pid))
                     {
-                        stream.Write(bytes, 0, bytes.Length);
+                        item.Stream.Write(item.Bytes, 0, item.Bytes.Length);
                     }
                     // Версия считается доставленной только после успешной
                     // записи: при сбое следующий тик пошлёт тайлы снова.
                     lock (_lock)
                     {
-                        _lastTilesVersion[pid] = snap.TilesVersion;
+                        _lastTilesVersion[item.Pid] = item.TilesVersion;
                     }
                 }
                 catch (Exception ex)
                 {
-                    Report($"snapshot send pid={pid}: {ex.Message}");
+                    Report($"snapshot send pid={item.Pid}: {ex.Message}");
+                    DropClient(item.Pid);
+                }
+            }
+        }
+
+        /// <summary>Аварийно закрыть клиента (sender обнаружил обрыв).</summary>
+        private void DropClient(int pid)
+        {
+            lock (_lock)
+            {
+                _authenticated[pid] = false;
+                if (_clients.Remove(pid, out var client))
+                {
+                    try { client.Close(); } catch { }
+                }
+                if (_streams.Remove(pid, out var stream))
+                {
+                    try { stream.Dispose(); } catch { }
                 }
             }
         }

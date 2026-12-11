@@ -1,26 +1,23 @@
 using System;
-    using System.Collections.Generic;
-    using System.IO;
-    using System.Linq;
-    using System.Security.Cryptography;
-    using System.Text;
-    using System.Text.Json;
-    using System.Text.Json.Serialization;
-    namespace Aethelgard.Systems
-    {
-    
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
+
+namespace Aethelgard.Systems
+{
+
     /// <summary>
     /// Save/load system — JSON serialization with versioned slots.
     /// Ported from Python core/save.py (SAVE_VERSION = 8).
@@ -35,8 +32,9 @@ using System;
     /// - quests: полный журнал (available/active/completed/turned_in)
     /// - timestamp
     ///
-    /// Атомарная запись через .tmp + File.Replace (как в Python os.replace).
-    /// Save slots: 1-3, stored in "saves/" directory.
+    /// Атомарная запись через .tmp + File.Replace (как в Python os.replace)
+    /// с резервной копией .bak; checksum (SHA-256 без ключа) ловит порчу,
+    /// но не подделку. Save slots: 1-3, stored in Config.DataDir/saves.
     /// </summary>
     public static class SaveSystem
     {
@@ -44,8 +42,7 @@ using System;
         /// <summary>Жёсткий лимит размера сейва: защита от OOM при загрузке.</summary>
         public const int MaxSaveBytes = 16 * 1024 * 1024;
         public static readonly string SaveDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "Aethelgard", "saves");
+            Config.DataDir, "saves");
     
         /// <summary>
         /// Единые опции сериализации. Свойства (а не поля) выбраны осознанно:
@@ -356,19 +353,8 @@ using System;
                 data.Checksum = null;
                 data.Checksum = ComputeChecksum(data);
                 string json = Serialize(data);
-                // Атомарная запись: .tmp + replace
-                string tmp = path + ".tmp";
-                File.WriteAllText(tmp, json);
-                if (File.Exists(path))
-                {
-                    // Бэкап предыдущего сейва: File.Replace с явным backup.
-                    File.Copy(path, path + ".bak", true);
-                    File.Replace(tmp, path, null);
-                }
-                else
-                {
-                    File.Move(tmp, path);
-                }
+                // Атомарная запись + бэкап предыдущего сейва (единый хелпер).
+                AtomicFile.WriteAllText(path, json, keepBackup: true);
                 LastError = null;
                 return true;
             }
@@ -404,7 +390,7 @@ using System;
                 data.Checksum = expected;
             }
 
-            if (!Migrate(data)) return null;
+            if (!Normalize(data)) return null;
             return data;
         }
 
@@ -426,10 +412,15 @@ using System;
         }
 
         /// <summary>
-        /// Явная цепочка миграций. Сейчас формат один (v8), но все поля
-        /// нормализуются, чтобы старые/частичные JSON не давали null.
+        /// Нормализация загруженного сейва: заполняет отсутствующие поля
+        /// дефолтами, клампит числа и поднимает версию до текущей.
+        ///
+        /// Это НЕ полноценная миграция схемы: исторические форматы v1..v7
+        /// в репозитории не зафиксированы, поэтому преобразовывать нечего.
+        /// Если появится сохранённый старый формат — сюда добавляется
+        /// пошаговая ветка `if (data.Version < N) { ...; data.Version = N; }`.
         /// </summary>
-        private static bool Migrate(SaveData data)
+        private static bool Normalize(SaveData data)
         {
             if (data.Version > SaveVersion || data.Version <= 0) return false;
             data.Player ??= new PlayerData();
@@ -486,7 +477,16 @@ using System;
                     // Повреждённый основной файл: пробуем атомарный бэкап.
                     data = TryLoadFile(path + ".bak");
                     if (data != null)
+                    {
                         LastError = $"Save slot {slot}: восстановлен из .bak";
+                        // Возвращаем .bak на место основного файла, иначе
+                        // каждый следующий запуск снова упирается в битый слот.
+                        try { File.Copy(path + ".bak", path, true); }
+                        catch (Exception copyEx)
+                        {
+                            LastError += $" (не удалось перезаписать основной файл: {copyEx.Message})";
+                        }
+                    }
                 }
                 if (data == null)
                 {

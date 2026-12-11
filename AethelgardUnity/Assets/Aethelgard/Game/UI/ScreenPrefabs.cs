@@ -15,7 +15,6 @@ using UnityEngine;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Слой редактируемости UI: раскладка каждого экрана живёт в префабе
     /// «Assets/Aethelgard/Resources/Screens/<Имя>.prefab» (генерируется меню
@@ -36,10 +35,23 @@ using UnityEngine;
     /// </summary>
     public static class ScreenPrefabs
     {
+        /// <summary>
+        /// Временно отключить наложение префабов. Включается генератором
+        /// экранов (Aethelgard → Generate Screen Prefabs).
+        /// </summary>
+        public static bool Suppress { get; set; }
+
+        /// <summary>
+        /// Накладывать сохранённые префабы поверх кода. По умолчанию ВЫКЛ:
+        /// слой префабов перезаписывал бы новую разметку старыми позициями
+        /// и перехватывал клики у кнопок.
+        /// </summary>
+        public static bool ApplyEnabled { get; set; } = false;
+
         /// <summary>Наложить префаб экрана на построенное дерево.</summary>
         public static void Apply(GameObject? built, string screenName)
         {
-            if (built == null) return;
+            if (!ApplyEnabled || Suppress || built == null) return;
             var prefab = Load(screenName);
             if (prefab == null) return;
             // ВАЖНО: прямоугольник корня НЕ переносим — он зависит от канваса,
@@ -60,6 +72,14 @@ using UnityEngine;
         }
         private static readonly Dictionary<string, GameObject?> _prefabCache = new();
 
+        /// <summary>Сбросить кэш префабов (после перегенерации в Editor,
+        /// чтобы текущая сессия не продолжала использовать старые объекты).</summary>
+        public static void InvalidateCache()
+        {
+            _prefabCache.Clear();
+            _overrideCache.Clear();
+        }
+
         // Узлы, управляемые кодом каждый кадр (HP/XP-заливки, маркер игрока
         // на миникарте, лог, содержимое ячеек) — из префаба НЕ переносим,
         // иначе префаб замораживает динамические значения.
@@ -77,6 +97,7 @@ using UnityEngine;
         /// </summary>
         public static bool OverridesText(string screen, string nodeName)
         {
+            if (!ApplyEnabled) return false;
             string key = screen + "/" + nodeName;
             if (_overrideCache.TryGetValue(key, out var cached)) return cached;
             bool result = false;

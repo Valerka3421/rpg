@@ -18,7 +18,6 @@ using System;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Хранилище спрайтов существ и NPC. PNG из Assets/Aethelgard/Sprites/
     /// (если добавлены), иначе процедурная генерация 64×64 в PixelCanvas:
@@ -57,6 +56,18 @@ using System;
             return sp;
         }
 
+        /// <summary>Освобождает нативные текстуры/спрайты (вызывается при
+        /// уничтожении мира, иначе кэш живёт до конца процесса).</summary>
+        public static void ClearCache()
+        {
+            foreach (var sp in SpriteCache.Values)
+                if (sp != null) UnityEngine.Object.Destroy(sp);
+            foreach (var tex in Cache.Values)
+                if (tex != null) UnityEngine.Object.Destroy(tex);
+            SpriteCache.Clear();
+            Cache.Clear();
+        }
+
         private static Sprite ToSprite(Texture2D tex)
         {
             var sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
@@ -67,20 +78,41 @@ using System;
 
         private static Texture2D? LoadPng(string key)
         {
-            // PNG-ассеты: Assets/Aethelgard/Sprites/{key}.png (по желанию),
-            // например Resources path — используем прямую загрузку из StreamingAssets.
-            try
+            // PNG-ассеты: Assets/StreamingAssets/Sprites/{key}.png.
+            // Ключи запросов бывают с префиксом («player_warrior»,
+            // «npc_blacksmith»), а арт лежит плоскими именами
+            // («warrior.png», «blacksmith.png») — пробуем варианты,
+            // иначе персонаж рисовался процедурным «ящиком».
+            foreach (var candidate in PngKeyCandidates(key))
             {
-                string path = Path.Combine(Application.streamingAssetsPath,
-                    "Sprites", key + ".png");
-                if (!File.Exists(path)) return null;
-                var bytes = File.ReadAllBytes(path);
-                var tex = new Texture2D(64, 64, TextureFormat.RGBA32, false);
-                tex.filterMode = FilterMode.Point;
-                tex.LoadImage(bytes);
-                return tex;
+                try
+                {
+                    string path = Path.Combine(Application.streamingAssetsPath,
+                        "Sprites", candidate + ".png");
+                    if (!File.Exists(path)) continue;
+                    var bytes = File.ReadAllBytes(path);
+                    var tex = new Texture2D(64, 64, TextureFormat.RGBA32, false);
+                    tex.filterMode = FilterMode.Point;
+                    tex.LoadImage(bytes);
+                    return tex;
+                }
+                catch { /* следующий кандидат */ }
             }
-            catch { return null; }
+            return null;
+        }
+
+        /// <summary>Варианты имени файла для ключа спрайта: сам ключ,
+        /// без префиксов player_/npc_, плюс default.png как последний шанс.</summary>
+        private static IEnumerable<string> PngKeyCandidates(string key)
+        {
+            if (!string.IsNullOrEmpty(key)) yield return key;
+            foreach (var prefix in new[] { "player_", "npc_", "monster_", "boss_" })
+                if (key.StartsWith(prefix, StringComparison.Ordinal))
+                {
+                    string stripped = key[prefix.Length..];
+                    if (stripped.Length > 0) yield return stripped;
+                }
+            yield return "default";
         }
 
         private static Texture2D Generate(string key, XnaColor baseColor, bool boss)

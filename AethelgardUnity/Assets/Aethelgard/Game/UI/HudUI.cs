@@ -1,31 +1,23 @@
-using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
-    using Aethelgard.Runtime;
+using Aethelgard.Runtime;
     using Aethelgard.Render;
     using Aethelgard.Systems;
     using UnityEngine;
     using UnityEngine.UI;
+    using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
+    using XnaColor = Microsoft.Xna.Framework.Color;
 
     namespace Aethelgard.UI
     {
-
-    using System;
     using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
     using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
+    using Aethelgard.World;
+    using Aethelgard.Entities;
+
     /// <summary>
-    /// HUD — точная компоновка python-final (game_renderer.draw_hud):
-    /// нижняя полоса 170px (9,8,7) с hairline, карточка героя 400px
-    /// (HP 180×18 с пульсацией <30%, MP 180×12, XP 180×10, ATK/DEF),
-    /// лог-панель справа («ЛОГ», строки 20px), хотбар 10 слотов 44px gap 6
-    /// над полосой, миникарта справа сверху (scale 2, рамка).
+    /// HUD «Лунный культ» (макет 03): нижняя полоса 170px — карточка героя,
+    /// журнал с вкладками и вводом чата, кнопки окон в своей колонке.
+    /// Над полосой — панель предметов (10 слотов) и панель способностей
+    /// класса; справа сверху — мини-карта в рамке с шапкой.
     /// </summary>
     public partial class HudUI
     {
@@ -37,6 +29,9 @@ using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
 
         private const int HudH = 170;
         private const int HudTop = 1080 - HudH; // 910
+        private const int Slot = 44, Gap = 6;
+        private const int MaxSlots = 14;
+        private const int MaxSkills = 6;
 
         private Text _plate = null!;
         private (GameObject root, Image fill, Text overlay) _hp;
@@ -46,27 +41,40 @@ using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
         private Text _locName = null!;
         private Text _points = null!;
         private Text _gold = null!;
-        private readonly Text[] _hotbar = new Text[14];
-        private readonly Image[] _hotbarFill = new Image[14];
-        private readonly Image?[] _hotbarIcon = new Image?[14];
+        private readonly Text[] _hotbar = new Text[MaxSlots];
+        private readonly Image[] _hotbarFill = new Image[MaxSlots];
+        private readonly Image?[] _hotbarIcon = new Image?[MaxSlots];
+        private readonly Image[] _hotbarFrame = new Image[MaxSlots];
+        private readonly Text[] _skillName = new Text[MaxSkills];
+        private readonly Text[] _skillCd = new Text[MaxSkills];
+        private readonly Image[] _skillFill = new Image[MaxSkills];
+        private readonly Image[] _skillFrame = new Image[MaxSkills];
+        private readonly Image[] _tabFill = new Image[5];
+        private readonly Text[] _tabText = new Text[5];
         private readonly Button[] _toolbar = new Button[6];
         private Text _log = null!;
+        private GameObject _inputRow = null!;
+        private Text _input = null!;
         private RawImage _minimap = null!;
         private Texture2D? _miniTex;
         private RectTransform _playerDot = null!;
-        private Text _clock = null!;   // «HH:MM» из Config.TimeOfDay
-        private Text _weather = null!; // «День/Ночь · Дождь/Туман» мелким шрифтом
+        private Text _clock = null!;
+        private Text _weather = null!;
+        private Text _miniFoot = null!;
+        private GameObject _clockPanel = null!;
+        private Color32[]? _miniColors;                 // без аллокации в кадре
+        private readonly HashSet<(int, int)> _miniNpcs = new();
+        private readonly HashSet<(int, int)> _miniMobs = new();
 
-        // История сообщений (порт лога python; Core даёт только ShowMessage)
-        private readonly List<string> _history = new();
-        private string _lastSeen = "";
+        private static readonly string[] TabNames = { "Всё", "Бой", "Предметы", "Общение", "Опыт" };
+        private string? _assignSkill;      // способность, выбранная для назначения на панель
+        private int _logCount = -1, _logTab = -1;
+        private string _lastLogText = "";
         private float _pulse;
 
         public HudUI(UIManager ui)
         {
-            _ui = ui;
-            _t = ui.Theme;
-            _game = ui.Game;
+            _ui = ui; _t = ui.Theme; _game = ui.Game;
         }
 
         public void Build()
@@ -75,115 +83,214 @@ using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
             Root = UiKit.Attach(go, _ui.Root);
             Root.gameObject.SetActive(false);
 
-            // ── Полоса HUD снизу: BG_HUD (9,8,7) + hairline PANEL_BORDER_DARK ──
             UiKit.Solid(Root, 0, HudTop, 1920, HudH, _t.BgHud, "HudBg");
-            UiKit.Solid(Root, 0, HudTop - 1, 1920, 1, _t.PanelBorderDark, "HudEdge");
+            UiKit.Solid(Root, 0, HudTop, 1920, 2, _t.PanelBorder, "HudEdge");
 
-            // ── Карточка героя: T.panel((8, y0+4, 400, h)) ──
-            var hero = UiKit.Panel(Root, 8, HudTop + 4, 400, HudH - 8, _t, "HeroCard");
+            BuildHeroCard();
+            BuildJournal();
+            BuildToolbar();
+            BuildHotbar();
+            BuildSkillBar();
+            BuildMinimap();
+            BuildClock();
+        }
+
+        // ── Карточка героя (слева) ──
+        private void BuildHeroCard()
+        {
+            var hero = UiKit.Panel(Root, 8, HudTop + 10, 416, HudH - 20, _t, "HeroCard");
             var ht = hero.transform;
-            _hp = UiKit.Bar(ht, 30, 20, 180, 18, _t, _t.Hp);
-            _mp = UiKit.Bar(ht, 30, 44, 180, 12, _t, _t.ManaPy);
-            _xp = UiKit.Bar(ht, 30, 62, 180, 10, _t, _t.Xp);
-            _plate = UiKit.Label(ht, 220, 18, 170, 40, "", _t.SmallSize, _t.TitleLight, _t,
+            UiKit.Label(ht, 20, 10, 376, 24, "ГЕРОЙ", _t.SmallSize, _t.Title, _t,
+                TextAnchor.MiddleLeft, "HeroTitle");
+            _plate = UiKit.Label(ht, 20, 38, 220, 44, "", _t.BodySize, _t.Text, _t,
                 TextAnchor.UpperLeft, "Plate");
-            _atkDef = UiKit.Label(ht, 220, 44, 170, 22, "", _t.TinySize, _t.TextDim, _t,
-                TextAnchor.UpperLeft, "AtkDef");
-            _gold = UiKit.Label(ht, 220, 62, 170, 22, "", _t.SmallSize, _t.Gold, _t,
-                TextAnchor.UpperLeft, "Gold");
-            _points = UiKit.Label(ht, 30, 78, 180, 22, "", _t.TinySize, _t.TextDim, _t,
+            _gold = UiKit.Label(ht, 250, 38, 146, 24, "", _t.BodySize, _t.Gold, _t,
+                TextAnchor.UpperRight, "Gold");
+            _atkDef = UiKit.Label(ht, 250, 64, 146, 20, "", _t.SmallSize, _t.TextDim, _t,
+                TextAnchor.UpperRight, "AtkDef");
+            _hp = UiKit.Bar(ht, 20, 88, 376, 20, _t, _t.Hp);
+            _mp = UiKit.Bar(ht, 20, 112, 376, 14, _t, _t.ManaPy);
+            _xp = UiKit.Bar(ht, 20, 130, 376, 8, _t, _t.Xp);
+            _points = UiKit.Label(ht, 20, 140, 250, 18, "", _t.SmallSize, _t.Heal, _t,
                 TextAnchor.UpperLeft, "Points");
-            _locName = UiKit.Label(ht, 30, 100, 340, 22, "", _t.TinySize, _t.TextMuted, _t,
-                TextAnchor.UpperLeft, "Location");
+            _locName = UiKit.Label(ht, 270, 140, 126, 18, "", _t.SmallSize, _t.TextDim, _t,
+                TextAnchor.UpperRight, "Location");
+        }
 
-            // ── Лог-панель: T.panel((416, y0+4, SCREEN_W-424, h)) ──
-            var logPanel = UiKit.Panel(Root, 416, HudTop + 4, 1920 - 424, HudH - 8, _t, "LogPanel");
-            var lt = logPanel.transform;
-            UiKit.Label(lt, 10, 6, 100, 16, "ЛОГ", _t.TinySize, _t.TextMuted, _t,
-                TextAnchor.UpperLeft, "LogCaption");
-            UiKit.Separator(lt, 10, 24, 1920 - 444, _t);
-            _log = UiKit.Label(lt, 10, 30, 1920 - 444, HudH - 44, "", _t.SmallSize, _t.ColText, _t,
-                TextAnchor.UpperLeft, "LogText");
-
-            // ── Хотбар: 10 слотов 44px gap 6 (база, QuickbarSlots) + 4
-            // докупаемых у старейшины (QuickbarExtra, скрыты до покупки) ──
-            const int slot = 44, gap = 6;
-            const int maxSlots = 14;
-            int totalW = maxSlots * slot + (maxSlots - 1) * gap;
-            int hx = (1920 - totalW) / 2;
-            int hy = HudTop - 52;
-            var hotbarBg = UiKit.Node("Hotbar", null);
-            UiKit.Place(hotbarBg, Root, hx - 6, hy - 6, totalW + 12, slot + 12);
-            UiKit.Img(hotbarBg, _t.HotbarContainer);
-            UiKit.Frame((RectTransform)hotbarBg.transform, _t.HotbarBorder, 1);
-            for (int i = 0; i < maxSlots; i++)
-            {
-                var s = UiKit.Slot(hotbarBg.transform, 6 + i * (slot + gap), 6, slot, _t, "Hotbar" + i);
-                UiKit.Frame((RectTransform)s.transform, _t.HotbarBorder, 1);
-                // Иконка 32×32 по центру слота 44 (отступ 6); цифра остаётся
-                // фолбэком пустого слота.
-                _hotbarIcon[i] = ItemIcons.Attach(s.transform, null, 6, 6, slot - 12, slot - 12,
-                    "HotbarIcon" + i);
-                var txt = UiKit.Label(s.transform, 0, 0, slot, slot, "", _t.TinySize,
-                    _t.Gold, _t, TextAnchor.MiddleCenter, "Item");
-                _hotbar[i] = txt;
-                _hotbarFill[i] = s.GetComponent<Image>();
-                if (i >= 10) s.SetActive(false); // докупленные — скрыты
-            }
-
-            // ── Кнопки интерфейса в полосе HUD (реальные биндинги Core) ──
-            string[] names = { "Инв (I)", "Навыки (N)", "Крафт (K)", "Статы (C)", "Карта (M)", "Пауза (Esc)" };
-            var keys = new XnaKeys?[]
-            {
-                Microsoft.Xna.Framework.Input.Keys.I,
-                Microsoft.Xna.Framework.Input.Keys.N,
-                Microsoft.Xna.Framework.Input.Keys.K,
-                Microsoft.Xna.Framework.Input.Keys.C,
-                Microsoft.Xna.Framework.Input.Keys.M,
-                Microsoft.Xna.Framework.Input.Keys.Escape,
-            };
-            for (int i = 0; i < names.Length; i++)
+        // ── Журнал с вкладками + строка чата ──
+        private void BuildJournal()
+        {
+            var log = UiKit.Panel(Root, 432, HudTop + 10, 1196, HudH - 20, _t, "LogPanel");
+            var lt = log.transform;
+            UiKit.Label(lt, 14, 6, 110, 24, "ЖУРНАЛ", _t.SmallSize, _t.Title, _t,
+                TextAnchor.MiddleLeft, "LogTitle");
+            for (int i = 0; i < TabNames.Length; i++)
             {
                 int idx = i;
-                var btn = UiKit.WidgetButton(Root, 1570 + (i % 2) * 172, HudTop + 8 + (i / 2) * 54,
-                    164, 48, names[i], _t.TinySize, _t);
+                var tab = UiKit.Node("ChatTab" + i, null);
+                UiKit.Place(tab, lt, 120 + i * 96, 6, 90, 24);
+                _tabFill[i] = UiKit.Img(tab, _t.SlotFill);
+                _tabText[i] = UiKit.Label(tab.transform, 0, 0, 90, 24, TabNames[i],
+                    _t.TinySize + 1, _t.TextDim, _t, TextAnchor.MiddleCenter, "T");
+                var b = tab.AddComponent<Button>();
+                b.targetGraphic = _tabFill[i];
+                b.onClick.AddListener(() => { _game.SetChatTab(idx); _logCount = -1; });
+            }
+            UiKit.Label(lt, 560, 6, 622, 24, "Y — написать · PgUp/PgDn — прокрутка", _t.TinySize + 1,
+                _t.TextMuted, _t, TextAnchor.MiddleRight, "LogHint");
+            _log = UiKit.Label(lt, 14, 36, 1168, 84, "", _t.SmallSize, _t.Text, _t,
+                TextAnchor.LowerLeft, "LogText");
+            _log.verticalOverflow = VerticalWrapMode.Truncate;
+
+            _inputRow = UiKit.Node("ChatInput", null);
+            UiKit.Place(_inputRow, lt, 14, 122, 1168, 24);
+            UiKit.Img(_inputRow, _t.SlotFill);
+            UiKit.Frame((RectTransform)_inputRow.transform, _t.BtnSelBorder, 1);
+            _input = UiKit.Label(_inputRow.transform, 8, 0, 1152, 24, "", _t.SmallSize,
+                _t.TitleLight, _t, TextAnchor.MiddleLeft, "In");
+            _inputRow.SetActive(false);
+        }
+
+        // ── Кнопки окон: своя колонка справа, журнал её не перекрывает ──
+        private void BuildToolbar()
+        {
+            (string Name, string Key, XnaKeys K)[] items =
+            {
+                ("Инвентарь", "I", XnaKeys.I), ("Навыки", "N", XnaKeys.N),
+                ("Крафт", "K", XnaKeys.K), ("Статы", "C", XnaKeys.C),
+                ("Карта", "M", XnaKeys.M), ("Пауза", "Esc", XnaKeys.Escape),
+            };
+            for (int i = 0; i < items.Length; i++)
+            {
+                int idx = i;
+                int x = 1640 + (i % 2) * 138, y = HudTop + 10 + (i / 2) * 52;
+                var btn = UiKit.WidgetButton(Root, x, y, 134, 46, items[i].Name,
+                    _t.TinySize + 2, _t);
+                var k = items[i].K;
                 btn.onClick.AddListener(() =>
-                {
-                    if (keys[idx] is { } k)
-                        _game.HandleInput(Pressed(k), InputState.PrevKeys, Time.deltaTime);
-                });
+                    _game.HandleInput(Pressed(k), InputState.PrevKeys, Time.deltaTime));
+                var cap = UiKit.Keycap(btn.transform, 100, 12, 32, 22, items[i].Key,
+                    _t.TinySize + 1, _t);
+                cap.GetComponent<Image>().raycastTarget = false;
+                var lbl = btn.GetComponentInChildren<Text>();
+                lbl.alignment = TextAnchor.MiddleCenter;
+                lbl.rectTransform.anchoredPosition = new Vector2(-16, 0);
                 _toolbar[i] = btn;
             }
+        }
 
-            // ── Миникарта справа сверху (margin 8, scale 2) ──
-            var miniFrame = UiKit.Node("Minimap", null);
-            UiKit.Place(miniFrame, Root, 1920 - 8 - 96, 8, 96, 72);
-            UiKit.Img(miniFrame, _t.MiniFrame);
-            UiKit.Frame((RectTransform)miniFrame.transform, _t.MiniFrameBorder, 1);
-            var rawGo = UiKit.Node("MiniMap", miniFrame.transform);
-            UiKit.Place(rawGo, miniFrame.transform, 4, 4, 88, 64);
-            _minimap = rawGo.AddComponent<RawImage>();
+        // ── Панель предметов (хотбар) ──
+        private void BuildHotbar()
+        {
+            int totalW = MaxSlots * Slot + (MaxSlots - 1) * Gap;
+            int hx = (1920 - totalW) / 2 - 170;
+            int hy = HudTop - 52;
+            var bg = UiKit.Node("Hotbar", null);
+            UiKit.Place(bg, Root, hx - 6, hy - 6, totalW + 12, Slot + 12);
+            UiKit.Img(bg, _t.HotbarContainer);
+            UiKit.Frame((RectTransform)bg.transform, _t.HotbarBorder, 1);
+            for (int i = 0; i < MaxSlots; i++)
+            {
+                int idx = i;
+                var s = UiKit.Slot(bg.transform, 6 + i * (Slot + Gap), 6, Slot, _t, "Hotbar" + i);
+                _hotbarFill[i] = s.GetComponent<Image>();
+                var frame = s.transform.Find("Frame");
+                _hotbarFrame[i] = frame.GetChild(0).GetComponent<Image>();
+                _hotbarIcon[i] = ItemIcons.Attach(s.transform, null, 6, 6, Slot - 12, Slot - 12,
+                    "HotbarIcon" + i);
+                _hotbar[i] = UiKit.Label(s.transform, 0, 0, Slot, Slot, $"{(i + 1) % 10}",
+                    _t.SmallSize, _t.TextMuted, _t, TextAnchor.MiddleCenter, "Item");
+                UiKit.Label(s.transform, 2, Slot - 14, 12, 12, $"{(i + 1) % 10}", _t.TinySize,
+                    _t.TextDim, _t, TextAnchor.UpperLeft, "Num").raycastTarget = false;
+                var btn = s.AddComponent<Button>();
+                btn.targetGraphic = _hotbarFill[i];
+                btn.onClick.AddListener(() => OnHotbarClick(idx));
+            }
+        }
+
+        // ── Панель способностей класса (справа от хотбара) ──
+        private void BuildSkillBar()
+        {
+            int totalW = MaxSlots * Slot + (MaxSlots - 1) * Gap;
+            int sx = (1920 - totalW) / 2 - 170 + totalW + 18;
+            int hy = HudTop - 52;
+            int w = MaxSkills * Slot + (MaxSkills - 1) * Gap;
+            var bg = UiKit.Node("SkillBar", null);
+            UiKit.Place(bg, Root, sx - 6, hy - 6, w + 12, Slot + 12);
+            UiKit.Img(bg, _t.SkillsContainer);
+            UiKit.Frame((RectTransform)bg.transform, _t.SkillsBorder, 1);
+            for (int i = 0; i < MaxSkills; i++)
+            {
+                int idx = i;
+                var s = UiKit.Slot(bg.transform, 6 + i * (Slot + Gap), 6, Slot, _t, "Skill" + i);
+                s.GetComponent<Image>().color = _t.SkillsReady;
+                var frame = s.transform.Find("Frame");
+                _skillFrame[i] = frame.GetChild(0).GetComponent<Image>();
+                _skillFrame[i].color = _t.SkillsReadyBorder;
+                _skillName[i] = UiKit.Label(s.transform, 2, 4, Slot - 4, Slot - 18, "",
+                    _t.TinySize, _t.Text, _t, TextAnchor.MiddleCenter, "Name");
+                _skillCd[i] = UiKit.Label(s.transform, 0, Slot - 18, Slot, 16, "",
+                    _t.TinySize, _t.CooldownText, _t, TextAnchor.MiddleCenter, "Cd");
+                // Затемнение кулдауна — нижняя плашка поверх слота
+                var cd = UiKit.Node("CdShade", null);
+                UiKit.Place(cd, s.transform, 1, 1, Slot - 2, Slot - 2);
+                _skillFill[i] = UiKit.Img(cd, new Color(0, 0, 0, 0f));
+                _skillFill[i].raycastTarget = false;
+                cd.transform.SetSiblingIndex(1);
+                var btn = s.AddComponent<Button>();
+                btn.onClick.AddListener(() => OnSkillClick(idx));
+                s.SetActive(false);
+            }
+        }
+
+        // ── Мини-карта: рамка, шапка «КАРТА», поле, подпись локации ──
+        private void BuildMinimap()
+        {
+            const int W = 260, H = 268;
+            var frame = UiKit.Node("Minimap", null);
+            UiKit.Place(frame, Root, 1920 - 12 - W, 12, W, H);
+            UiKit.Img(frame, _t.Panel);
+            UiKit.Frame((RectTransform)frame.transform, _t.PanelBorderDark, 2);
+            UiKit.Frame((RectTransform)frame.transform, _t.PanelBorder, 1, 2);
+            UiKit.Solid(frame.transform, 2, 2, W - 4, 34, _t.PanelHeader, "MiniHead");
+            UiKit.Label(frame.transform, 16, 2, W - 32, 34, "КАРТА", 30, _t.Title, _t,
+                TextAnchor.MiddleLeft, "MiniTitle");
+            var field = UiKit.Node("MiniField", null);
+            UiKit.Place(field, frame.transform, 12, 44, W - 24, H - 44 - 36);
+            var bg = UiKit.Img(field, _t.MiniBg);
+            bg.raycastTarget = false;
+            var rawGo = UiKit.Node("MiniMap", null);
+            UiKit.Place(rawGo, frame.transform, 12, 44, W - 24, H - 44 - 36);
+            _minimap = rawGo.AddComponent<RawImage>(); // Graphic один на узел
             _minimap.raycastTarget = false;
-            _playerDot = UiKit.Solid(miniFrame.transform, 0, 0, 4, 4, Color.white, "PlayerDot").rectTransform;
+            var dotGo = UiKit.Node("PlayerDot", null);
+            UiKit.Place(dotGo, frame.transform, 0, 0, 6, 6);
+            _playerDot = (RectTransform)dotGo.transform;
+            var dot = UiKit.Img(dotGo, new Color(1f, 0.95f, 0.4f));
+            dot.raycastTarget = false;
+            UiKit.Solid(frame.transform, 2, H - 34, W - 4, 32, _t.PanelHeader, "MiniFootBg");
+            _miniFoot = UiKit.Label(frame.transform, 12, H - 34, W - 24, 32, "", _t.SmallSize,
+                _t.TextDim, _t, TextAnchor.MiddleLeft, "MiniFoot");
 
-            // ── FPS-счётчик слева сверху (настройка «FPS» в меню) ──
-            var fps = UiKit.Label(Root, 8, 8, 120, 22, "", _t.SmallSize,
-                _t.Text, _t, TextAnchor.UpperLeft, "Fps");
+            var fps = UiKit.Label(Root, 214, 18, 120, 22, "", _t.SmallSize, _t.Text, _t,
+                TextAnchor.UpperLeft, "Fps");
+            fps.gameObject.AddComponent<Shadow>().effectColor = new Color(0, 0, 0, 0.8f);
             fps.gameObject.AddComponent<FpsCounter>();
-
-            // ── Часы и погода слева сверху (под FPS): «HH:MM» и подпись
-            //    «День/Ночь · Дождь/Туман» (Config.ClockString/WeatherString) ──
-            _clock = UiKit.Label(Root, 8, 34, 120, 22, "09:00", _t.SmallSize,
-                _t.Text, _t, TextAnchor.UpperLeft, "Clock");
-            _weather = UiKit.Label(Root, 8, 56, 220, 20, "День", _t.TinySize,
-                _t.TextDim, _t, TextAnchor.UpperLeft, "Weather");
-
-            // Видимость по настройкам (переключаются в «Настройки» меню)
-            miniFrame.SetActive(_game.Settings.ShowMinimap);
+            frame.SetActive(_game.Settings.ShowMinimap);
             fps.gameObject.SetActive(_game.Settings.ShowFps);
         }
 
-        /// <summary>Обновить видимость миникарты/FPS после смены настроек.</summary>
+        // ── Часы и погода: плашка слева сверху, читаемая поверх мира ──
+        private void BuildClock()
+        {
+            _clockPanel = UiKit.Panel(Root, 12, 12, 190, 72, _t, "ClockPanel");
+            var ct = _clockPanel.transform;
+            _clock = UiKit.Label(ct, 14, 8, 162, 28, "09:00", _t.H2Size, _t.Text, _t,
+                TextAnchor.UpperLeft, "Clock");
+            _weather = UiKit.Label(ct, 14, 40, 162, 22, "День · Ясно", _t.SmallSize,
+                _t.TextDim, _t, TextAnchor.UpperLeft, "Weather");
+        }
+
         public void ApplySettingsVisibility()
         {
             var mini = Root.Find("Minimap");
@@ -193,7 +300,6 @@ using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
         }
     }
 
-    /// <summary>Счётчик FPS (простое усреднение за полсекунды).</summary>
     public class FpsCounter : MonoBehaviour
     {
         private Text _txt = null!;
@@ -215,11 +321,34 @@ using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
         }
     }
 
-    // Продолжение HudUI после вставленного счётчика FPS
     public partial class HudUI
     {
         private static Microsoft.Xna.Framework.Input.KeyboardState Pressed(XnaKeys k) =>
             new(new[] { k });
+
+        /// <summary>Покрасить все 4 полосы рамки слота.</summary>
+        private static void TintFrame(Image firstBar, Color c)
+        {
+            var frame = firstBar.transform.parent;
+            for (int i = 0; i < frame.childCount; i++)
+                if (frame.GetChild(i).GetComponent<Image>() is { } img) img.color = c;
+        }
+
+        private void Start()
+        {
+            // Подписи слотов хотбара: количество — в правом нижнем углу
+            foreach (var t in _hotbar)
+                if (t != null)
+                {
+                    t.alignment = TextAnchor.LowerRight;
+                    t.rectTransform.anchoredPosition = new Vector2(-3, 3);
+                    t.rectTransform.sizeDelta = new Vector2(Slot - 6, Slot - 6);
+                }
+            // Точка игрока — в центре поля мини-карты
+            // поле карты: (12,44) 236×188; центр поля → координаты рамки
+            _playerDot.anchoredPosition = new Vector2(12 + 236 / 2f - 130,
+                268 / 2f - (44 + 188 / 2f));
+        }
 
         public void Draw()
         {
@@ -227,111 +356,237 @@ using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
             if (p == null) return;
             _pulse += Time.deltaTime;
 
-            string loc = _game.WorldMode == "dungeon" ? $"Подземелье d{_game.Depth}" : "Поверхность";
-            // Титул — второй строкой плашки (если earned): «Класс\n«Титул»\nУр. N»
-            string titleLine = string.IsNullOrEmpty(p.Title) ? "" : $"\n«{p.Title}»";
-            _plate.text = $"{p.ClassName}{titleLine}\nУр. {p.Level}";
+            string loc = _game.WorldMode == "dungeon"
+                ? $"Подземелье, этаж {_game.Depth}"
+                : Locations.All.TryGetValue(_game.CurrentLocation, out var ld)
+                    ? ld.Name : "Поверхность";
+            _plate.text = $"{p.ClassName} · ур. {p.Level}";
             _locName.text = loc;
+            _miniFoot.text = $"{loc} · день {_game.DaysPlayed}";
 
             float hpFrac = p.MaxHp > 0 ? (float)p.Hp / p.MaxHp : 0f;
             _hp.fill.rectTransform.anchorMax = new Vector2(hpFrac, 1f);
-            // Пульсация HP <30% между HP и HP_CRIT (синус 800 мс)
-            if (hpFrac < 0.3f)
-                _hp.fill.color = Color.Lerp(_t.Hp, _t.HpCrit,
-                    0.5f + 0.5f * Mathf.Sin(_pulse * (2f * Mathf.PI / 0.8f)));
-            else
-                _hp.fill.color = _t.Hp;
-            _hp.overlay.text = $"{p.Hp}/{p.MaxHp}";
+            _hp.fill.color = hpFrac < 0.3f
+                ? Color.Lerp(_t.Hp, _t.HpCrit,
+                    0.5f + 0.5f * Mathf.Sin(_pulse * (2f * Mathf.PI / 0.8f)))
+                : _t.Hp;
+            _hp.overlay.text = $"HP  {p.Hp} / {p.MaxHp}";
             float mpFrac = p.MaxMana > 0 ? (float)p.Mana / p.MaxMana : 0f;
             _mp.fill.rectTransform.anchorMax = new Vector2(mpFrac, 1f);
-            _mp.overlay.text = $"{p.Mana}/{p.MaxMana}";
+            _mp.overlay.text = $"MP  {p.Mana} / {p.MaxMana}";
             float xpFrac = p.XpNext > 0 ? (float)p.Xp / p.XpNext : 0f;
             _xp.fill.rectTransform.anchorMax = new Vector2(xpFrac, 1f);
-            _xp.overlay.text = "";
 
             _atkDef.text = $"ATK {p.Atk} · DEF {p.Df}";
             _gold.text = $"◆ {p.Gold}";
             _points.text = p.FreePoints > 0 || p.SkillPoints > 0
                 ? $"Очки: {p.FreePoints} · Навыки: {p.SkillPoints}" : "";
 
-            for (int i = 0; i < _hotbar.Length && i < p.Quickbar.Length; i++)
+            DrawHotbar(p);
+            DrawSkills(p);
+            DrawJournal();
+            DrawMinimap(p);
+
+            if (_clockPanel != null)
             {
-                // Слоты хотбара: база 10 + докупленные (QuickbarExtra) видны,
-                // остальное скрыто. Иконка — с рамкой аффиксной редкости.
+                _clock.text = Config.ClockString();
+                _weather.text = Config.Weather == Weather.Clear
+                    ? Config.WeatherString() + " · Ясно"
+                    : Config.WeatherString();
+            }
+        }
+
+        private void DrawHotbar(Player p)
+        {
+            for (int i = 0; i < MaxSlots && i < p.Quickbar.Length; i++)
+            {
                 bool visible = i < p.HotbarSlots;
                 var slotGo = _hotbar[i].transform.parent.gameObject;
-                if (slotGo != null) slotGo.SetActive(visible);
+                if (slotGo.activeSelf != visible) slotGo.SetActive(visible);
                 if (!visible) continue;
                 var key = p.Quickbar[i];
-                if (key != null && ItemData.Get(ItemData.ParseItemKey(key).Base) != null)
+                var icon = _hotbarIcon[i];
+                if (string.IsNullOrEmpty(key))
                 {
-                    _hotbar[i].text = ""; // иконка вместо названия
-                    if (_hotbarIcon[i] is { } icon)
+                    _hotbar[i].text = "";
+                    if (icon != null) icon.enabled = false;
+                    TintFrame(_hotbarFrame[i], _t.HotbarBorder);
+                    continue;
+                }
+                if (key.StartsWith(GameController.SkillSlotPrefix, System.StringComparison.Ordinal))
+                {
+                    _hotbar[i].text = "✦";
+                    if (icon != null) icon.enabled = false;
+                    TintFrame(_hotbarFrame[i], _t.SkillsReadyBorder);
+                    continue;
+                }
+                if (ItemData.Get(ItemData.ParseItemKey(key).Base) != null)
+                {
+                    int count = p.Inventory.GetValueOrDefault(key);
+                    _hotbar[i].text = count > 1 ? $"x{count}" : "";
+                    if (icon != null)
                     {
                         icon.enabled = true;
                         icon.sprite = ItemIcons.Get(key, 32, ItemData.AffixRarityOf(key));
                     }
-                }
-                else
-                {
-                    _hotbar[i].text = $"{i + 1}";
-                    if (_hotbarIcon[i] is { } icon) icon.enabled = false;
+                    TintFrame(_hotbarFrame[i], _t.HotbarBorder);
                 }
             }
-
-            // Часы + погода (день/ночь и погода текут в GameController.Update)
-            _clock.text = Config.ClockString();
-            _weather.text = Config.WeatherString();
-
-            DrawLog();
-            DrawMinimap(p);
         }
 
-        /// <summary>Лог: копим последние сообщения из ShowMessage, как в python.
-        /// История сбрасывается при новом забеге (иначе лог тянулся между
-        /// рестартами и загрузками).</summary>
-        private void DrawLog()
+        private void DrawSkills(Player p)
         {
-            if (_game.RunStart != _logRunStart)
+            var skills = p.ActiveSkills();
+            // Классам без активных способностей пустую панель не показываем
+            _skillName[0].transform.parent.parent.gameObject
+                .SetActive(skills != null && skills.Count > 0);
+            for (int i = 0; i < MaxSkills; i++)
             {
-                _logRunStart = _game.RunStart;
-                _history.Clear();
-                _lastSeen = "";
+                var slotGo = _skillName[i].transform.parent.gameObject;
+                if (skills == null || i >= skills.Count) { slotGo.SetActive(false); continue; }
+                slotGo.SetActive(true);
+                var s = skills[i];
+                float cd = p.ActiveSkillCd.TryGetValue(s.Key, out var v) ? v : 0f;
+                bool ready = cd <= 0f && p.Mana >= s.Mana;
+                bool picked = _assignSkill == s.Key;
+                _skillName[i].text = ShortName(s.Name);
+                _skillCd[i].text = cd > 0f ? $"{cd:0.0}" : $"F{i + 1}";
+                _skillFill[i].color = cd > 0f
+                    ? _t.CooldownOverlay : p.Mana < s.Mana
+                        ? new Color(0.2f, 0.3f, 0.6f, 0.45f) : new Color(0, 0, 0, 0f);
+                _skillFrame[i].color = picked ? _t.HexSelRing
+                    : ready ? _t.SkillsReadyBorder : _t.PanelBorderDark;
             }
-            var msg = _game.LastMessage;
-            if (msg != null && msg != _lastSeen && _game.MessageTimer > 0)
-            {
-                _lastSeen = msg;
-                _history.Add(msg);
-                if (_history.Count > 7) _history.RemoveAt(0);
-            }
-            _log.text = string.Join("\n", _history);
         }
-        private DateTime _logRunStart;
+
+        private static string ShortName(string name)
+        {
+            string[] parts = name.Split(' ');
+            return parts.Length > 1 ? parts[0] + "\n" + string.Join(" ", parts, 1, parts.Length - 1)
+                : name;
+        }
+
+        /// <summary>Клик по способности: первая — выбор для назначения, повторная — применение.</summary>
+        private void OnSkillClick(int idx)
+        {
+            var skills = _game.Player?.ActiveSkills();
+            if (skills == null || idx >= skills.Count) return;
+            string key = skills[idx].Key;
+            if (_assignSkill == key)
+            {
+                _assignSkill = null;
+                _game.CastSkillByKey(key);
+            }
+            else
+            {
+                _assignSkill = key;
+                _game.ShowMessage($"{skills[idx].Name}: выберите слот панели предметов");
+            }
+        }
+
+        private void OnHotbarClick(int idx)
+        {
+            var p = _game.Player;
+            if (p == null) return;
+            if (_assignSkill != null)
+            {
+                p.AssignQuickbar(idx, GameController.SkillSlotPrefix + _assignSkill);
+                _game.ShowMessage($"Способность назначена на слот {(idx + 1) % 10}");
+                _assignSkill = null;
+                return;
+            }
+            var key = p.Quickbar[idx];
+            if (string.IsNullOrEmpty(key)) return;
+            if (key.StartsWith(GameController.SkillSlotPrefix, System.StringComparison.Ordinal))
+                _game.CastSkillByKey(key[GameController.SkillSlotPrefix.Length..]);
+            else if (p.UseItem(key, _game.CurrentMap))
+            {
+                _game.ShowMessage($"Использовано: {ItemData.DisplayName(key)}");
+                if (key.StartsWith("potion")) _game.PotionsUsed++;
+            }
+        }
+
+        /// <summary>Журнал: последние строки выбранной вкладки + строка ввода чата.</summary>
+        private void DrawJournal()
+        {
+            // For()/All возвращают список напрямую — без копии каждый кадр
+            int tab = _game.ChatViewTab;
+            var list = tab switch
+            {
+                1 => _game.Chat.For(GameChat.Tab.Combat),
+                2 => _game.Chat.For(GameChat.Tab.Items),
+                3 => _game.Chat.For(GameChat.Tab.Social),
+                4 => _game.Chat.For(GameChat.Tab.Xp),
+                _ => _game.Chat.All,
+            };
+            int total = _game.Chat.All.Count;
+            if (total != _logCount || tab != _logTab || _game.ChatScroll != 0)
+            {
+                _logCount = total; _logTab = tab; _game.ChatScroll = 0;
+                var sb = new System.Text.StringBuilder();
+                int skip = Mathf.Max(0, list.Count - 4); // 4 строки по высоте
+                for (int i = skip; i < list.Count; i++)
+                {
+                    string line = list[i].Text;
+                    if (line.Length > 76) line = line[..75] + "…";
+                    sb.Append("<color=#").Append(ColorUtility.ToHtmlStringRGB(list[i].Color.U()))
+                      .Append(">▸ ").Append(line).Append("</color>");
+                    if (i < list.Count - 1) sb.Append('\n');
+                }
+                _lastLogText = sb.ToString();
+                _log.text = _lastLogText;
+            }
+            for (int i = 0; i < TabNames.Length; i++)
+            {
+                bool on = i == tab;
+                _tabFill[i].color = on ? _t.BtnSelTop : _t.SlotFill;
+                _tabText[i].color = on ? _t.BtnSelText : _t.TextDim;
+            }
+            bool input = _game.ChatInputOpen;
+            if (_inputRow.activeSelf != input) _inputRow.SetActive(input);
+            if (input) _input.text = "> " + _game.ChatLogInput + "_";
+        }
 
         private void DrawMinimap(Player p)
         {
-            const int w = 44, h = 32; // 2px на тайл в поле 88×64
+            const int w = 48, h = 34, px = 5;
             if (_miniTex == null)
             {
-                _miniTex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+                _miniTex = new Texture2D(w * px, h * px, TextureFormat.RGBA32, false);
                 _miniTex.filterMode = FilterMode.Point;
                 _minimap.texture = _miniTex;
             }
             var map = _game.CurrentMap;
             if (map == null) return;
-            bool overworld = _game.WorldMode != "dungeon";
-            var colors = new Color32[w * h];
-            int pxx = p.X - w / 2, pyy = p.Y - h / 2;
+            if (_miniColors == null || _miniColors.Length != w * px * h * px)
+                _miniColors = new Color32[w * px * h * px];
+            var colors = _miniColors;
+            var dim = new Color32(20, 18, 31, 255);
+            int ox = p.X - w / 2, oy = p.Y - h / 2;
+            _miniNpcs.Clear(); _miniMobs.Clear();
+            foreach (var n in _game.AllNpcs()) _miniNpcs.Add((n.X, n.Y));
+            foreach (var m in map.Monsters) if (m.Alive && !m.IsNpc) _miniMobs.Add((m.X, m.Y));
             for (int y = 0; y < h; y++)
                 for (int x = 0; x < w; x++)
-                    colors[(h - 1 - y) * w + x] =
-                        MapPalette.TileColor(map, pxx + x, pyy + y, overworld);
+                {
+                    int mx = ox + x, my = oy + y;
+                    Color32 c = dim;
+                    if (mx >= 0 && my >= 0 && mx < map.W && my < map.H && map.IsExplored(mx, my))
+                    {
+                        c = MapPalette.TileColor(map, mx, my, _game.WorldMode != "dungeon");
+                        if (_miniMobs.Contains((mx, my))) c = MapPalette.Monster;
+                        else if (_miniNpcs.Contains((mx, my))) c = MapPalette.Npc;
+                        else if (map.Transitions.ContainsKey((mx, my))) c = MapPalette.Stairs;
+                    }
+                    int row0 = (h - 1 - y) * px * (w * px), col0 = x * px;
+                    for (int dy = 0; dy < px; dy++)
+                        for (int dx = 0; dx < px; dx++)
+                            colors[row0 + dy * (w * px) + col0 + dx] = c;
+                }
             _miniTex.SetPixels32(colors);
-            _miniTex.Apply();
+            _miniTex.Apply(false);
 
-            _playerDot.anchoredPosition = new Vector2(
-                48 - 2, 36 - 2); // центр миникарты
+
         }
     }
 }

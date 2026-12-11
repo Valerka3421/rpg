@@ -19,7 +19,6 @@ using System.Linq;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Характеристики (порт Render/StatsScreen): 6 статов с «+»,
     /// производные статы, перки, навыки ремёсел.
@@ -72,13 +71,21 @@ using System.Linq;
             if (_panel != null) UnityEngine.Object.Destroy(_panel);
             UiKit.ScrimOnce(Root, _t);
             _panel = UiKit.Panel(Root, 310, 90, 1300, 900, _t, "StatsPanel");
+            // Фирменные угловые «заклёпки» главного модального окна
+            UiKit.CornerStuds((RectTransform)_panel.transform, _t);
             var parent = _panel.transform;
 
-            UiKit.Label(parent, 0, 20, 1300, 44,
-                $"{p.ClassName} · УР. {p.Level} · ОЧКОВ: {p.FreePoints}",
-                _t.H1Size, _t.Title, _t, TextAnchor.MiddleCenter, "Title");
-            UiKit.CloseButton(parent, 1300 - 10, 10,
+            // Шапка окна: полоса 40px с золотым титулом + линия снизу
+            UiKit.PanelHeader(parent, 0, 0, 1300, "ХАРАКТЕРИСТИКИ", _t);
+            UiKit.CloseButton(parent, 1300 - 6, 3,
                 () => _game.ScreenMode = Screens.Game, _t);
+            // Подзаголовок (класс/уровень) и бейдж свободных очков
+            UiKit.Label(parent, 28, 52, 600, 26,
+                $"{p.ClassName} · Ур. {p.Level}",
+                _t.BodySize, _t.TitleLight, _t, TextAnchor.UpperLeft, "Subtitle");
+            UiKit.Badge(parent, 1300 - 28 - 190, 50, 190, 30,
+                $"Очков: {p.FreePoints}", _t.SmallSize, _t);
+            UiKit.Separator(parent, 28, 86, 1300 - 56, _t);
 
             var stats = Player.ComputeStats(p.Str, p.Agi, p.Vit, p.Luk,
                 p.DfStat, p.IntStat, p.Level, p.Weapon, p.Armor, p.Head,
@@ -112,10 +119,9 @@ using System.Linq;
                 y += 62;
             }
 
-            // Производные статы
+            // Производные статы (заголовок-секция с линиями)
             int dx = 700;
-            UiKit.Label(parent, dx, 96, 520, 24, "ПРОИЗВОДНЫЕ", _t.SmallSize,
-                _t.Section, _t, TextAnchor.UpperLeft, "DerTitle");
+            UiKit.Section(parent, dx, 92, 520, "ПРОИЗВОДНЫЕ", _t.SmallSize, _t);
             (string, string)[] derived =
             {
                 ("Здоровье", $"{p.Hp}/{stats.MaxHp}"),
@@ -143,22 +149,22 @@ using System.Linq;
                 dy += 30;
             }
 
-            // Перки
-            UiKit.Label(parent, dx, dy + 16, 520, 24, "ОСОБЕННОСТИ КЛАССА",
-                _t.SmallSize, _t.Section, _t, TextAnchor.UpperLeft, "PerkTitle");
+            // Перки (заголовок-секция с линиями)
+            UiKit.Section(parent, dx, dy + 16, 520, "ОСОБЕННОСТИ КЛАССА",
+                _t.SmallSize, _t);
             string perk = ClassData.Get(p.ClassKey)?.Perk ?? "";
             UiKit.Label(parent, dx, dy + 44, 520, 90, perk, _t.SmallSize, _t.Ink, _t,
                 TextAnchor.UpperLeft, "Perk");
 
-            // Навыки ремёсел
-            UiKit.Label(parent, 60, y + 12, 560, 24, "РЕМЁСЛА", _t.SmallSize,
-                _t.Section, _t, TextAnchor.UpperLeft, "CraftTitle");
+            // Навыки ремёсел (заголовок-секция с линиями)
+            UiKit.Section(parent, 60, y + 12, 560, "РЕМЁСЛА", _t.SmallSize, _t);
             int cy = y + 42;
-            foreach (var branch in RecipeData.CraftTabs.Take(3))
+            foreach (var branch in RecipeData.CraftTabs)
             {
+                if (branch.Key == "all") continue; // «Все крафты» — не ремесло
                 int lvl = p.CraftLevels.GetValueOrDefault(branch.Key, 1);
                 int xp = p.CraftXp.GetValueOrDefault(branch.Key, 0);
-                UiKit.Label(parent, 60, cy, 300, 22, $"{branch} — ур. {lvl}",
+                UiKit.Label(parent, 60, cy, 300, 22, $"{branch.Name} — ур. {lvl}",
                     _t.SmallSize, _t.Ink, _t, TextAnchor.UpperLeft, "C" + cy);
                 UiKit.Label(parent, 380, cy, 240, 22, $"{xp} XP", _t.SmallSize,
                     _t.InkDim, _t, TextAnchor.UpperRight, "Cx" + cy);

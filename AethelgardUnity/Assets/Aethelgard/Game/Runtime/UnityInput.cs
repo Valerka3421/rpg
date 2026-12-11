@@ -16,7 +16,6 @@ using System.Collections.Generic;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>Текущее и предыдущее состояние клавиатуры (кадровый кэш).</summary>
     public static class InputState
     {
@@ -44,6 +43,10 @@ using System.Collections.Generic;
             [KeyCode.Tab] = XnaKeys.Tab,
             [KeyCode.Backspace] = XnaKeys.Backspace,
             [KeyCode.Delete] = XnaKeys.Delete,
+            [KeyCode.PageUp] = XnaKeys.PageUp,
+            [KeyCode.PageDown] = XnaKeys.PageDown,
+            [KeyCode.Home] = XnaKeys.Home,
+            [KeyCode.End] = XnaKeys.End,
             [KeyCode.A] = XnaKeys.A, [KeyCode.B] = XnaKeys.B, [KeyCode.C] = XnaKeys.C,
             [KeyCode.D] = XnaKeys.D, [KeyCode.E] = XnaKeys.E, [KeyCode.F] = XnaKeys.F,
             [KeyCode.G] = XnaKeys.G, [KeyCode.H] = XnaKeys.H, [KeyCode.I] = XnaKeys.I,
@@ -142,6 +145,19 @@ using System.Collections.Generic;
                 if (sx > 0.3f) pressed.Add(PadKey("MoveRight", XnaKeys.D));
             }
             catch { /* оси не определены в Input Manager — движение с клавиатуры */ }
+        }
+
+        /// <summary>Сбросить кэш биндингов геймпада (после переназначения клавиш).</summary>
+        public static void ResetPadBindings() => _padBindings = null;
+
+        /// <summary>Имена клавиш в порядке enum — для захвата «нажмите клавишу»
+        /// на экране «Управление» (любая клавиша, которую умеет читать игра).</summary>
+        public static IEnumerable<XnaKeys> JustPressed(
+            Microsoft.Xna.Framework.Input.KeyboardState keys,
+            Microsoft.Xna.Framework.Input.KeyboardState prev)
+        {
+            foreach (var k in keys.GetPressedKeys())
+                if (!prev.IsKeyDown(k)) yield return k;
         }
 
         /// <summary>Мышь в дизайн-координатах 1920×1080 (начало слева-сверху).</summary>

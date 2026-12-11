@@ -1,24 +1,22 @@
 using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Microsoft.Xna.Framework;
-    using Microsoft.Xna.Framework.Input;
-    using Screens = Aethelgard.Systems.ScreenMode;
-    namespace Aethelgard.Systems
-    {
+using System.Collections.Generic;
+using System.Linq;
+using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Input;
+using Screens = Aethelgard.Systems.ScreenMode;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
+using Aethelgard.Audio.Abstractions;
 
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
+namespace Aethelgard.Systems
+{
+
     /// <summary>
     /// Game state + input handling + update loop.
     /// Ported from Python game/game/ package.
@@ -61,6 +59,13 @@ using System;
         /// <summary>Клавиша действия по биндингу (fallback — старая раскладка).</summary>
         public Keys KeyForAction(string action, Keys fallback) =>
             KeyBindings.TryGetValue(action, out var k) ? k : fallback;
+
+        /// <summary>Сбросить кэш биндингов после переназначения клавиш в UI
+        /// (Settings.Bindings правится на лету в «Управлении»).</summary>
+        public void RefreshBindings()
+        {
+            _keyBindings = null;
+        }
 
         /// <summary>
         /// Мост геймпада (#15): платформенный слой отдаёт «виртуальные
@@ -106,8 +111,19 @@ using System;
         public GameClient? MpClient;
         public GameServer? MpServer;
         public Snapshot? MpSnapshot;
-        public string ChatInput = "";
-        public bool ChatActive = false;
+        // MP-чат использует единое поле ввода журнала (ChatLogInput/
+        // ChatInputOpen): так HUD рисует строку ввода и в SP, и в MP, а ESC
+        // корректно закрывает ввод до выхода из игры.
+        public string ChatInput
+        {
+            get => ChatLogInput;
+            set => ChatLogInput = value;
+        }
+        public bool ChatActive
+        {
+            get => ChatInputOpen;
+            set => ChatInputOpen = value;
+        }
         public List<string> ChatLog = new();
 
         // Dev console
@@ -246,6 +262,10 @@ using System;
             DungeonMerchant = null;
             ChatInput = "";
             ChatActive = false;
+            TextInput.Clear();
+            ChatViewTab = 0;
+            ChatScroll = 0;
+            GameChat.Instance.Reset();
             MpSnapshot = null;
         }
 
@@ -260,6 +280,7 @@ using System;
 
             // Единый стартовый момент для нового забега.
             Config.ResetRuntime();
+            GameChat.Instance.Reset();
             _weatherTimer = 180f;
             _prevTimeOfDay = Config.TimeOfDay;
         }
@@ -384,6 +405,43 @@ using System;
                 return;
             }
 
+            // ── Журнал/чат ──
+            // Ввод строки (Y) и прокрутка истории (PgUp/PgDn/Home/End).
+            // Пока строка открыта, остальные действия игры не срабатывают —
+            // иначе буквы «w/a/s/d» набирались бы как текст и двигали героя.
+            if (ChatInputOpen)
+            {
+                bool shift = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift);
+                bool submit, cancel;
+                EditChatLine(keys, prevKeys, ref ChatLogInput, shift, out submit, out cancel);
+                if (submit || cancel)
+                {
+                    if (submit && ChatLogInput.Trim().Length > 0)
+                    {
+                        string line = ChatLogInput.Trim();
+                        Chat.Social($"[{Player?.ClassName ?? "Герой"}] {line}");
+                    }
+                    CloseChatInput();
+                }
+                return;
+            }
+            if (ScreenMode == Screens.Game)
+            {
+                if (keys.IsKeyDown(Keys.Y) && !prevKeys.IsKeyDown(Keys.Y))
+                {
+                    OpenChatInput();
+                    return;
+                }
+                if (keys.IsKeyDown(Keys.PageUp) && !prevKeys.IsKeyDown(Keys.PageUp))
+                    ChatScroll += 3;
+                if (keys.IsKeyDown(Keys.PageDown) && !prevKeys.IsKeyDown(Keys.PageDown))
+                    ChatScroll = Math.Max(0, ChatScroll - 3);
+                if (keys.IsKeyDown(Keys.Home) && !prevKeys.IsKeyDown(Keys.Home))
+                    ChatScroll = 10000; // клампится при отрисовке
+                if (keys.IsKeyDown(Keys.End) && !prevKeys.IsKeyDown(Keys.End))
+                    ChatScroll = 0;
+            }
+
             // F5 = быстрое сохранение, F9 = быстрая загрузка (текущий слот)
             if (keys.IsKeyDown(Keys.F5) && !prevKeys.IsKeyDown(Keys.F5))
             {
@@ -415,14 +473,16 @@ using System;
             }
 
             // Toggle skills screen
-            if (keys.IsKeyDown(Keys.N) && !prevKeys.IsKeyDown(Keys.N))
+            if (keys.IsKeyDown(KeyForAction("Skills", Keys.N))
+                && !prevKeys.IsKeyDown(KeyForAction("Skills", Keys.N)))
             {
                 ScreenMode = ScreenMode == Screens.Skills ? Screens.Game : Screens.Skills;
                 return;
             }
 
             // Craft screen (K)
-            if (keys.IsKeyDown(Keys.K) && !prevKeys.IsKeyDown(Keys.K))
+            if (keys.IsKeyDown(KeyForAction("Craft", Keys.K))
+                && !prevKeys.IsKeyDown(KeyForAction("Craft", Keys.K)))
             {
                 ScreenMode = ScreenMode == Screens.Craft ? Screens.Game : Screens.Craft;
                 CraftPage = 0;
@@ -430,7 +490,8 @@ using System;
             }
 
             // Stats screen (C)
-            if (keys.IsKeyDown(Keys.C) && !prevKeys.IsKeyDown(Keys.C))
+            if (keys.IsKeyDown(KeyForAction("Stats", Keys.C))
+                && !prevKeys.IsKeyDown(KeyForAction("Stats", Keys.C)))
             {
                 ScreenMode = ScreenMode == Screens.Stats ? Screens.Game : Screens.Stats;
                 return;
@@ -438,7 +499,8 @@ using System;
 
             // Quests screen (L) — только рядом с доской поручений, старейшиной
             // или торговцем (раньше открывалась «стоя на воздухе» где угодно)
-            if (keys.IsKeyDown(Keys.L) && !prevKeys.IsKeyDown(Keys.L))
+            if (keys.IsKeyDown(KeyForAction("Quests", Keys.L))
+                && !prevKeys.IsKeyDown(KeyForAction("Quests", Keys.L)))
             {
                 var questNpc = NearbyNpc();
                 bool nearQuestGiver = questNpc?.NpcType == "quest_board"
@@ -593,10 +655,16 @@ using System;
                     && ScreenMode == Screens.Game)
                 {
                     var itemKey = Player.Quickbar[i];
-                    if (itemKey != null && Player.UseItem(itemKey, CurrentMap))
+                    if (itemKey == null) continue;
+                    // Способность класса на панели предметов
+                    if (itemKey.StartsWith(SkillSlotPrefix, StringComparison.Ordinal))
+                    {
+                        CastSkillByKey(itemKey[SkillSlotPrefix.Length..]);
+                        continue;
+                    }
+                    if (Player.UseItem(itemKey, CurrentMap))
                     {
                         ShowMessage($"Использовано: {ItemData.DisplayName(itemKey)}");
-                        GameChat.Instance.Item($"Использовано: {ItemData.DisplayName(itemKey)}");
                         if (itemKey.StartsWith("potion")) PotionsUsed++;
                     }
                 }
@@ -638,11 +706,12 @@ using System;
                 || (keys.IsKeyDown(Keys.D) && !prevKeys.IsKeyDown(Keys.D)))
                 CraftTab = (CraftTab + 1) % 4;
 
-            // Pages: Left/Right
+            // Pages: Left/Right (страницы клампятся — раньше «‹›» листали
+            // за пределы списка и крафт-экран показывал пустые страницы)
             if (keys.IsKeyDown(Keys.Left) && !prevKeys.IsKeyDown(Keys.Left))
                 CraftPage = Math.Max(0, CraftPage - 1);
             if (keys.IsKeyDown(Keys.Right) && !prevKeys.IsKeyDown(Keys.Right))
-                CraftPage++;
+                CraftPage = Math.Min(CraftPagesCount() - 1, CraftPage + 1);
 
             // Batch size [ / ]
             if (keys.IsKeyDown(Keys.OemOpenBrackets) && !prevKeys.IsKeyDown(Keys.OemOpenBrackets))
@@ -727,6 +796,13 @@ using System;
             return result.OrderBy(kv => kv.Item2.SkillReq).ThenBy(kv => kv.Item1).ToList();
         }
 
+        /// <summary>Число страниц списка рецептов для текущей вкладки.</summary>
+        public int CraftPagesCount()
+        {
+            int n = CraftableList().Count;
+            return Math.Max(1, (n + Config.CraftPageSize - 1) / Config.CraftPageSize);
+        }
+
         /// <summary>Начать крафт предмета по индексу на странице (мини-игра).</summary>
         public void StartCraft(int index)
         {
@@ -752,6 +828,25 @@ using System;
             {
                 ShowMessage("Требуется чертёж.");
                 return;
+            }
+
+            // Материалы проверяем ДО мини-игры: раньше крафт запускался
+            // при нехватке ресурсов и падал уже после удара молота.
+            var (mats, batchCount, _) = ItemData.SelectRecipe(key, Player.Inventory);
+            if (mats == null)
+            {
+                ShowMessage("Рецепта нет.");
+                return;
+            }
+            int batches = Math.Max(1, CraftQty / Math.Max(1, batchCount));
+            foreach (var (mat, need) in mats)
+            {
+                if (Player.ItemCount(mat) < need * batches)
+                {
+                    ShowMessage($"Недостаточно материалов: {ItemData.DisplayName(mat)} " +
+                        $"(нужно {need * batches}, есть {Player.ItemCount(mat)}).");
+                    return;
+                }
             }
 
             // Скорость мини-игры: 0.85 + skill_req*0.02 + (qty-1)*0.04, max 2.4
@@ -789,7 +884,6 @@ using System;
             var result = Rules.CraftItem(Player, MinigameItem, CraftQty, accuracy,
                 MinigameRecipeIdx);
             ShowMessage(result.Message);
-            GameChat.Instance.Item(result.Message);
             if (result.Ok)
             {
                 ItemsCrafted += 1;
@@ -908,6 +1002,21 @@ using System;
                 Audio?.Play(skill.Key == "fireball" ? "fireball" : "hit");
             }
             return cast;
+        }
+
+        /// <summary>Ключ способности на панели предметов: «skill:&lt;ключ&gt;».</summary>
+        public const string SkillSlotPrefix = "skill:";
+
+        /// <summary>Применить способность по ключу (слот панели / хоткей).</summary>
+        public bool CastSkillByKey(string key)
+        {
+            var skills = Player?.ActiveSkills();
+            if (skills == null) return false;
+            for (int i = 0; i < skills.Count; i++)
+                if (skills[i].Key == key)
+                    return CastActiveSkill(i);
+            ShowMessage("Этому классу способность недоступна.");
+            return false;
         }
 
         /// <summary>Тик кулдаунов активных навыков.</summary>
@@ -1252,7 +1361,6 @@ using System;
             if (ProgressionSystem.LearnNode(Player, index, out string message))
             {
                 ShowMessage(message);
-                GameChat.Instance.Xp(message);
             }
             else if (message.Length > 0)
                 ShowMessage(message);
@@ -1272,7 +1380,6 @@ using System;
                 if (ClassData.Promote(Player, newKey))
                 {
                     ShowMessage($"Новый класс: {ClassData.Get(newKey)?.Name}!");
-                    GameChat.Instance.Level($"Новый класс: {ClassData.Get(newKey)?.Name}!");
                 }
                 else
                     ShowMessage($"Смена класса доступна с уровня " +
@@ -2119,6 +2226,82 @@ using System;
         {
             LastMessage = msg;
             MessageTimer = 3.0f;
+            // Всплывающее сообщение — короткое; журнал хранит историю.
+            // Категория определяется содержимым, чтобы одна точка входа
+            // раскладывала события по вкладкам без правки всех вызовов.
+            Chat.Add(ClassifyMessage(msg), msg);
+        }
+
+        /// <summary>Вкладка журнала для сообщения (эвристика по тексту).
+        /// «Всё» получает любое сообщение в любом случае.</summary>
+        private static GameChat.Tab ClassifyMessage(string msg)
+        {
+            string s = (msg ?? "").ToLowerInvariant();
+
+            // Опыт/развитие — до предметов: «изучен навык» тоже про опыт.
+            if (s.Contains("опыт") || s.Contains("уровень") || s.Contains("уровн")
+                || s.Contains("очк") || s.Contains("навык") || s.Contains("изучен")
+                || s.Contains("класс") || s.Contains("level") || s.Contains("xp"))
+                return GameChat.Tab.Xp;
+
+            if (s.Contains("задание") || s.Contains("квест") || s.Contains("контракт")
+                || s.Contains("старейшина") || s.Contains("скупщик")
+                || s.Contains("гуннар") || s.Contains("торгов"))
+                return GameChat.Tab.Social;
+
+            if (s.Contains("использовано") || s.Contains("надето")
+                || s.Contains("снят") || s.Contains("собрано")
+                || s.Contains("поднято") || s.Contains("найдено")
+                || s.Contains("получено") || s.Contains("зелье")
+                || s.Contains("чертёж") || s.Contains("предмет")
+                || s.Contains("ассортимент") || s.Contains("хотбар")
+                || s.Contains("создано") || s.Contains("создать")
+                || s.Contains("рецепт") || s.Contains("материал")
+                || s.Contains("крафт") || s.Contains("loot")
+                || s.Contains("pickup") || s.Contains("craft")
+                || s.Contains("recipe") || s.Contains("potion")
+                || s.Contains("equip"))
+                return GameChat.Tab.Items;
+
+            if (s.Contains("урон") || s.Contains("hp") || s.Contains("атак")
+                || s.Contains("dodge") || s.Contains("уклон")
+                || s.Contains("погиб") || s.Contains("смерт")
+                || s.Contains("босс") || s.Contains("крит")
+                || s.Contains("вампир") || s.Contains("двойной удар")
+                || s.Contains("breath") || s.Contains("яд")
+                || s.Contains("damage") || s.Contains("attack")
+                || s.Contains("dead") || s.Contains("death"))
+                return GameChat.Tab.Combat;
+
+            return GameChat.Tab.Social;
+        }
+
+        /// <summary>Открыть строку ввода журнала (Y). В MP отправка уходит
+        /// на сервер из HandleMpInput, в SP — локально во вкладку «Общение».</summary>
+        public void OpenChatInput()
+        {
+            ChatInputOpen = true;
+            ChatLogInput = "";
+        }
+
+        public void CloseChatInput()
+        {
+            ChatInputOpen = false;
+            ChatLogInput = "";
+            TextInput.Clear();
+        }
+
+        /// <summary>Переключение вкладки журнала (клик по вкладке).</summary>
+        public void SetChatTab(int tab)
+        {
+            ChatViewTab = Math.Clamp(tab, 0, 4);
+            ChatScroll = 0;
+        }
+
+        /// <summary>Прокрутка журнала: + — вверх (к старым), − — вниз.</summary>
+        public void ScrollChat(int delta)
+        {
+            ChatScroll = Math.Clamp(ChatScroll + delta, 0, 10000);
         }
 
         // ── Dev Console Input ──
@@ -2184,7 +2367,59 @@ using System;
         }
 
         /// <summary>
-        /// Карта клавиш для текстового ввода (консоль и MP-чат): буквы, цифры,
+        /// Одна реализация строки ввода для чата SP/MP. Сначала берёт символы
+        /// из TextInput (Unity Input.inputString — работает с русской
+        /// раскладкой), затем добирает через TextKeyMap. Возвращает true,
+        /// если ввод обработан; submit — Enter, cancel — Esc.
+        /// </summary>
+        private bool EditChatLine(KeyboardState keys, KeyboardState prevKeys,
+            ref string line, bool shift, out bool submit, out bool cancel)
+        {
+            submit = false;
+            cancel = false;
+            if (keys.IsKeyDown(Keys.Enter) && !prevKeys.IsKeyDown(Keys.Enter))
+            {
+                submit = true;
+                return true;
+            }
+            if (keys.IsKeyDown(Keys.Escape) && !prevKeys.IsKeyDown(Keys.Escape))
+            {
+                cancel = true;
+                return true;
+            }
+            if (keys.IsKeyDown(Keys.Back) && !prevKeys.IsKeyDown(Keys.Back))
+            {
+                if (line.Length > 0) line = line[..^1];
+                return true;
+            }
+            if (line.Length >= 120) return true;
+
+            bool got = false;
+            while (TextInput.TryDequeue(out char ch))
+            {
+                if (char.IsControl(ch)) continue;
+                if (line.Length >= 120) continue;
+                line += ch;
+                got = true;
+            }
+            if (got) return true;
+
+            // Фолбэк для платформ/раскладок, где inputString пуст.
+            foreach (var (key, ch) in TextKeyMap)
+            {
+                if (keys.IsKeyDown(key) && !prevKeys.IsKeyDown(key))
+                {
+                    char c = ch;
+                    if (shift && char.IsLetter(c)) c = char.ToUpper(c);
+                    line += c;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Карта клавиш для текстового ввода (консоль и чат): буквы, цифры,
         /// пробел и базовая пунктуация. Shift даёт заглавные буквы.
         /// </summary>
         private static readonly Dictionary<Keys, char> TextKeyMap = new()
@@ -2210,67 +2445,6 @@ using System;
             Audio?.Play(name);
         }
 
-        // ── Multiplayer ──
-
-        /// <summary>
-        /// Старт MP-игры как клиент (подключение к чужому серверу).
-        /// </summary>
-        public void StartMultiplayer(GameClient client, string classKey)
-        {
-            MpClient = client;
-            IsMultiplayer = true;
-            ScreenMode = Screens.MpGame;
-            Player = new Player(string.IsNullOrEmpty(classKey) ? "warrior" : classKey);
-        }
-
-        /// <summary>
-        /// Стать хостом: поднять сервер, при продолжении — загрузить мир из
-        /// сейва (menu_multiplayer: «Продолжить игру»), иначе — новая игра.
-        /// Класс выбирается на class_select (python: хост всегда выбирает класс).
-        /// </summary>
-        public bool StartMpHost(bool freshStart, string classKey)
-        {
-            var session = MpConnector.StartHost(freshStart, classKey);
-            if (session == null) return false;
-            MpServer = session.Value.Server;
-            StartMultiplayer(session.Value.Client, classKey);
-            return true;
-        }
-
-        /// <summary>
-        /// Подключиться к хосту по адресу "host:port" (menu_mp_join).
-        /// </summary>
-        public bool StartMpJoin(string hostPort)
-        {
-            var client = MpConnector.Join(hostPort);
-            if (client == null) return false;
-            StartMultiplayer(client, "warrior");
-            return true;
-        }
-
-        /// <summary>Отключиться от MP-сессии и остановить сервер хоста.</summary>
-        public void StopMultiplayer()
-        {
-            MpClient?.Disconnect();
-            MpClient = null;
-            MpServer?.Stop();
-            MpServer = null;
-            IsMultiplayer = false;
-            MpSnapshot = null;
-            MpPanel = "";
-            ChatLog.Clear();
-            ChatInput = "";
-            ChatActive = false;
-            // Дедупликаторы и интерполяция: без сброса повторный вход в MP
-            // терял бы новые события и лерпил от позиций прошлой сессии
-            _seenMpChat.Clear();
-            _seenMpEvents.Clear();
-            MpPrevPlayerPos.Clear();
-            MpSinceSnapshot = 0f;
-            _lastMpSnapshotForRender = null;
-            MpPopupPid = null;
-            MpPopupName = "";
-        }
 
         /// <summary>Синхронизирует видимые настройки (FPS, мини-карта, звук).</summary>
         public void ApplySettings()
@@ -2281,530 +2455,6 @@ using System;
                 Audio.Volume = Settings.Volume / 10f;
         }
 
-
-        /// <summary>
-        /// Открытая панель MP-клиента: "" | "inventory" | "stats" | "skills" |
-        /// "quests" | "shop" — те же экраны, что в синглплеере (I/C/N/L/B).
-        /// </summary>
-        public string MpPanel = "";
-        public int MpPage = 0;          // инвентарь: страница по 8 слотов
-        public int MpShopPage = 0;      // магазин: страница по 9
-        public bool MpShopSell = false; // магазин: режим продажи
-        public bool MpSkillCast = false;// навыки: false — учить (1–7), true — кастовать (1–8)
-        public int MpTradeSel = 0;      // обмен: выбранный предмет моего предложения
-
-        /// <summary>
-        /// Handle input in multiplayer mode — send to server.
-        /// Клавиши повторяют синглплеер: WASD/Space/F/E/T/H/M/P, панели I/C/N/L/B,
-        /// хотбар 1–8, дуэль Z, ожидание X, чат Y/Enter, сохранение мира F5.
-        /// </summary>
-        private void HandleMpInput(KeyboardState keys, KeyboardState prevKeys)
-        {
-            if (MpClient == null) return;
-            var snap = MpSnapshot;
-            var my = snap?.Players.FirstOrDefault(p => p.Pid == snap.MyPid);
-            bool shift = keys.IsKeyDown(Keys.LeftShift) || keys.IsKeyDown(Keys.RightShift);
-
-            // ── Ввод чата ──
-            if (ChatActive)
-            {
-                if (keys.IsKeyDown(Keys.Enter) && !prevKeys.IsKeyDown(Keys.Enter))
-                {
-                    if (ChatInput.Length > 0)
-                    {
-                        MpClient.SendChat(ChatInput);
-                        ChatLog.Add($"[me] {ChatInput}");
-                    }
-                    ChatActive = false;
-                    ChatInput = "";
-                    return;
-                }
-                if (keys.IsKeyDown(Keys.Escape) && !prevKeys.IsKeyDown(Keys.Escape))
-                {
-                    ChatActive = false;
-                    ChatInput = "";
-                    return;
-                }
-                if (keys.IsKeyDown(Keys.Back) && !prevKeys.IsKeyDown(Keys.Back))
-                {
-                    if (ChatInput.Length > 0) ChatInput = ChatInput[..^1];
-                    return;
-                }
-                // Печатные символы — через общую карту TextKeyMap (фикс: раньше
-                // ввод текста был заглушкой и чат нельзя было набрать)
-                foreach (var (key, ch) in TextKeyMap)
-                {
-                    if (keys.IsKeyDown(key) && !prevKeys.IsKeyDown(key))
-                    {
-                        char c = ch;
-                        if (shift && char.IsLetter(c)) c = char.ToUpper(c);
-                        ChatInput += c;
-                        return;
-                    }
-                }
-                return;
-            }
-
-            // Чат: Y или Enter
-            if ((keys.IsKeyDown(Keys.Y) && !prevKeys.IsKeyDown(Keys.Y))
-                || (keys.IsKeyDown(Keys.Enter) && !prevKeys.IsKeyDown(Keys.Enter)))
-            {
-                ChatActive = true;
-                ChatInput = "";
-                return;
-            }
-
-            if (snap == null || my == null) return;
-
-            // Окно обмена открывается и закрывается снапшотом
-            // (net/view.py:_apply_trade).
-            if (snap.Trade != null && snap.Trade.Players.Contains(snap.MyPid))
-            {
-                if (MpPanel == "") { MpPanel = Screens.Trade; MpTradeSel = 0; }
-            }
-            else if (MpPanel == Screens.Trade)
-            {
-                MpPanel = "";
-            }
-
-            // ── Панели (экраны MP дублируют SP-экраны) ──
-            if (MpPanel != "")
-            {
-                HandleMpPanelInput(keys, prevKeys, snap, my, shift);
-                return;
-            }
-
-            // Открытие панелей — те же клавиши, что в сингле
-            if (keys.IsKeyDown(Keys.I) && !prevKeys.IsKeyDown(Keys.I))
-            { MpPanel = Screens.Inventory; MpPage = 0; return; }
-            if (keys.IsKeyDown(Keys.C) && !prevKeys.IsKeyDown(Keys.C))
-            { MpPanel = Screens.Stats; return; }
-            if (keys.IsKeyDown(Keys.N) && !prevKeys.IsKeyDown(Keys.N))
-            { MpPanel = Screens.Skills; MpSkillCast = false; return; }
-            if (keys.IsKeyDown(Keys.L) && !prevKeys.IsKeyDown(Keys.L))
-            { MpPanel = Screens.Quests; return; }
-            if (keys.IsKeyDown(Keys.B) && !prevKeys.IsKeyDown(Keys.B))
-            { MpPanel = Screens.Shop; MpShopPage = 0; MpShopSell = false; return; }
-
-            // Движение
-            int dx = 0, dy = 0;
-            if (keys.IsKeyDown(Keys.W) || keys.IsKeyDown(Keys.Up)) dy = -1;
-            else if (keys.IsKeyDown(Keys.S) || keys.IsKeyDown(Keys.Down)) dy = 1;
-            else if (keys.IsKeyDown(Keys.A) || keys.IsKeyDown(Keys.Left)) dx = -1;
-            else if (keys.IsKeyDown(Keys.D) || keys.IsKeyDown(Keys.Right)) dx = 1;
-
-            if ((dx != 0 || dy != 0) && _moveCooldown <= 0)
-            {
-                MpClient.SendInput(dx, dy);
-                _moveCooldown = Config.PlayerMoveCooldown;
-            }
-
-            // Атака (Space)
-            if (keys.IsKeyDown(Keys.Space) && !prevKeys.IsKeyDown(Keys.Space))
-                MpClient.SendAttack();
-
-            // Лестницы/выход/ворота (F — как в сингле)
-            if (keys.IsKeyDown(Keys.F) && !prevKeys.IsKeyDown(Keys.F))
-                MpClient.SendUseStairs();
-
-            // Добыча ресурса (E — как в сингле): смежный живой узел из снапшота
-            if (keys.IsKeyDown(Keys.E) && !prevKeys.IsKeyDown(Keys.E))
-            {
-                foreach (var node in snap.Harvests)
-                {
-                    if (Math.Max(Math.Abs(node.X - my.X), Math.Abs(node.Y - my.Y)) <= 1)
-                    {
-                        MpClient.SendHarvest(node.X, node.Y);
-                        break;
-                    }
-                }
-            }
-
-            // Поговорить с NPC (T — как в сингле): смежный NPC по NpcType
-            if (keys.IsKeyDown(Keys.T) && !prevKeys.IsKeyDown(Keys.T))
-            {
-                foreach (var npc in snap.Npcs)
-                {
-                    if (!string.IsNullOrEmpty(npc.NpcType)
-                        && Math.Max(Math.Abs(npc.X - my.X), Math.Abs(npc.Y - my.Y)) <= 1)
-                    {
-                        MpClient.SendQuestTalk(npc.NpcType);
-                        break;
-                    }
-                }
-            }
-
-            // Быстрое зелье (H — как в сингле)
-            if (keys.IsKeyDown(Keys.H) && !prevKeys.IsKeyDown(Keys.H))
-                MpClient.SendUsePotion();
-
-            // Ожидание хода (X — net/core.py:wait)
-            if (keys.IsKeyDown(Keys.X) && !prevKeys.IsKeyDown(Keys.X))
-                MpClient.SendWait();
-
-            // Дуэль (Z — net/core.py:duel_request): ближайший другой игрок
-            if (keys.IsKeyDown(Keys.Z) && !prevKeys.IsKeyDown(Keys.Z))
-            {
-                int bestPid = -1, bestDist = int.MaxValue;
-                foreach (var p in snap.Players)
-                {
-                    if (p.Pid == snap.MyPid) continue;
-                    int d = Math.Max(Math.Abs(p.X - my.X), Math.Abs(p.Y - my.Y));
-                    if (d < bestDist) { bestDist = d; bestPid = p.Pid; }
-                }
-                if (bestPid >= 0) MpClient.SendDuelRequest(bestPid);
-            }
-
-            // Обмен (G — соседняя с Z клавиша; в python обмен вызывается кликом
-            // по игроку): предложение обмена ближайшему игроку в клетке рядом.
-            if (keys.IsKeyDown(Keys.G) && !prevKeys.IsKeyDown(Keys.G))
-            {
-                int bestPid = -1, bestDist = int.MaxValue;
-                foreach (var p in snap.Players)
-                {
-                    if (p.Pid == snap.MyPid) continue;
-                    int d = Math.Max(Math.Abs(p.X - my.X), Math.Abs(p.Y - my.Y));
-                    if (d < bestDist) { bestDist = d; bestPid = p.Pid; }
-                }
-                if (bestPid >= 0 && bestDist <= 1) MpClient.SendTrade(bestPid, "request");
-            }
-
-            // Повышение класса (P — как в сингле)
-            if (keys.IsKeyDown(Keys.P) && !prevKeys.IsKeyDown(Keys.P))
-                MpClient.SendPromote();
-
-            // Хотбар 1–8 (как в сингле): использовать назначенный предмет
-            for (int i = 0; i < 8 && i < my.Quickbar.Length; i++)
-            {
-                var key = Keys.D1 + i;
-                if (keys.IsKeyDown(key) && !prevKeys.IsKeyDown(key)
-                    && !shift && my.Quickbar[i] != null)
-                {
-                    MpClient.SendUseItem(my.Quickbar[i]!);
-                }
-            }
-
-            // Сохранение мира хостом (F5 — аналог быстрого сохранения)
-            if (keys.IsKeyDown(Keys.F5) && !prevKeys.IsKeyDown(Keys.F5))
-                MpClient.SendSaveWorld();
-        }
-
-        /// <summary>
-        /// Ввод на открытой MP-панели: раскладка клавиш повторяет
-        /// HandleInventoryInput / HandleStatsInput / HandleSkillsInput /
-        /// HandleQuestInput / HandleShopInput синглплеера.
-        /// </summary>
-        private void HandleMpPanelInput(KeyboardState keys, KeyboardState prevKeys,
-            Snapshot snap, Snapshot.PlayerState my, bool shift)
-        {
-            // Esc / повторная клавиша панели — закрыть
-            if (keys.IsKeyDown(Keys.Escape) && !prevKeys.IsKeyDown(Keys.Escape))
-            { MpPanel = ""; return; }
-
-            switch (MpPanel)
-            {
-                case Screens.Inventory:
-                {
-                    if (keys.IsKeyDown(Keys.I) && !prevKeys.IsKeyDown(Keys.I))
-                    { MpPanel = ""; return; }
-
-                    // Q/E — страницы (как в SP)
-                    if (keys.IsKeyDown(Keys.Q) && !prevKeys.IsKeyDown(Keys.Q))
-                        MpPage = Math.Max(0, MpPage - 1);
-                    if (keys.IsKeyDown(Keys.E) && !prevKeys.IsKeyDown(Keys.E))
-                        MpPage++;
-
-                    // U/V/H/B/N — снять weapon/armor/head/legs/boots (как в SP)
-                    var unequips = new (Keys Key, string Slot)[]
-                    {
-                        (Keys.U, "weapon"), (Keys.V, "armor"), (Keys.H, "head"),
-                        (Keys.B, "legs"), (Keys.N, "boots"),
-                    };
-                    foreach (var (key, slot) in unequips)
-                    {
-                        if (keys.IsKeyDown(key) && !prevKeys.IsKeyDown(key))
-                        {
-                            MpClient!.SendUnequip(slot);
-                            return;
-                        }
-                    }
-
-                    var items = my.Inventory.Keys.ToList();
-                    // Shift+1–8 — назначить предмет в хотбар (как в SP)
-                    if (shift)
-                    {
-                        for (int i = 0; i < 8; i++)
-                        {
-                            var key = Keys.D1 + i;
-                            int idx = MpPage * 8 + i;
-                            if (keys.IsKeyDown(key) && !prevKeys.IsKeyDown(key)
-                                && idx < items.Count)
-                                MpClient!.SendQuickbar(i, items[idx]);
-                        }
-                        return;
-                    }
-
-                    // 1–8 — использовать/экипировать предмет (как в SP)
-                    for (int i = 0; i < 8; i++)
-                    {
-                        var key = Keys.D1 + i;
-                        int idx = MpPage * 8 + i;
-                        if (keys.IsKeyDown(key) && !prevKeys.IsKeyDown(key)
-                            && idx < items.Count)
-                            MpClient!.SendUseItem(items[idx]);
-                    }
-                    break;
-                }
-
-                case Screens.Stats:
-                {
-                    if (keys.IsKeyDown(Keys.C) && !prevKeys.IsKeyDown(Keys.C))
-                    { MpPanel = ""; return; }
-                    // 1–6 — вложить очко (str/agi/vit/luk/df/int, как в SP)
-                    string[] stats = { "str", "agi", "vit", "luk", "df_stat", "int" };
-                    for (int i = 0; i < 6; i++)
-                    {
-                        var key = Keys.D1 + i;
-                        if (keys.IsKeyDown(key) && !prevKeys.IsKeyDown(key))
-                            MpClient!.SendAllocateStat(stats[i]);
-                    }
-                    break;
-                }
-
-                case Screens.Skills:
-                {
-                    if (keys.IsKeyDown(Keys.N) && !prevKeys.IsKeyDown(Keys.N))
-                    { MpPanel = ""; return; }
-
-                    // Q/E — переключение «учить / кастовать» (как табы в SP)
-                    if ((keys.IsKeyDown(Keys.Q) && !prevKeys.IsKeyDown(Keys.Q))
-                        || (keys.IsKeyDown(Keys.E) && !prevKeys.IsKeyDown(Keys.E)))
-                        MpSkillCast = !MpSkillCast;
-
-                    // P — повышение класса (как в SP)
-                    if (keys.IsKeyDown(Keys.P) && !prevKeys.IsKeyDown(Keys.P))
-                    {
-                        MpClient!.SendPromote();
-                        return;
-                    }
-
-                    if (!MpSkillCast)
-                    {
-                        // 1–7 — изучить узел (как HandleSkillsInput в SP)
-                        for (int i = 0; i < 7; i++)
-                        {
-                            var key = Keys.D1 + i;
-                            if (keys.IsKeyDown(key) && !prevKeys.IsKeyDown(key))
-                                MpClient!.SendLearnNode(i);
-                        }
-                    }
-                    else
-                    {
-                        // 1–8 — применить активный навык (как F1–F8 в SP)
-                        for (int i = 0; i < 8; i++)
-                        {
-                            var key = Keys.D1 + i;
-                            if (keys.IsKeyDown(key) && !prevKeys.IsKeyDown(key))
-                                MpClient!.SendSkill(i);
-                        }
-                    }
-                    break;
-                }
-
-                case Screens.Quests:
-                {
-                    if (keys.IsKeyDown(Keys.L) && !prevKeys.IsKeyDown(Keys.L))
-                    { MpPanel = ""; return; }
-                    // 1–9: принять доступный / сдать выполненный (как в SP)
-                    var available = snap.QuestBoard.Where(q => q.State == "available").ToList();
-                    var completed = snap.QuestBoard.Where(q => q.State == "completed").ToList();
-                    for (int i = 0; i < 9; i++)
-                    {
-                        var key = Keys.D1 + i;
-                        if (!keys.IsKeyDown(key) || prevKeys.IsKeyDown(key)) continue;
-                        if (i < available.Count)
-                            MpClient!.SendQuest(available[i].Key, true);
-                        else
-                        {
-                            int cIdx = i - available.Count;
-                            if (cIdx < completed.Count)
-                                MpClient!.SendQuest(completed[cIdx].Key, false);
-                        }
-                    }
-                    break;
-                }
-
-                case Screens.Shop:
-                {
-                    if (keys.IsKeyDown(Keys.B) && !prevKeys.IsKeyDown(Keys.B))
-                    { MpPanel = ""; return; }
-
-                    // S — купить/продать (как в SP)
-                    if (keys.IsKeyDown(Keys.S) && !prevKeys.IsKeyDown(Keys.S))
-                    { MpShopSell = !MpShopSell; MpShopPage = 0; }
-
-                    // Left/Right — страницы (как в SP)
-                    if (keys.IsKeyDown(Keys.Left) && !prevKeys.IsKeyDown(Keys.Left))
-                        MpShopPage = Math.Max(0, MpShopPage - 1);
-                    if (keys.IsKeyDown(Keys.Right) && !prevKeys.IsKeyDown(Keys.Right))
-                        MpShopPage++;
-
-                    // R — реролл стока торговца (как в SP)
-                    if (keys.IsKeyDown(Keys.R) && !prevKeys.IsKeyDown(Keys.R))
-                        MpClient!.SendReroll();
-
-                    // 1–9 — купить/продать
-                    for (int i = 0; i < 9; i++)
-                    {
-                        var key = Keys.D1 + i;
-                        if (!keys.IsKeyDown(key) || prevKeys.IsKeyDown(key)) continue;
-                        int idx = MpShopPage * Config.ShopPageSize + i;
-                        if (MpShopSell) MpClient!.SendSell(idx);
-                        else MpClient!.SendBuy(idx);
-                    }
-                    break;
-                }
-
-                case Screens.Trade:
-                {
-                    var trade = snap.Trade;
-                    if (trade == null) { MpPanel = ""; return; }
-                    int myPid = snap.MyPid;
-                    int other = trade.Players.FirstOrDefault(p => p != myPid);
-                    if (other <= 0) { MpPanel = ""; return; }
-                    bool accepted = trade.Accepted.Contains(myPid);
-
-                    // Esc — отмена (decline до подтверждения, cancel после)
-                    if (keys.IsKeyDown(Keys.Escape) && !prevKeys.IsKeyDown(Keys.Escape))
-                    {
-                        MpClient!.SendTrade(other, accepted ? "cancel" : "decline");
-                        MpPanel = "";
-                        return;
-                    }
-
-                    // Y — принять заявку
-                    if (!accepted && keys.IsKeyDown(Keys.Y) && !prevKeys.IsKeyDown(Keys.Y))
-                    { MpClient!.SendTrade(other, "accept"); return; }
-
-                    if (!accepted) return;
-
-                    var myOffer = trade.Offers.GetValueOrDefault(myPid.ToString())
-                        ?? new Dictionary<string, int>();
-                    var myKeys = myOffer.Keys.OrderBy(k => k).ToList();
-                    if (MpTradeSel >= myKeys.Count) MpTradeSel = Math.Max(0, myKeys.Count - 1);
-
-                    // R — подтвердить (net/core.py:trade_ready)
-                    if (keys.IsKeyDown(Keys.R) && !prevKeys.IsKeyDown(Keys.R))
-                    { MpClient!.SendTrade(other, "ready"); return; }
-
-                    // Q/E — выбор предмета моего предложения
-                    if (keys.IsKeyDown(Keys.Q) && !prevKeys.IsKeyDown(Keys.Q))
-                        MpTradeSel = Math.Max(0, MpTradeSel - 1);
-                    if (keys.IsKeyDown(Keys.E) && !prevKeys.IsKeyDown(Keys.E))
-                        MpTradeSel = Math.Min(myKeys.Count - 1, MpTradeSel + 1);
-
-                    // X — убрать выбранный предмет из предложения
-                    if (keys.IsKeyDown(Keys.X) && !prevKeys.IsKeyDown(Keys.X)
-                        && myKeys.Count > 0 && MpTradeSel < myKeys.Count)
-                    { MpClient!.SendTrade(other, "remove", myKeys[MpTradeSel]); return; }
-
-                    // Золото: C +10 · V −10 · B +100 (в python — кнопки в окне)
-                    int myGold = trade.Gold.GetValueOrDefault(myPid.ToString());
-                    if (keys.IsKeyDown(Keys.C) && !prevKeys.IsKeyDown(Keys.C)
-                        && myGold + 10 <= my.Gold)
-                        MpClient!.SendTrade(other, "gold", null, 1, myGold + 10);
-                    if (keys.IsKeyDown(Keys.V) && !prevKeys.IsKeyDown(Keys.V)
-                        && myGold - 10 >= 0)
-                        MpClient!.SendTrade(other, "gold", null, 1, myGold - 10);
-                    if (keys.IsKeyDown(Keys.B) && !prevKeys.IsKeyDown(Keys.B)
-                        && myGold + 100 <= my.Gold)
-                        MpClient!.SendTrade(other, "gold", null, 1, myGold + 100);
-
-                    // 1–9 — добавить предмет из инвентаря (×1)
-                    var inv = my.Inventory.Keys.OrderBy(k => k).ToList();
-                    for (int i = 0; i < 9 && i < inv.Count; i++)
-                    {
-                        var key = Keys.D1 + i;
-                        if (keys.IsKeyDown(key) && !prevKeys.IsKeyDown(key))
-                        { MpClient!.SendTrade(other, "add", inv[i]); return; }
-                    }
-                    break;
-                }
-            }
-        }
-
-        /// <summary>
-        /// Update multiplayer state — fetch latest snapshot.
-        /// </summary>
-        public void UpdateMp(float dt)
-        {
-            if (MpClient == null) return;
-
-            // Обрыв связи: сервер упал или нас кикнули — выходим в меню вместо
-            // вечного зависания на последнем снапшоте.
-            if (!MpClient.Connected)
-            {
-                LastMessage = string.IsNullOrEmpty(MpClient.ErrorMessage)
-                    ? "Соединение потеряно"
-                    : MpClient.ErrorMessage;
-                ScreenMode = Screens.MenuMultiplayer;
-                StopMultiplayer();
-                return;
-            }
-
-            MpSnapshot = MpClient.GetSnapshot();
-
-            if (MpSnapshot != null)
-            {
-                // Лог чата целиком синхронизируется со снапшотом (сервер —
-                // источник истины), без мерджа через Contains: повторяющиеся
-                // сообщения иначе терялись бы навсегда.
-                var entries = new List<string>();
-                foreach (var chat in MpSnapshot.Chat)
-                    entries.Add($"[P{chat.Pid}] {chat.Text}");
-                if (entries.Count > 20)
-                    entries.RemoveRange(0, entries.Count - 20);
-                ChatLog.Clear();
-                ChatLog.AddRange(entries);
-
-                // Новые реплики — во вкладку «Общение» журнала
-                foreach (var entry in entries)
-                    if (_seenMpChat.Add(entry))
-                        GameChat.Instance.Social(entry);
-                if (_seenMpChat.Count > 400) _seenMpChat.Clear();
-
-                // События сервера (киллы/обмены/квесты) — «Бой» + строка лога
-                foreach (var ev in MpSnapshot.Events)
-                {
-                    if (_seenMpEvents.Add(ev))
-                    {
-                        ChatLog.Add(ev);
-                        GameChat.Instance.Combat(ev);
-                    }
-                }
-                if (_seenMpEvents.Count > 400) _seenMpEvents.Clear();
-
-                // Интерполяция движения (MpRenderer лерпит между снапшотами):
-                // на новом снапшоте запоминаем позиции и сбрасываем таймер.
-                if (!ReferenceEquals(MpSnapshot, _lastMpSnapshotForRender))
-                {
-                    MpPrevPlayerPos.Clear();
-                    foreach (var p in MpSnapshot.Players)
-                        MpPrevPlayerPos[p.Pid] = (p.X, p.Y);
-                    MpSinceSnapshot = 0f;
-                    _lastMpSnapshotForRender = MpSnapshot;
-                }
-                else
-                    MpSinceSnapshot = Math.Min(MpSinceSnapshot + dt, 0.5f);
-            }
-
-            // Message timer
-            if (MessageTimer > 0)
-                MessageTimer -= dt;
-
-            // Move cooldown
-            _moveCooldown -= dt;
-        }
 
         // ── City NPCs ──
 
@@ -2920,139 +2570,6 @@ using System;
                 ShowMessage(message);
             else if (message.Length > 0)
                 ShowMessage(message);
-        }
-
-        // ── Quests ──
-
-        /// <summary>
-        /// Accept quest from the board by index (статические + сгенерированные).
-        /// </summary>
-        public void AcceptQuest(int index)
-        {
-            var available = Quests.Available.ToList();
-            // Сначала статические, затем сгенерированные
-            if (index < available.Count)
-            {
-                string key = available[index];
-                var def = QuestData.Get(key);
-                if (Quests.Accept(key, def?.Count ?? 1, Player.Inventory))
-                    ShowMessage($"Принято задание: {def?.Name}");
-                return;
-            }
-
-            int genIdx = index - available.Count;
-            var generated = Quests.GeneratedBoard;
-            if (genIdx < 0 || genIdx >= generated.Count) return;
-
-            var q = generated[genIdx];
-            if (Quests.AcceptGenerated(q))
-            {
-                generated.RemoveAt(genIdx);
-                QuestsDone++;
-                ShowMessage($"Принято задание: {q.Name}");
-            }
-        }
-
-        /// <summary>
-        /// Turn in a completed quest by index (статические + сгенерированные).
-        /// </summary>
-        public void TurnInQuest(int index)
-        {
-            var completed = Quests.Completed.ToList();
-            if (index < completed.Count)
-            {
-                string key = completed[index];
-                if (Quests.TurnIn(key, Player))
-                {
-                    var def = QuestData.Get(key);
-                    QuestsDone++;
-                    // «Эхо руин»: +1 трофей за лор-квест (золото/чертёж/XP —
-                    // внутри QuestLog.TurnIn, трофеи живут только на Player).
-                    if (key == "ruins_echo")
-                    {
-                        Player.Trophies++;
-                        ShowMessage("Старейшина: «Эхо руин умолкло. Ты — часть новой истории города».");
-                    }
-                    ShowMessage($"Задание выполнено: {def?.Name}! (+{def?.RewardGold} золота, +{def?.RewardXp} опыта)");
-                }
-                return;
-            }
-
-            int genIdx = index - completed.Count;
-            if (genIdx >= 0)
-            {
-                // Сдать завершённый сгенерированный квест (по ключу активного)
-                var genActive = Quests.Active.Where(kv => kv.Value.Generated).ToList();
-                var done = genActive.Where(kv => kv.Value.Progress >= kv.Value.Count).ToList();
-                if (genIdx < done.Count)
-                {
-                    var kv = done[genIdx];
-                    if (Quests.TurnInGenerated(kv.Key, Player))
-                    {
-                        QuestsDone++;
-                        ShowMessage($"Задание выполнено: {kv.Value.Name}! (+{kv.Value.RewardGold} золота, +{kv.Value.RewardXp} опыта)");
-                    }
-                }
-            }
-        }
-
-        // ── Контракты ремесленника (C2 #9) ──
-
-        /// <summary>Тик контрактов: достроить пул и провалить просроченные
-        /// (DaysPlayed &gt; DeadlineDay) с ротацией на новый оффер.</summary>
-        public void TickContracts()
-        {
-            int depth = Math.Max(0, Depth);
-            Quests.EnsureContracts(depth);
-            foreach (var c in Quests.OverdueContracts(DaysPlayed))
-            {
-                ShowMessage($"Контракт просрочен: {ItemData.DisplayName(c.Item)} ×{c.Count}.");
-                Quests.RotateContract(c, depth);
-            }
-        }
-
-        /// <summary>Принять контракт по индексу в Quests.Contracts. Срок — 2 дня.</summary>
-        public void AcceptContract(int index)
-        {
-            int depth = Math.Max(0, Depth);
-            Quests.EnsureContracts(depth);
-            if (index < 0 || index >= Quests.Contracts.Count) return;
-            var c = Quests.Contracts[index];
-            if (c.Accepted) return;
-            if (Quests.AcceptContract(c, DaysPlayed))
-                ShowMessage($"Контракт принят: {c.Name}. Срок: 2 дня.");
-        }
-
-        /// <summary>Сдать контракт по индексу в Quests.Contracts: списывает
-        /// предметы, золото+XP, 10% шанс чертежа; ротация на новый оффер.</summary>
-        public void TurnInContract(int index)
-        {
-            if (index < 0 || index >= Quests.Contracts.Count) return;
-            var c = Quests.Contracts[index];
-            if (!c.Accepted) return;
-            if (!Quests.TurnInContract(c, Player))
-            {
-                ShowMessage($"Нужно сдать: {ItemData.DisplayName(c.Item)} ×{c.Count}.");
-                return;
-            }
-            QuestsDone++;
-            if (TrophyRng.NextDouble() < 0.10)
-            {
-                var unlearned = ItemData.All.Values
-                    .Where(d => d.Kind == ItemData.ItemType.Blueprint)
-                    .Where(d => !Player.Blueprints.Contains(BlueprintTeaches(d)))
-                    .ToList();
-                if (unlearned.Count > 0)
-                {
-                    var bp = unlearned[TrophyRng.Next(unlearned.Count)];
-                    Player.AddItem(bp.Key, 1);
-                    ItemsLooted++;
-                    ShowMessage($"Ремесленник отдал чертёж: {bp.Name}!");
-                }
-            }
-            int rewardGold = c.Gold, rewardXp = c.Xp;
-            Quests.RotateContract(c, Math.Max(0, Depth));
-            ShowMessage($"Контракт сдан: +{rewardGold} золота, +{rewardXp} опыта.");
         }
 
         // ── Dialogue ──

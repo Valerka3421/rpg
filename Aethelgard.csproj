@@ -1,67 +1,35 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <NoWarn>CS8618;CS8632;CS0169;CS0649;CS0219;CA1416</NoWarn>
-    <LangVersion>latest</LangVersion>
-    <AssemblyName>Aethelgard</AssemblyName>
+    <!-- Должно совпадать с Unity 6 (C# 9), иначе CI на .NET пропустит
+         синтаксис, который затем не соберётся в Unity-клиенте. -->
+    <LangVersion>9.0</LangVersion>
+    <AssemblyName>Aethelgard.Core</AssemblyName>
     <RootNamespace>Aethelgard</RootNamespace>
     <Version>0.3.0</Version>
     <Company>Valerka3421</Company>
     <Product>Aethelgard</Product>
-    <Description>Tactical RPG — refactored layered architecture (BaseClass/Entities/Structs/World/Systems/Data)</Description>
-    <!-- Unity-проект не должен попадать в дефолтную глоб-компиляцию:
-         ядро подключается линком явно, движковый слой Unity — никогда.
-         ВАЖНО: исключение должно матчить AethelgardUnity/** (каталог Unity-
-         проекта лежит внутри репо), а не Unity/** — иначе дефолтный глоб
-         **/*.cs тянет UnityEngine-файлы Game/Tests/Shim в MonoGame-сборку. -->
-    <!-- Корневая Systems/ — legacy desktop-контроллер: дублирует
-         GameController/DevConsole из ядра (Core/Systems) и ссылается на
-         несуществующий ISaveableGame. Канонична Core-версия; Systems/ не
-         компилируется (см. ARCHITECTURE.md, desktop-слой требует адаптации). -->
-    <!-- Core/** тоже исключён из дефолтного глоба: ядро подключается явным
-         Include ниже; без исключения файлы попадали в сборку дважды
-         (NETSDK1022 duplicate Compile items). -->
-    <DefaultItemExcludes>$(DefaultItemExcludes);AethelgardUnity/**;Systems/**;Library/**;Temp/**;Logs/**;UserSettings/**</DefaultItemExcludes>
+    <Description>Aethelgard core: layers BaseClass/Entities/Structs/World/Systems/Data/Net. Same sources are used by the Unity client; this project builds them for xUnit tests and CI.</Description>
+    <!-- Каноничное ядро живёт в Unity-проекте. В .NET-сборку попадает только
+         Core/ (включая Shim/ — чистые C#-заглушки XNA Color/ввода без Unity
+         и без MonoGame). Движковый слой Unity (Game/, Tests/) не компилируется. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);AethelgardUnity/**;Library/**;Temp/**;Logs/**;UserSettings/**</DefaultItemExcludes>
   </PropertyGroup>
 
-  <ItemGroup>
-    <PackageReference Include="MonoGame.Framework.DesktopGL" Version="3.8.1.303" />
-    <PackageReference Include="StbTrueTypeSharp" Version="1.26.13" />
-  </ItemGroup>
-
-  <!-- Шрифты DejaVu (свободная лицензия) копируются рядом со сборкой -->
-  <ItemGroup>
-    <None Include="Content/fonts/**" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <!-- Иконки навыков и спрайты копируются рядом со сборкой -->
-  <ItemGroup>
-    <None Include="assets/**" CopyToOutputDirectory="PreserveNewest" />
-  </ItemGroup>
-
-  <!-- Игровые данные перенесены из data/*.json в C#-классы (Data/*Defs.cs) -->
-
-  <!-- Тестам нужен доступ к internal-таблицам данных (Data/*Defs) для
-       валидатора ссылочной целостности -->
   <ItemGroup>
     <InternalsVisibleTo Include="Aethelgard.Tests" />
   </ItemGroup>
 
-  <!-- Тестовый проект лежит в tests/ и не должен попадать в игру -->
+  <!-- Тестовый проект лежит в tests/ и не должен попадать в ядро -->
   <ItemGroup>
     <Compile Remove="tests/**/*.cs" />
     <None Remove="tests/**" />
   </ItemGroup>
 
-  <!-- Unity-проект лежит внутри репо (AethelgardUnity/). В MonoGame-сборку
-       включается ТОЛЬКО чистое ядро (AethelgardUnity/Assets/Aethelgard/Core),
-       кроме Shim/: shim подменяет Microsoft.Xna.Framework на Unity-версии и
-       использует UnityEngine, недоступный здесь. Движковый слой Unity
-       (AethelgardUnity/Assets/Aethelgard/Game) в MonoGame-сборку не попадает. -->
   <ItemGroup>
-    <Compile Include="AethelgardUnity/Assets/Aethelgard/Core/**/*.cs" Exclude="AethelgardUnity/Assets/Aethelgard/Core/Shim/**" />
+    <Compile Include="AethelgardUnity/Assets/Aethelgard/Core/**/*.cs" />
   </ItemGroup>
 </Project>

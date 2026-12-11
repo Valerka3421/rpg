@@ -21,7 +21,6 @@ using Aethelgard.Runtime;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Инвентарь (порт Render/InventoryScreen.cs): сетка предметов с страницами,
     /// панель экипировки, кнопки «Использовать»/«Снять», золото.
@@ -86,25 +85,28 @@ using Aethelgard.Runtime;
             if (_panel != null) UnityEngine.Object.Destroy(_panel);
             // Модальное окно python-final (_base.py): scrim + панель + крестик
             UiKit.ScrimOnce(Root, _t);
-            _panel = UiKit.Panel(Root, 240, 100, 1440, 880, _t, "InvPanel");
+            _panel = UiKit.Panel(Root, 240, 68, 1440, 952, _t, "InvPanel");
+            // Фирменные угловые «заклёпки» главного модального окна
+            UiKit.CornerStuds((RectTransform)_panel.transform, _t);
             var parent = _panel.transform;
 
-            UiKit.Label(parent, 0, 20, 1440, 44, "ИНВЕНТАРЬ", _t.H1Size, _t.Title, _t,
-                TextAnchor.MiddleCenter, "Title");
-            UiKit.CloseButton(parent, 1440 - 10, 10, () => _pendingAction = (null, null, 0, true), _t);
-            UiKit.Label(parent, 24, 74, 400, 24,
+            // Шапка окна: полоса 40px с золотым титулом + линия снизу
+            UiKit.PanelHeader(parent, 0, 0, 1440, "ИНВЕНТАРЬ", _t);
+            UiKit.CloseButton(parent, 1440 - 6, 3, () => _pendingAction = (null, null, 0, true), _t);
+            UiKit.Label(parent, 24, 54, 400, 24,
                 $"Золото: {_game.Player!.Gold}    Стр. {_game.CurrentPage + 1}/{_game.InventoryPagesCount()}",
                 _t.SmallSize, _t.Gold, _t, TextAnchor.UpperLeft, "Gold");
+            UiKit.Separator(parent, 24, 86, 1440 - 48, _t);
 
-            // Сетка 10×10 (python-final): ячейка 64, gap 4
-            var slots = new List<string>();
-            foreach (var kv in p.Inventory)
-                for (int i = 0; i < kv.Value; i++) slots.Add(kv.Key);
+            // Сетка 10×10: одна ячейка на СТЕК (количество — бейджем),
+            // индексы совпадают с Player.InventoryStacks() для хоткеев 1–8
+            var stacks = p.InventoryStacks();
             int slotSize = 64, gap = 4, cols = 10;
             int startX = 24, startY = 110;
             for (int i = 0; i < 100; i++)
             {
-                string? key = i < slots.Count ? slots[i] : null;
+                string? key = i < stacks.Count ? stacks[i].Key : null;
+                int count = i < stacks.Count ? stacks[i].Count : 0;
                 int col = i % cols, row = i / cols;
                 var slot = UiKit.Slot(parent, startX + col * (slotSize + gap),
                     startY + row * (slotSize + gap), slotSize, _t, "Slot" + i);
@@ -113,11 +115,17 @@ using Aethelgard.Runtime;
                 if (key != null)
                 {
                     var def = ItemData.GetItemData(key);
-                    // Иконка вместо текста (процедурная/PNG), название — в
-                    // тултипе AddHover. Отступ 4: иконка 56 внутри слота 64.
-                    // rarity — аффиксная редкость → рамка цвета в ItemIcons.
                     ItemIcons.Attach(slot.transform, key, 4, 4,
                         slotSize - 8, slotSize - 8, rarity: ItemData.AffixRarityOf(key));
+                    if (count > 1)
+                    {
+                        var badge = UiKit.Label(slot.transform, 4, 4, slotSize - 8, 14,
+                            "x" + count, _t.TinySize, _t.Gold, _t,
+                            TextAnchor.LowerRight, "Stack");
+                        badge.raycastTarget = false;
+                        badge.gameObject.AddComponent<Shadow>().effectColor =
+                            new Color(0, 0, 0, 0.9f);
+                    }
                     int captured = i;
                     var btn = slot.AddComponent<Button>();
                     btn.onClick.AddListener(() => ShowActions(key, captured));
@@ -125,10 +133,11 @@ using Aethelgard.Runtime;
                 }
             }
 
-            // Экипировка — левая колонка (36% ширины в python)
+            // Экипировка — правая колонка, заголовок-секция + разделитель
             int ex = startX + cols * (slotSize + gap) + 40;
             UiKit.Label(parent, ex, 110, 380, 24, "ЭКИПИРОВКА", _t.SmallSize, _t.Section, _t,
                 TextAnchor.UpperLeft, "EqTitle");
+            UiKit.Separator(parent, ex, 138, 380, _t);
             string[] eqNames = { "Оружие", "Броня", "Шлем", "Ноги", "Обувь" };
             string?[] eqKeys = { p.Weapon, p.Armor, p.Head, p.Legs, p.Boots };
             int ey = 146;
@@ -164,11 +173,15 @@ using Aethelgard.Runtime;
             {
                 var def = ItemData.GetItemData(_selKey);
                 var actions = UiKit.Panel(parent, ex - 20, 420, 460, 130, _t, "Actions");
-                UiKit.Label(actions.transform, 0, 12, 500, 26, def.Name, _t.BodySize,
-                    _t.Gold, _t, TextAnchor.MiddleCenter, "SelName");
-                if (ItemData.IsStackable(def) || ItemData.IsEquipment(def))
+                UiKit.PanelHeader(actions.transform, 0, 0, 460, "ПРЕДМЕТ", _t);
+                UiKit.Label(actions.transform, 14, 48, 460 - 28, 26, def.Name, _t.BodySize,
+                    _t.Gold, _t, TextAnchor.UpperLeft, "SelName");
+                // Кнопка действия — только для предметов, применяемых напрямую:
+                // раньше «Использовать» была и на материалах, где она ничего
+                // не делала, кроме траты предмета впустую
+                if (ItemData.IsUsable(def))
                 {
-                    var use = UiKit.WidgetButton(actions.transform, 40, 50, 200, 44,
+                    var use = UiKit.WidgetButton(actions.transform, 40, 84, 200, 36,
                         ItemData.IsEquipment(def) ? "Надеть" : "Использовать",
                         _t.SmallSize, _t);
                     use.onClick.AddListener(() =>
@@ -177,7 +190,7 @@ using Aethelgard.Runtime;
                         _useSel = -1;
                     });
                 }
-                var drop = UiKit.WidgetButton(actions.transform, 260, 50, 200, 44,
+                var drop = UiKit.WidgetButton(actions.transform, 260, 84, 200, 36,
                     "Отмена", _t.SmallSize, _t);
                 drop.onClick.AddListener(() => { _useSel = -1; _sig = ""; });
             }
@@ -192,26 +205,49 @@ using Aethelgard.Runtime;
             _sig = ""; // перерисовать
         }
 
+        /// <summary>Тултип предмета на НЕПРОЗРАЧНОЙ панели (раньше текст
+        /// висел прямо над интерфейсом и читался сквозь него).</summary>
         private static void AddHover(GameObject slot, string itemKey, ItemData.Def def, UITheme t)
         {
-            // Аффиксы редкости — перечислением в тултипе (FormatAffix).
             var affixLines = ItemData.ParseAffixes(itemKey)
                 .Select(a => ItemData.FormatAffix(a.Stat, a.Val))
                 .ToList();
             string affixText = affixLines.Count > 0
                 ? "\n" + string.Join("\n", affixLines) : "";
-            var desc = UiKit.Label(slot.transform, -140, 90, 300, 80,
-                $"{ItemData.DisplayName(itemKey)}\nЦена: {ItemData.SellPrice(itemKey)}{affixText}\n{def.Desc}",
-                t.TinySize, t.Ink, t, TextAnchor.UpperLeft, "HoverDesc");
-            desc.gameObject.SetActive(false);
+            string hint = ItemData.IsUsable(def)
+                ? (ItemData.IsEquipment(def)
+                    ? "\n<color=#5ADCD2>Клик — надеть</color>"
+                    : "\n<color=#5ADCD2>Клик — использовать</color>")
+                : "";
+            string text = "<b>" + ItemData.DisplayName(itemKey) + "</b>" +
+                (ItemData.AffixRarityOf(itemKey) > 0 ? " <color=#78B4FF>(редкий)</color>" : "") +
+                "\nЦена: " + ItemData.SellPrice(itemKey) + " ◆" + affixText +
+                "\n" + def.Desc + hint;
+
+            var tip = UiKit.Node("HoverTip", null);
+            var rt = (RectTransform)tip.transform;
+            rt.SetParent(slot.transform, false);
+            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
+            rt.pivot = new Vector2(0f, 0f);
+            float slotLeft = slot.transform.GetComponent<RectTransform>().anchoredPosition.x;
+            bool flip = slotLeft < -600; // у левого края — раскрываем вправо
+            rt.anchoredPosition = new Vector2(flip ? 68 : -320, -296);
+            rt.sizeDelta = new Vector2(316, 292);
+            UiKit.Img(tip, UITheme.C(16, 14, 26, 246f / 255f));
+            UiKit.Frame((RectTransform)tip.transform, t.PanelBorder, 1);
+            var desc = UiKit.Label(tip.transform, 12, 10, 292, 272, text,
+                t.TinySize + 1, t.Ink, t, TextAnchor.UpperLeft, "HoverDesc");
+            desc.supportRichText = true;
+            tip.SetActive(false);
+
             var trigger = slot.AddComponent<UnityEngine.EventSystems.EventTrigger>();
             var entry = new UnityEngine.EventSystems.EventTrigger.Entry
             { eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter };
-            entry.callback.AddListener(_ => desc.gameObject.SetActive(true));
+            entry.callback.AddListener(_ => { tip.transform.SetAsLastSibling(); tip.SetActive(true); });
             trigger.triggers.Add(entry);
             var exit = new UnityEngine.EventSystems.EventTrigger.Entry
             { eventID = UnityEngine.EventSystems.EventTriggerType.PointerExit };
-            exit.callback.AddListener(_ => desc.gameObject.SetActive(false));
+            exit.callback.AddListener(_ => tip.SetActive(false));
             trigger.triggers.Add(exit);
         }
     }

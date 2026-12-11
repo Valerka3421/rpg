@@ -1,0 +1,752 @@
+[
+ {
+  "output": "assets/sprites/player/warrior.png",
+  "prompt": "a human warrior in worn plate armor with a sword and round shield, battle-scarred, heroic adventurer, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2001
+ },
+ {
+  "output": "assets/sprites/player/knight.png",
+  "prompt": "a noble knight in polished full plate armor with a longsword and heraldic shield, plumed helm, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2002
+ },
+ {
+  "output": "assets/sprites/player/paladin.png",
+  "prompt": "a holy paladin in gleaming silver-gold armor with a blessed warhammer, golden aura, white tabard, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2003
+ },
+ {
+  "output": "assets/sprites/player/mage.png",
+  "prompt": "a robed mage in a deep blue cloak holding a gnarled staff with a glowing arcane orb, pointed hat, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2004
+ },
+ {
+  "output": "assets/sprites/player/fire_mage.png",
+  "prompt": "a fire mage in crimson-orange robes holding a burning staff, ember sparks, flame motifs, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2005
+ },
+ {
+  "output": "assets/sprites/player/water_mage.png",
+  "prompt": "a water mage in teal-blue robes holding a staff tipped with a floating water orb, flowing cloth, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2006
+ },
+ {
+  "output": "assets/sprites/player/air_mage.png",
+  "prompt": "an air mage in pale white-cyan robes with flowing sleeves, floating staff, wind swirls, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2007
+ },
+ {
+  "output": "assets/sprites/player/earth_mage.png",
+  "prompt": "an earth mage in moss-green and brown robes holding a stone staff, rock runes, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2008
+ },
+ {
+  "output": "assets/sprites/player/lightning_mage.png",
+  "prompt": "a lightning mage in purple-yellow robes with crackling electric arcs around a metal staff, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2009
+ },
+ {
+  "output": "assets/sprites/player/dark.png",
+  "prompt": "a dark sorcerer in black tattered robes with a skull-topped staff, purple shadow energy, hooded face, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2010
+ },
+ {
+  "output": "assets/sprites/player/light.png",
+  "prompt": "a light cleric in white-gold robes holding a radiant sun staff, glowing halo, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2011
+ },
+ {
+  "output": "assets/sprites/player/elements.png",
+  "prompt": "an elementalist mage with four floating elemental orbs of fire water earth and air circling a staff, multicolored robes, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2012
+ },
+ {
+  "output": "assets/sprites/player/nature.png",
+  "prompt": "a nature mage in leaf-green robes with antler crown, living vine staff, small flowers, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2013
+ },
+ {
+  "output": "assets/sprites/player/necromancer.png",
+  "prompt": "a necromancer in ragged dark robes with bone ornaments, staff topped with a skull, green necrotic mist, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2014
+ },
+ {
+  "output": "assets/sprites/player/rogue.png",
+  "prompt": "a nimble rogue in a dark leather hood and cloak with twin daggers, crouched stealthy pose, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2015
+ },
+ {
+  "output": "assets/sprites/player/assassin.png",
+  "prompt": "a hooded assassin in black-red leather armor with a curved dagger and face mask, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2016
+ },
+ {
+  "output": "assets/sprites/player/thief.png",
+  "prompt": "a sly thief in a brown hood with a short blade and coin pouch, sly grin, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2017
+ },
+ {
+  "output": "assets/sprites/player/ninja.png",
+  "prompt": "a ninja in black cloth wraps with a katana and shuriken, masked face, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2018
+ },
+ {
+  "output": "assets/sprites/player/archer.png",
+  "prompt": "an archer in green leather armor drawing a longbow, quiver of arrows, feathered cap, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2019
+ },
+ {
+  "output": "assets/sprites/player/hunter.png",
+  "prompt": "a rugged hunter in fur cloak with a crossbow and animal traps, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2020
+ },
+ {
+  "output": "assets/sprites/player/ranger.png",
+  "prompt": "a ranger in a hooded green cloak with a bow and a wolf companion at the side, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2021
+ },
+ {
+  "output": "assets/sprites/player/tracker.png",
+  "prompt": "a tracker in weathered leathers with a hunting spear and a tracking hound, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2022
+ },
+ {
+  "output": "assets/sprites/player/bounty_hunter.png",
+  "prompt": "a bounty hunter in mixed iron-leather armor with a hooked blade and chains, menacing pose, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2023
+ },
+ {
+  "output": "assets/sprites/player/mercenary.png",
+  "prompt": "a battle-worn mercenary in mismatched armor with a big axe, coin purse at belt, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2024
+ },
+ {
+  "output": "assets/sprites/player/merc_captain.png",
+  "prompt": "a mercenary captain in heavy ornate armor with a broadsword and red cape, commanding stance, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2025
+ },
+ {
+  "output": "assets/sprites/player/artisan.png",
+  "prompt": "an artisan in a leather apron with tools on the belt and a hammer, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2026
+ },
+ {
+  "output": "assets/sprites/player/blacksmith.png",
+  "prompt": "a burly blacksmith in a soot-stained apron with a heavy hammer and tongs, muscular arms, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2027
+ },
+ {
+  "output": "assets/sprites/player/alchemist.png",
+  "prompt": "an alchemist in a stained robe with a belt of potion vials and a bubbling flask, goggles, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2028
+ },
+ {
+  "output": "assets/sprites/player/herbalist.png",
+  "prompt": "a herbalist in earthy robes with a basket of herbs and a sickle, satchel of plants, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2029
+ },
+ {
+  "output": "assets/sprites/player/potionmaker.png",
+  "prompt": "a potionmaker in a purple-stained apron holding a glowing green potion, belt of colorful vials, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2030
+ },
+ {
+  "output": "assets/sprites/player/magic_engineer.png",
+  "prompt": "a magic engineer in a brass-goggled coat with a mechanical staff and glowing gears, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2031
+ },
+ {
+  "output": "assets/sprites/player/druid.png",
+  "prompt": "a druid in bark-and-leaf robes with a wooden staff, antler headdress, moss and vines, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2032
+ },
+ {
+  "output": "assets/sprites/player/cleric.png",
+  "prompt": "a cleric in white and gold vestments holding a holy mace and a glowing tome, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2033
+ },
+ {
+  "output": "assets/sprites/player/barbarian.png",
+  "prompt": "a bare-chested barbarian with fur pants and a huge axe, war paint, wild hair, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2034
+ },
+ {
+  "output": "assets/sprites/player/berserker.png",
+  "prompt": "a frenzied berserker with twin axes, scarred body, fur wraps, roaring, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2035
+ },
+ {
+  "output": "assets/sprites/player/fighter.png",
+  "prompt": "a disciplined fighter in studded leather with a short sword and buckler, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2036
+ },
+ {
+  "output": "assets/sprites/player/squire.png",
+  "prompt": "a young squire in light chain armor with a wooden practice sword and a small shield, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2037
+ },
+ {
+  "output": "assets/sprites/player/swordmaster.png",
+  "prompt": "a master swordsman in elegant dueling leathers holding a katana in a ready stance, focused, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2038
+ },
+ {
+  "output": "assets/sprites/player/killer.png",
+  "prompt": "a cold-blooded killer in a bloodstained dark coat with a jagged cleaver, hooded, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2039
+ },
+ {
+  "output": "assets/sprites/player/pickpocket.png",
+  "prompt": "a scrawny pickpocket in a patched hood with a small knife and stolen coin, shifty pose, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2040
+ },
+ {
+  "output": "assets/sprites/player/apprentice.png",
+  "prompt": "a young apprentice mage in a simple blue robe with a wooden staff and a small spellbook, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2041
+ },
+ {
+  "output": "assets/sprites/player/default.png",
+  "prompt": "a generic adventurer in simple leather armor with a short sword and backpack, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 2042
+ },
+ {
+  "output": "assets/sprites/npc/merchant.png",
+  "prompt": "a plump traveling merchant in a fine green coat with a money pouch, friendly, standing behind goods, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 3001
+ },
+ {
+  "output": "assets/sprites/npc/elder.png",
+  "prompt": "an old village elder with a long white beard, gnarled staff, heavy robes, wise face, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 3002
+ },
+ {
+  "output": "assets/sprites/npc/guard.png",
+  "prompt": "a town guard in chainmail with a spear and tower shield, red tabard, helmet, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 3003
+ },
+ {
+  "output": "assets/sprites/npc/blacksmith.png",
+  "prompt": "a village blacksmith with a heavy hammer and leather apron, standing near an anvil, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 3004
+ },
+ {
+  "output": "assets/sprites/npc/alchemist.png",
+  "prompt": "a village alchemist with goggles, a stained robe and a glowing flask, bottles on a belt, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 3005
+ },
+ {
+  "output": "assets/sprites/npc/innkeeper.png",
+  "prompt": "a cheerful innkeeper wiping a wooden mug with a cloth, apron, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 3006
+ },
+ {
+  "output": "assets/sprites/npc/quest_board.png",
+  "prompt": "a wooden village quest board covered with parchment notices and a hammered nail, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 3007
+ },
+ {
+  "output": "assets/sprites/npc/default.png",
+  "prompt": "a generic village townsfolk in simple linen clothes, friendly, dark low-fantasy RPG, muted earthy palette, strong readable silhouette",
+  "mode": "character",
+  "size": 64,
+  "palette": "db32",
+  "seed": 3008
+ },
+ {
+  "output": "assets/sprites/tiles/wall.png",
+  "prompt": "mossy grey stone brick wall, modular dungeon masonry, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4001,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/wall_moss.png",
+  "prompt": "ancient stone brick wall covered in green moss and damp cracks, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4002,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/wall_torch.png",
+  "prompt": "stone brick wall with a burning wall torch, warm orange light, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4003
+ },
+ {
+  "output": "assets/sprites/tiles/floor.png",
+  "prompt": "worn grey dungeon stone floor tiles with grout and small cracks, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4004,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/village_floor.png",
+  "prompt": "cobblestone village square paving, rounded worn stones, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4005,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/road.png",
+  "prompt": "packed dirt road with small pebbles and cart ruts, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4006,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/stairs.png",
+  "prompt": "stone staircase going down five steps, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4007
+ },
+ {
+  "output": "assets/sprites/tiles/exit.png",
+  "prompt": "dark stone archway exit with faint light beyond, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4008
+ },
+ {
+  "output": "assets/sprites/tiles/gate.png",
+  "prompt": "heavy iron portcullis gate in a stone arch, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4009
+ },
+ {
+  "output": "assets/sprites/tiles/grass_pine.png",
+  "prompt": "deep green pine forest grass with needle litter, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4010,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/grass_birch.png",
+  "prompt": "bright green birch forest grass with tiny leaves, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4011,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/grass_rock.png",
+  "prompt": "sparse mountain grass with grey stones and gravel, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4012,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/grass_autumn.png",
+  "prompt": "autumn grass with fallen orange and brown leaves, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4013,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/grass_swamp.png",
+  "prompt": "murky swamp grass and wet mud patches, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4014,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/grass_dark.png",
+  "prompt": "dark corrupted forest grass with faint purple blight, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4015,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/grass_meadow.png",
+  "prompt": "lush green meadow grass with small wildflowers, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4016,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/grass_dead.png",
+  "prompt": "dead dry brown grass and cracked earth, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4017,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/grass_goblin.png",
+  "prompt": "trampled yellow-green goblin camp grass with dirt, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4018,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/grass_beach.png",
+  "prompt": "sandy coastal grass with dune grass tufts, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4019,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/water.png",
+  "prompt": "deep blue-green water surface with gentle ripples and light reflections, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4020,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/beach_sand.png",
+  "prompt": "warm pale beach sand with tiny shells and ripple marks, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4021,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/goblin_plaza.png",
+  "prompt": "trampled goblin village plaza dirt with bone scraps and stones, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4022,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/goblin_path.png",
+  "prompt": "muddy goblin trodden path with footprints and pebbles, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4023,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/goblin_grass.png",
+  "prompt": "trampled goblin camp grass with dirt and small bones, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4024,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/city_ruins_floor.png",
+  "prompt": "cracked ancient city ruin floor of broken marble slabs, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4025,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/dungeon_ruins.png",
+  "prompt": "ancient dungeon ruin floor with rubble and dark cracks, top-down game tile",
+  "mode": "background",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4026,
+  "seamless": true
+ },
+ {
+  "output": "assets/sprites/tiles/tree_pine.png",
+  "prompt": "a single tall dark green pine tree filling the tile, on grass ground, top-down game tile",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4030
+ },
+ {
+  "output": "assets/sprites/tiles/tree_birch.png",
+  "prompt": "a single white-barked birch tree with light green leaves filling the tile, on grass ground, top-down game tile",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4031
+ },
+ {
+  "output": "assets/sprites/tiles/tree_autumn.png",
+  "prompt": "a single autumn tree with orange-gold leaves filling the tile, on grass ground, top-down game tile",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4032
+ },
+ {
+  "output": "assets/sprites/tiles/tree_swamp.png",
+  "prompt": "a single twisted swamp tree with hanging moss filling the tile, on muddy ground, top-down game tile",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4033
+ },
+ {
+  "output": "assets/sprites/tiles/tree_meadow.png",
+  "prompt": "a single broad leafy green meadow tree filling the tile, on grass ground, top-down game tile",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4034
+ },
+ {
+  "output": "assets/sprites/tiles/tree_dead.png",
+  "prompt": "a single dead bare grey tree with twisted branches filling the tile, on dry ground, top-down game tile",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4035
+ },
+ {
+  "output": "assets/sprites/tiles/tree_dark.png",
+  "prompt": "a single dark corrupted tree with purple-black leaves filling the tile, on dark grass, top-down game tile",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4036
+ },
+ {
+  "output": "assets/sprites/tiles/rock.png",
+  "prompt": "a large grey boulder rock outcrop filling the tile, on grass ground, top-down game tile",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4037
+ },
+ {
+  "output": "assets/sprites/tiles/beach_tree.png",
+  "prompt": "a single leaning palm tree filling the tile, on beach sand, top-down game tile",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4038
+ },
+ {
+  "output": "assets/sprites/tiles/goblin_hut.png",
+  "prompt": "a crude goblin hut of sticks hide and bones filling the tile, on dirt ground, top-down game tile",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4039
+ },
+ {
+  "output": "assets/sprites/tiles/goblin_totem.png",
+  "prompt": "a crude goblin totem pole of skulls and bones filling the tile, on dirt ground, top-down game tile",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4040
+ },
+ {
+  "output": "assets/sprites/tiles/goblin_campfire.png",
+  "prompt": "a goblin campfire with glowing embers and a rough stone ring filling the tile, on dirt ground, top-down game tile",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4041
+ },
+ {
+  "output": "assets/sprites/tiles/city_ruins_wall.png",
+  "prompt": "a broken ancient city ruin wall segment with carved stone filling the tile, on rubble ground, top-down game tile",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4042
+ },
+ {
+  "output": "assets/sprites/tiles/city_ruins_statue.png",
+  "prompt": "a weathered ancient stone statue on a pedestal filling the tile, on rubble ground, top-down game tile",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4043
+ },
+ {
+  "output": "assets/sprites/tiles/ruins_pillar.png",
+  "prompt": "a broken ancient stone pillar filling the tile, on rubble ground, top-down game tile",
+  "mode": "sprite",
+  "size": 64,
+  "palette": "db32",
+  "seed": 4044
+ }
+]

@@ -1,21 +1,18 @@
 using System;
-    using System.Collections.Generic;
+using System.Collections.Generic;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
 
-    namespace Aethelgard.World
-    {
+namespace Aethelgard.World
+{
 
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Система локаций — порт core/locations.py python-final.
     /// Каждая локация — своя карта: деревня 150×105 (исторический размер
@@ -468,17 +465,17 @@ using System;
             FillFloor(d);
             var center = Overworld.VillageCenter;
 
-            // Лес по краям: биом по старой сетке, чтобы переходы вели в
-            // визуально знакомые края
+            // Лес по краям: ЕДИНЫЙ сосновый бор (пользователь просил убрать
+            // «разнообразность леса» у города — раньше биом брался по старой
+            // сетке и края выглядели пёстро), дороги и поляны не трогаем
             for (int y = 1; y < d.H - 1; y++)
             {
                 for (int x = 1; x < d.W - 1; x++)
                 {
                     if (Overworld.InVillage(x, y)) continue;
                     if (Overworld.IsRoad(x, y)) continue;
-                    string? biome = LegacyBiomeAt(x, y);
-                    if (biome == null) continue;
-                    if (rng.NextDouble() < BiomeDensity.GetValueOrDefault(biome, 0.4f))
+                    if (LegacyBiomeAt(x, y) == null) continue;
+                    if (rng.NextDouble() < BiomeDensity.GetValueOrDefault("pine", 0.4f))
                         d.Tiles[y][x] = Tile.Wall;
                 }
             }
@@ -533,6 +530,26 @@ using System;
 
             ScatterItems(d, rng, 26, center, avoid, new[] { "mushroom", "wood", "stone" });
             ScatterBushes(d, rng, 24, avoid);
+            // Лес вокруг стен — рубимые деревья: до этого записи Harvestables
+            // у города не было вовсе, и «собрать дерево» (E) было невозможно.
+            // Берём только стены, к которым примыкает пол, не дальше 12 клеток
+            // от стены города — рубка доступна у дороги, без похода в чащу.
+            int trees = 0;
+            for (int attempt = 0; attempt < 4000 && trees < 140; attempt++)
+            {
+                int x = rng.Next(2, d.W - 2), y = rng.Next(2, d.H - 2);
+                if (d.Tiles[y][x] != Tile.Wall || d.Harvestables.ContainsKey((x, y))) continue;
+                var (vx, vy, vw, vh) = Overworld.VillageRect;
+                int toWall = Math.Min(
+                    Math.Min(Math.Abs(x - vx), Math.Abs(x - (vx + vw - 1))),
+                    Math.Min(Math.Abs(y - vy), Math.Abs(y - (vy + vh - 1))));
+                if (toWall > 12) continue;
+                bool byFloor = d.TileAt(x + 1, y) == Tile.Floor || d.TileAt(x - 1, y) == Tile.Floor
+                    || d.TileAt(x, y + 1) == Tile.Floor || d.TileAt(x, y - 1) == Tile.Floor;
+                if (!byFloor) continue;
+                d.Harvestables[(x, y)] = HarvestSystem.MakeHarvestable("tree");
+                trees++;
+            }
             SpawnMonsters(d, rng, new[] { "deer", "wolf", "boar", "rat", "slime" }, 16,
                 avoid, center,
                 (x, y) => Overworld.InCitySafe(x, y, 6));
@@ -1052,13 +1069,31 @@ using System;
 
         private static void AddOre(Dungeon d, Random rng, int count)
         {
+            // Руда ставится на стену, у которой ЕСТЬ соседний пол: раньше
+            // жилы сеялись по любой стене — многие оказывались в толще
+            // скалы, и в шахте «не было руды, которую можно добыть».
             int placed = 0;
-            for (int attempt = 0; attempt < count * 20 && placed < count; attempt++)
+            var dirs = new (int DX, int DY)[]
+                { (0, 0), (0, -1), (0, 1), (-1, 0), (1, 0) };
+            for (int attempt = 0; attempt < count * 30 && placed < count; attempt++)
             {
                 int x = rng.Next(2, d.W - 2);
                 int y = rng.Next(2, d.H - 2);
                 if (d.Tiles[y][x] != Tile.Wall) continue;
                 if (d.Harvestables.ContainsKey((x, y))) continue;
+                // Рядом (включая саму клетку) должен быть достижимый пол
+                bool reachable = false;
+                foreach (var (dx, dy) in dirs)
+                {
+                    int fx = x + dx, fy = y + dy;
+                    if (fx < 0 || fy < 0 || fx >= d.W || fy >= d.H) continue;
+                    if (d.Tiles[fy][fx] == Tile.Floor && !d.Harvestables.ContainsKey((fx, fy)))
+                    {
+                        reachable = true;
+                        break;
+                    }
+                }
+                if (!reachable) continue;
                 d.Harvestables[(x, y)] = HarvestSystem.MakeHarvestable("ore");
                 placed++;
             }

@@ -22,7 +22,6 @@ namespace Aethelgard.EditorTools
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Инструменты редактора для правки интерфейса БЕЗ кода:
     ///
@@ -119,6 +118,11 @@ namespace Aethelgard.EditorTools
             System.IO.Directory.CreateDirectory(ScreensDir);
             var theme = LoadOrCreateTheme();
 
+            // Генератор строит экраны заново, поэтому наложение старых
+            // префабов нужно отключить — иначе Tick применит их к свежей
+            // разметке, и мы сохраним обратно ту же старую раскладку.
+            ScreenPrefabs.Suppress = true;
+
             // Временный canvas + игровые экраны (edit mode, без Play)
             var canvasGo = new GameObject("Aethelgard PrefabGen", typeof(RectTransform));
             canvasGo.AddComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
@@ -130,7 +134,7 @@ namespace Aethelgard.EditorTools
             UiKit.RegisterSize(canvasGo.transform, new Vector2(1920, 1080));
 
             var game = new GameController();
-            game.Audio = new Aethelgard.Audio.AudioSystem();
+            game.Audio = new Aethelgard.Audio.Unity.AudioSystem();
             game.NewGame("warrior"); // тестовый игрок — чтобы экраны с состоянием построились
 
             var uiGo = new GameObject("PreviewUI", typeof(RectTransform));
@@ -190,6 +194,10 @@ namespace Aethelgard.EditorTools
             // он остаётся в сцене и копился при каждой генерации
             var audioGo = GameObject.Find("AethelgardAudio");
             if (audioGo != null) UnityEngine.Object.DestroyImmediate(audioGo);
+
+            ScreenPrefabs.Suppress = false;
+            // В открытом Editor кэш мог держать старые префабы с прошлой игры.
+            ScreenPrefabs.InvalidateCache();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
             Debug.Log("Готово: экраны в Resources/Screens — правь их в Editor, " +
@@ -259,7 +267,7 @@ namespace Aethelgard.EditorTools
 
             var theme = LoadOrCreateTheme();
             var game = new GameController();
-            game.Audio = new Aethelgard.Audio.AudioSystem();
+            game.Audio = new Aethelgard.Audio.Unity.AudioSystem();
             game.NewGame("warrior");
 
             var uiGo = new GameObject(screenName, typeof(RectTransform));

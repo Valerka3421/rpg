@@ -1,28 +1,25 @@
 using System;
-    using System.Collections.Generic;
-    using System.IO;
-    using System.Net.Sockets;
-    using System.Security.Cryptography;
-    using System.Text;
-    using System.Text.Json;
-    using System.Threading;
-    using Microsoft.Xna.Framework;
+using System.Collections.Generic;
+using System.IO;
+using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using Microsoft.Xna.Framework;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
 
-    namespace Aethelgard.Net
-    {
+namespace Aethelgard.Net
+{
 
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// TCP client for multiplayer.
     /// Ported from Python net/client.py.
@@ -145,7 +142,10 @@ using System;
                 // TLS: пароль, токен и снапшоты больше не идут открытым текстом.
                 _stream = TlsSupport.WrapClient(_tcp.GetStream(), host, port);
                 _tcp.ReceiveTimeout = 0;
-                _tcp.SendTimeout = 0;
+                // SendTimeout=0 означал «ждать вечно»: зависший сервер
+                // блокировал игровой поток на Write. Ограничиваем запись.
+                try { _stream.WriteTimeout = 5000; } catch { }
+                _tcp.SendTimeout = 5000;
                 _running = true;
 
                 // Send hello with persistent player token
@@ -351,13 +351,14 @@ using System;
                         string line = data[..nl];
                         _lineBuf.Remove(0, nl + 1);
 
-                        try
+                        // Тип пакета определяется по дешёвому признаку, без
+                        // исключений как потока управления. Снапшот — только
+                        // одна десериализация, ServerMsg — одна.
+                        if (Protocol.LooksLikeSnapshot(line))
                         {
-                            // Try to parse as snapshot first.
-                            // Маркер MyPid > 0 (PID начинаются с 1) отличает
-                            // снапшот от ServerMsg даже при пустом списке
-                            // игроков — «призрачного» состояния больше нет.
-                            var snap = Protocol.Deserialize<Snapshot>(line);
+                            Snapshot? snap = null;
+                            try { snap = Protocol.Deserialize<Snapshot>(line); }
+                            catch { }
                             if (snap != null && snap.MyPid > 0)
                             {
                                 lock (_snapLock)
@@ -380,12 +381,13 @@ using System;
                                     Config.Weather = (Weather)Math.Clamp(
                                         snap.Weather, 0, 2);
                                 }
-                                continue;
                             }
+                            // Битая строка, похожая на снапшот, отбрасывается;
+                            // как ServerMsg её парсить бессмысленно.
+                            continue;
                         }
-                        catch { }
 
-                        // Try as server message
+                        // Server message
                         try
                         {
                             var msg = Protocol.Deserialize<ServerMsg>(line);

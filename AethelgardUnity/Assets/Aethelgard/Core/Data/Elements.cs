@@ -5,6 +5,7 @@ using Microsoft.Xna.Framework;
 
 namespace Aethelgard.Data
 {
+
     /// <summary>Стихия атаки/защиты (RO-подобная система).</summary>
     public enum Element
     {

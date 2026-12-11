@@ -19,7 +19,6 @@ using System.Collections.Generic;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Отрисовка мира: тайлы видимого окна + сущности (монстры, NPC, игрок).
     /// Мир рисуется сеткой SpriteRenderer'ов (пул), спрайты — из SpriteStore
@@ -39,8 +38,10 @@ using System.Collections.Generic;
         private readonly Dictionary<Entity, (string Key, XnaColor Color, bool Boss, Sprite Sprite)> _spriteCache = new();
         private readonly HashSet<Entity> _aliveBuffer = new();
         private readonly List<Entity> _deadBuffer = new();
+        private readonly List<Entity> _drawList = new(); // без аллокации в кадре
         private SpriteRenderer? _playerSr;
         private Transform? _playerT;
+        private SpriteRenderer? _companionSr;
         private SpriteRenderer? _darkness;
 
         // ── Погода (дождь/туман) — оверлеи поверх мира, сортировка 7 ──
@@ -75,13 +76,17 @@ using System.Collections.Generic;
             int mapH = map.H;
             int mapW = map.W;
 
-            // Камера на игроке
+            // Камера на игроке + кламп к границам карты (иначе у края карты
+            // «просто чёрное» — камера показывает пустоту за пределами мира)
             var ppos = TileWorld(game.Player.X, game.Player.Y, mapH);
             _playerT = _root.transform.Find("Player");
             if (_playerT != null)
             {
                 var pt = _playerT.position;
-                _camera.transform.position = new Vector3(pt.x, pt.y, -10f);
+                float halfW = Config.ViewW * Tile / 2f, halfH = Config.ViewH * Tile / 2f;
+                float cx = Mathf.Clamp(pt.x, halfW, Mathf.Max(halfW, mapW * Tile - halfW));
+                float cy = Mathf.Clamp(pt.y, halfH, Mathf.Max(halfH, mapH * Tile - halfH));
+                _camera.transform.position = new Vector3(cx, cy, -10f);
             }
 
             // ── Тайлы видимого окна (culling по размеру текущей карты) ──
@@ -106,8 +111,30 @@ using System.Collections.Generic;
                     }
                     string kind = TileRenderer.TileKindAt(map, x, y);
                     int variant = (x * 7 + y * 13) % 4;
+                    // Под прозрачными PNG-объектами (деревья, скалы, статуи)
+                    // рисуем землю локации — иначе крона висит на фоне камеры.
+                    string? baseKind = TileRenderer.BaseGroundKindAt(map, x, y);
+                    var baseTr = sr.transform.Find("base");
+                    if (baseKind == null)
+                    {
+                        if (baseTr != null) baseTr.gameObject.SetActive(false);
+                    }
+                    else
+                    {
+                        if (baseTr == null)
+                        {
+                            var bgo = new GameObject("base");
+                            bgo.transform.SetParent(sr.transform, false);
+                            var bsr = bgo.AddComponent<SpriteRenderer>();
+                            bsr.sortingOrder = 0;
+                            baseTr = bgo.transform;
+                        }
+                        var baseSr = baseTr.GetComponent<SpriteRenderer>();
+                        baseSr.sprite = SpriteFromTile(_tiles.GetTile(baseKind, variant, 1f));
+                        baseSr.gameObject.SetActive(true);
+                    }
                     sr.sprite = SpriteFromTile(_tiles.GetTile(kind, variant, 1f));
-                    sr.sortingOrder = 0;
+                    sr.sortingOrder = 1;
                 }
             }
 
@@ -143,8 +170,52 @@ using System.Collections.Generic;
                     child.gameObject.SetActive(false);
             }
 
-            // ── Сущности ──
-            DrawEntities(map.Monsters, game, mapH);
+            // ── Ресурсы для сбора (E). Деревья и руда рисуются самим тайлом
+            //    (у них два состояния: пень/пустая порода), а куст — отдельный
+            //    объект поверх травы (с ягодами и без). ──
+            var harvestShown = new HashSet<(int, int)>();
+            foreach (var kv in map.Harvestables)
+            {
+                string? propKey = kv.Value.Kind switch
+                {
+                    "bush" => kv.Value.Has ? "bush" : "bush_empty",
+                    _ => null,
+                };
+                if (propKey == null) continue;
+                if (!_tilePool.TryGetValue(kv.Key, out var tsr) || tsr == null) continue;
+                var child = tsr.transform.Find("harvest");
+                if (child == null)
+                {
+                    var go = new GameObject("harvest");
+                    go.transform.SetParent(tsr.transform, false);
+                    var r = go.AddComponent<SpriteRenderer>();
+                    r.sortingOrder = 3;
+                    child = go.transform;
+                }
+                child.GetComponent<SpriteRenderer>().sprite =
+                    SpriteFromTile(_tiles.GetTile(propKey, 0, 1f));
+                child.gameObject.SetActive(true);
+                harvestShown.Add(kv.Key);
+            }
+            foreach (var kv in _tilePool)
+            {
+                var child = kv.Value.transform.Find("harvest");
+                if (child != null && child.gameObject.activeSelf &&
+                    !harvestShown.Contains(kv.Key))
+                    child.gameObject.SetActive(false);
+            }
+
+            // ── Сущности: монстры карты + городские NPC (раньше NPC вообще
+            //    не рисовались — город выглядел пустым) ──
+            _drawList.Clear();
+            _drawList.AddRange(map.Monsters);
+            if (game.WorldMode != "dungeon")
+            {
+                _drawList.AddRange(game.CityNpcs);
+                if (game.Elder != null) _drawList.Add(game.Elder);
+                if (game.QuestBoard != null) _drawList.Add(game.QuestBoard);
+            }
+            DrawEntities(_drawList, game, mapH);
 
             // ── Игрок ──
             if (_playerSr == null)
@@ -171,6 +242,42 @@ using System.Collections.Generic;
             _playerSr.transform.localScale = new Vector3(pSquash, pSquash, 1f);
             _playerSr.transform.position = ppos + new Vector3(plungeX, -plungeY, 0);
             _playerSr.gameObject.SetActive(true);
+
+            // ── Спутник класса (эффект "summon"): дух природы у nature/druid,
+            //    слуга-нежить у necromancer, зверь у hunter. Спрайты лежат в
+            //    StreamingAssets/Sprites/companion_*.png. Пока это визуальный
+            //    спутник-компаньон (без отдельного боевого ИИ). ──
+            string? companionKey = game.Player.HasCompanion
+                ? game.Player.ClassKey switch
+                {
+                    "necromancer" => "companion_skeleton",
+                    "hunter" => "companion_wolf",
+                    "druid" => "companion_spirit",
+                    "nature" => "companion_spirit",
+                    _ => "companion_spirit",
+                }
+                : null;
+            if (companionKey == null)
+            {
+                if (_companionSr != null) _companionSr.gameObject.SetActive(false);
+            }
+            else
+            {
+                if (_companionSr == null)
+                {
+                    var cgo = new GameObject("Companion");
+                    cgo.transform.SetParent(_root.transform, false);
+                    _companionSr = cgo.AddComponent<SpriteRenderer>();
+                    _companionSr.sortingOrder = 4;
+                }
+                _companionSr.sprite = SpriteStore.Get(companionKey, pcolor);
+                float cBob = Mathf.Sin(Time.time * 3.4f + 1.7f) * 2f;
+                _companionSr.transform.position = ppos +
+                    new Vector3(-Tile * 0.82f, -Tile * 0.18f + cBob, 0);
+                _companionSr.transform.localScale = new Vector3(0.9f, 0.9f, 1f);
+                _companionSr.color = Color.white;
+                _companionSr.gameObject.SetActive(true);
+            }
 
             // ── Тьма (game_renderer._draw_darkness): оверлей (5,7,12) с
             //    радиальной «дырой»; НОЧЬЮ гуще (α 200 против 135) и радиус
@@ -304,8 +411,12 @@ using System.Collections.Generic;
                         _entityPool[e] = sr;
                     }
                     bool boss = e.Boss;
-                    string key = !string.IsNullOrEmpty(e.MonsterKey)
-                        ? e.MonsterKey : e.Name.ToLowerInvariant();
+                    // Спрайт: NpcType у NPC (арт npc/<тип>.png), иначе ключ
+                    // монстра; имя сущности — кириллица, файл по ней не найти.
+                    string key = !string.IsNullOrEmpty(e.NpcType)
+                        ? "npc_" + e.NpcType
+                        : !string.IsNullOrEmpty(e.MonsterKey)
+                            ? e.MonsterKey : e.Name.ToLowerInvariant();
                     if (!_spriteCache.TryGetValue(e, out var cached) ||
                         cached.Key != key || cached.Boss != boss ||
                         !cached.Color.Equals(e.Color))
@@ -407,6 +518,16 @@ using System.Collections.Generic;
         }
 
         private static readonly Dictionary<Color32, Sprite> _rectSprites = new();
+
+        /// <summary>Цвет маркера собираемого ресурса по виду (куст/руда/дерево).</summary>
+        private static Color32 HarvestColor(string kind) => kind switch
+        {
+            "bush" => new Color32(110, 204, 90, 255),     // ягодный куст — зелёный
+            "ore" => new Color32(186, 168, 120, 255),     // руда — золотистый камень
+            "tree" => new Color32(64, 138, 62, 255),      // дерево — тёмно-зелёный
+            _ => new Color32(150, 150, 150, 255),
+        };
+
         public static Sprite MakeRectSprite(Color32 c, int px)
         {
             // Спрайт на каждый цвет (раньше кэш игнорировал цвет — баг)
@@ -427,6 +548,30 @@ using System.Collections.Generic;
                 new Vector2(0.5f, 0.5f), 1f); // 1px = 1 юнит
             _tileSprites[tex] = sp;
             return sp;
+        }
+
+        /// <summary>Освобождение пула и статических кэшей при выходе из игры.</summary>
+        public void Dispose()
+        {
+            if (_root != null) UnityEngine.Object.Destroy(_root);
+            _tilePool.Clear();
+            _entityPool.Clear();
+            _championRings.Clear();
+            _spriteCache.Clear();
+            _aliveBuffer.Clear();
+            _deadBuffer.Clear();
+            _rain.Clear();
+            for (int i = 0; i < _fog.Length; i++) _fog[i] = null!;
+            _rainSprite = null;
+            _fogSprite = null;
+
+            foreach (var sp in _rectSprites.Values)
+                if (sp != null) UnityEngine.Object.Destroy(sp);
+            foreach (var sp in _tileSprites.Values)
+                if (sp != null) UnityEngine.Object.Destroy(sp);
+            _rectSprites.Clear();
+            _tileSprites.Clear();
+            SpriteStore.ClearCache();
         }
     }
 }

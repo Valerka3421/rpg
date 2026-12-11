@@ -3,6 +3,7 @@ using Aethelgard.Entities;
 
 namespace Aethelgard.Systems
 {
+
     /// <summary>
     /// Бонус к опыту за выживание: +5% за каждый час без смерти,
     /// максимум +30%. Смерть сбрасывает серию.

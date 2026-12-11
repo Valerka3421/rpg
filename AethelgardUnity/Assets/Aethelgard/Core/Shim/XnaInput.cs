@@ -1,28 +1,28 @@
 // Шим ввода: GameController и экраны работают с KeyboardState/MouseState
     // (перенесено из MonoGame без изменений семантики). Game-слой заполняет
     // состояние из UnityEngine.Input и передаёт дальше.
-    using System.Collections.Generic;
 
-    namespace Microsoft.Xna.Framework.Input
-    {
+using System.Collections.Generic;
+using System;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
 
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
+namespace Microsoft.Xna.Framework.Input
+{
+
     public enum Keys
     {
         None = 0,
         Up, Down, Left, Right,
         Enter, Escape, Space, Tab, Backspace, Back, Delete,
+        PageUp, PageDown, Home, End,
         A, B, C, D, E, F, G, H, I, J, K, L, M, N, O, P, Q, R, S, T, U, V, W, X, Y, Z,
         D0, D1, D2, D3, D4, D5, D6, D7, D8, D9,
         F1, F2, F3, F4, F5, F6, F7, F8, F9, F10, F11, F12,

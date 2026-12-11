@@ -1,22 +1,19 @@
 using System;
-    using System.Collections.Generic;
-    using Microsoft.Xna.Framework;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
 
-    namespace Aethelgard.World
-    {
+namespace Aethelgard.World
+{
 
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// World generation: overworld with biomes, villages, roads, dungeon
     /// entrance. Ported from Python core/world.py:generate_overworld (1:1).
@@ -526,7 +523,9 @@ using System;
                     if (nx < 0 || nx >= d.W || ny < 0 || ny >= d.H) continue;
                     if (d.Tiles[ny][nx] != Tile.Wall) continue;
                     string kind = Overworld.WallKind(nx, ny);
-                    if (kind.StartsWith("tree", StringComparison.Ordinal) || kind == "rock")
+                    if (kind == "rock")
+                        treeSpots.Add((nx, ny));
+                    else if (kind.StartsWith("tree", StringComparison.Ordinal))
                         treeSpots.Add((nx, ny));
                 }
             }
@@ -535,8 +534,11 @@ using System;
             {
                 var pos = treeSpots[i];
                 if (!d.Harvestables.ContainsKey(pos))
-                    d.Harvestables[pos] = HarvestSystem.MakeHarvestable(
-                        Overworld.InDungeonRuins(pos.X, pos.Y) ? "ore" : "tree");
+                {
+                    string wallKind = Overworld.WallKind(pos.X, pos.Y);
+                    bool ore = Overworld.InDungeonRuins(pos.X, pos.Y) || wallKind == "rock";
+                    d.Harvestables[pos] = HarvestSystem.MakeHarvestable(ore ? "ore" : "tree");
+                }
             }
 
             // Кусты ягод — на открытой траве, подальше от деревень и дорог.

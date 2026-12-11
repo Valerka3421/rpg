@@ -18,7 +18,7 @@ using Aethelgard.Systems;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
+    using Aethelgard.Audio.Unity;
     /// <summary>
     /// Главный цикл игры на Unity — замена MonoGame AethelgardGame.
     /// Создаёт GameController, камеру, мир (WorldRenderer) и UI (UIManager),
@@ -51,6 +51,15 @@ using Aethelgard.Systems;
             Instance = this;
             DontDestroyOnLoad(gameObject);
 
+            // ── Нагрузка: 2D-пиксельной игре не нужно крутить GPU на
+            //    максимум (vSync 0 + «очень высокое» качество грело ноутбук
+            //    как AAA-проект). Вертикальная синхронизация + потолок 60 FPS.
+            // vSync=1 на мониторе 300 Гц даёт 300 FPS — потолок задаём
+            // сами: vsync выключаем и ограничиваем частоту кадров.
+            QualitySettings.vSyncCount = 0;
+            Application.targetFrameRate = 60;
+            QualitySettings.shadowDistance = 0f;
+
             if (Theme == null) Theme = UITheme.Default;
 
             // Камера мира (спрайты)
@@ -64,7 +73,7 @@ using Aethelgard.Systems;
             // Игровая логика
             Game = new GameController();
             Game.ScreenMode = Screens.Menu; // старт в главном меню (как MonoGame LoadContent)
-            Game.Audio = new Audio.AudioSystem();
+            Game.Audio = new AudioSystem();
             Game.Audio.Volume = Game.Settings.Volume / 10f;
 
             // UI поверх камеры
@@ -89,6 +98,11 @@ using Aethelgard.Systems;
             // ── Ввод ──
             InputState.PrevKeys = InputState.Keys;
             InputState.Keys = UnityInput.ReadKeyboard();
+            // Текст для чата: Input.inputString учитывает раскладку (кириллица),
+            // в отличие от фолбэк-карты TextKeyMap в Core.
+            if (Game.ChatInputOpen)
+                foreach (char c in UnityEngine.Input.inputString)
+                    Game.TextInput.Enqueue(c);
             // Тот же масштаб, что даёт CanvasScaler (matchWidthOrHeight = 0.5):
             // иначе мышь расходится с UI на не-16:9 разрешениях
             float sfW = Screen.width / 1920f, sfH = Screen.height / 1080f;
@@ -133,7 +147,8 @@ using Aethelgard.Systems;
                 (mode == Screens.Game || mode == Screens.Inventory ||
                  mode == Screens.Skills || mode == Screens.Shop ||
                  mode == Screens.Craft || mode == Screens.Stats ||
-                 mode == Screens.Quests || mode == Screens.Dialogue))
+                 mode == Screens.Quests || mode == Screens.Dialogue ||
+                 mode == Screens.Pause || mode == Screens.Bigmap))
                 World.Draw(Game);
         }
 
@@ -141,6 +156,13 @@ using Aethelgard.Systems;
         {
             Game?.Settings?.Save();
             (Game?.Audio as IDisposable)?.Dispose();
+        }
+
+        private void OnDestroy()
+        {
+            try { Game?.StopMultiplayer(); } catch { }
+            try { World?.Dispose(); } catch { }
+            if (Instance == this) Instance = null!;
         }
     }
 }

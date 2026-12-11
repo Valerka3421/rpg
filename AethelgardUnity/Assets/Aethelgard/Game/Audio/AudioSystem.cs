@@ -2,7 +2,7 @@ using System;
     using System.Collections.Generic;
     using UnityEngine;
 
-    namespace Aethelgard.Audio
+    namespace Aethelgard.Audio.Unity
     {
 
     using System;
@@ -16,7 +16,7 @@ using System;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
+    using Aethelgard.Audio.Abstractions;
     /// <summary>
     /// Процедурный синтез звуков — порт MonoGame AudioSystem (оригинал из
     /// Python audio/audio.py). Вместо DynamicSoundEffectInstance — AudioClip,

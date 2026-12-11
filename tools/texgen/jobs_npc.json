@@ -1,0 +1,10 @@
+[
+  {"output":"assets/sprites/npc/merchant.png","prompt":"a plump traveling merchant in a fine green coat with a money pouch, friendly, standing behind goods, dark low-fantasy RPG, muted earthy palette, strong readable silhouette","mode":"character","size":64,"palette":"db32","seed":3001},
+  {"output":"assets/sprites/npc/elder.png","prompt":"an old village elder with a long white beard, gnarled staff, heavy robes, wise face, dark low-fantasy RPG, muted earthy palette, strong readable silhouette","mode":"character","size":64,"palette":"db32","seed":3002},
+  {"output":"assets/sprites/npc/guard.png","prompt":"a town guard in chainmail with a spear and tower shield, red tabard, helmet, dark low-fantasy RPG, muted earthy palette, strong readable silhouette","mode":"character","size":64,"palette":"db32","seed":3003},
+  {"output":"assets/sprites/npc/blacksmith.png","prompt":"a village blacksmith with a heavy hammer and leather apron, standing near an anvil, dark low-fantasy RPG, muted earthy palette, strong readable silhouette","mode":"character","size":64,"palette":"db32","seed":3004},
+  {"output":"assets/sprites/npc/alchemist.png","prompt":"a village alchemist with goggles, a stained robe and a glowing flask, bottles on a belt, dark low-fantasy RPG, muted earthy palette, strong readable silhouette","mode":"character","size":64,"palette":"db32","seed":3005},
+  {"output":"assets/sprites/npc/innkeeper.png","prompt":"a cheerful innkeeper wiping a wooden mug with a cloth, apron, dark low-fantasy RPG, muted earthy palette, strong readable silhouette","mode":"character","size":64,"palette":"db32","seed":3006},
+  {"output":"assets/sprites/npc/quest_board.png","prompt":"a wooden village quest board covered with parchment notices and a hammered nail, dark low-fantasy RPG, muted earthy palette, strong readable silhouette","mode":"sprite","size":64,"palette":"db32","seed":3007},
+  {"output":"assets/sprites/npc/default.png","prompt":"a generic village townsfolk in simple linen clothes, friendly, dark low-fantasy RPG, muted earthy palette, strong readable silhouette","mode":"character","size":64,"palette":"db32","seed":3008}
+]

@@ -6,8 +6,9 @@
 
 # Локальные сейвы (данные игрока, не исходники)
 savegame*.json
-savegame*.json.tmp
+savegame*.json.*
 settings.json
+settings.json.*
 
 # OS
 .DS_Store

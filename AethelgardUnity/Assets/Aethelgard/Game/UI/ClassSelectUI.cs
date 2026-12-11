@@ -21,7 +21,6 @@ using Aethelgard.Runtime;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Выбор класса (порт Render/ClassSelectScreen.cs): карточки классов слева,
     /// предпросмотр справа — производные статы, полоски атрибутов, стартовый
@@ -110,9 +109,9 @@ using Aethelgard.Runtime;
                 var cColor = cardCls.Color.U();
                 var card = UiKit.Node("ClassCard" + i, null);
                 UiKit.Place(card, cardsT, 70, 118 + i * 110, 380, 96);
-                UiKit.Img(card, i == Selected ? UITheme.Shade(cColor, 0.25f) : _t.Panel);
+                UiKit.Img(card, i == Selected ? UITheme.C(43, 58, 73) : _t.Panel);
                 UiKit.Frame((RectTransform)card.transform,
-                    i == Selected ? _t.Gold : _t.PanelBorder, 2);
+                    i == Selected ? cColor : _t.PanelBorder, 2);
                 var cardBtn = card.AddComponent<Button>();
                 cardBtn.targetGraphic = card.GetComponent<Image>();
                 int captured = i;
@@ -124,31 +123,47 @@ using Aethelgard.Runtime;
                 thumbImg.sprite = Aethelgard.Render.SpriteStore.Get(
                     "player_" + StarterClasses[i], cardCls.Color);
                 thumbImg.preserveAspect = true;
-                UiKit.Label(card.transform, 100, 12, 270, 28, cardCls.Name, _t.H2Size,
+                UiKit.Label(card.transform, 100, 8, 270, 26, cardCls.Name, _t.H2Size,
                     cColor, _t, TextAnchor.UpperLeft, "CardName");
-                UiKit.Label(card.transform, 100, 44, 270, 44, $"{cardCls.Tier}-я ступень · {cardCls.Base}",
+                UiKit.Label(card.transform, 100, 38, 270, 20,
+                    $"Ступень {cardCls.Tier} · базовый класс",
                     _t.TinySize, _t.TextDim, _t, TextAnchor.UpperLeft, "CardTier");
+                string nextNames = string.Join(" · ", (cardCls.Next ?? Array.Empty<string>())
+                    .Select(n => ClassData.Get(n)?.Name).Where(n => !string.IsNullOrEmpty(n)));
+                if (nextNames.Length > 0)
+                    UiKit.Label(card.transform, 100, 60, 270, 30, nextNames,
+                        _t.TinySize, _t.TextMuted, _t, TextAnchor.UpperLeft, "CardNext");
             }
 
             // Правая панель превью (26,22,18,α236) + рамка цвета класса (α90)
             _panel = UiKit.Node("ClassPanel", null);
             UiKit.Place(_panel, Root, 520, 60, 1340, 960);
             var pImg = UiKit.Img(_panel, _t.CardPreviewFill);
-            UiKit.Frame((RectTransform)_panel.transform, UITheme.Shade(color, 0.9f), 2);
+            UiKit.Frame((RectTransform)_panel.transform, UITheme.C(112, 102, 152), 2);
             var parent = _panel.transform;
 
-            UiKit.Label(parent, 0, 30, 1340, 52, cls.Name, _t.H1Size, color, _t,
-                TextAnchor.MiddleCenter, "ClassName");
-            UiKit.Label(parent, 0, 92, 1340, 24, $"{cls.Tier}-я ступень · {cls.Base}",
+            // Экранный титул (макет 02): выше панели описания, с зазором
+            UiKit.Label(Root, 0, 8, 1920, 62, "ВЫБОР КЛАССА", 42, UITheme.C(99, 220, 211), _t,
+                TextAnchor.MiddleCenter, "ScreenTitle");
+
+            // Крупное имя класса по центру панели + ступень под ним
+            UiKit.Label(parent, 0, 12, 1340, 58, cls.Name, 42, UITheme.C(99, 220, 211), _t,
+                TextAnchor.MiddleCenter, "ClassTitle");
+            UiKit.CornerStuds((RectTransform)_panel.transform, _t);
+
+            // Строка как в макете: ступень · базовый класс · оружие
+            string weapons = string.Join(", ", (cls.Weapons ?? Array.Empty<string>())
+                .Take(6).Select(w => ClassData.WeaponNames.TryGetValue(w, out var wn) ? wn : w));
+            string tierLine = $"Ступень {cls.Tier} · базовый класс";
+            if (weapons.Length > 0) tierLine += " · Оружие: " + weapons;
+            UiKit.Label(parent, 0, 70, 1340, 24, tierLine,
                 _t.SmallSize, _t.TextDim, _t, TextAnchor.MiddleCenter, "Tier");
-            UiKit.Separator(parent, 80, 130, 640, _t);
-            UiKit.Label(parent, 60, 150, 1200, 90, cls.Desc, _t.BodySize, _t.Text, _t,
+            UiKit.Separator(parent, 80, 108, 640, _t);
+            UiKit.Label(parent, 60, 124, 1200, 60, cls.Desc, _t.BodySize, _t.Text, _t,
                 TextAnchor.UpperLeft, "Desc");
 
-            // Портрет 180 + рамка цвета класса (α120)
-            var portrait = UiKit.Node("Portrait", null);
-            UiKit.Place(portrait, parent, 320, 250, 180, 180);
-            UiKit.Img(portrait, _t.PortraitFill);
+            // Портрет 180 — «вдавленный» слот + рамка цвета класса
+            var portrait = UiKit.Slot(parent, 300, 190, 180, _t, "Portrait");
             UiKit.Frame((RectTransform)portrait.transform, UITheme.Shade(color, 0.47f), 2);
             var imgGo = UiKit.Node("Sprite", null);
             UiKit.Place(imgGo, portrait.transform, 10, 10, 160, 160);
@@ -173,7 +188,7 @@ using Aethelgard.Runtime;
                 ("Уклон", $"{Mathf.Round(stats.Dodge * 100)}%", _t.AttrDodge),
                 ("Крит", $"{Mathf.Round(stats.Crit * 100)}%", _t.AttrCrit),
             };
-            int cx0 = 100, cy0 = 430;
+            int cx0 = 300, cy0 = 640;
             for (int i = 0; i < chips.Length; i++)
             {
                 int col = i % 3, row = i / 3;
@@ -198,55 +213,58 @@ using Aethelgard.Runtime;
                 ("DEF", cls.Stats.GetValueOrDefault("df_stat", 5), _t.BarDef),
                 ("INT", cls.Stats.GetValueOrDefault("int", 5), _t.BarInt),
             };
-            int ay = 570;
+            int ay = 190;
             foreach (var (label, val, barColor) in attrs)
             {
-                UiKit.Label(parent, 100, ay, 60, 22, label, _t.SmallSize, _t.Text, _t,
+                UiKit.Label(parent, 560, ay, 60, 22, label, _t.SmallSize, _t.Text, _t,
                     TextAnchor.UpperLeft, "A" + label);
-                var bar = UiKit.Bar(parent, 180, ay + 3, 380, 13, _t, barColor);
+                var bar = UiKit.Bar(parent, 620, ay + 3, 380, 13, _t, barColor);
                 bar.fill.rectTransform.anchorMax = new Vector2(
                     Mathf.Clamp01(val / (float)maxVal), 1f);
-                UiKit.Label(parent, 570, ay, 60, 22, val.ToString(), _t.SmallSize,
+                UiKit.Label(parent, 1010, ay, 60, 22, val.ToString(), _t.SmallSize,
                     barColor, _t, TextAnchor.UpperRight, "Av" + label);
-                ay += 28;
+                ay += 45;
             }
 
+            // ПЕРК (как на макете 02 — перед стартовым набором)
+            UiKit.Label(parent, 560, ay + 6, 600, 22, "ПЕРК", _t.SmallSize,
+                _t.Section, _t, TextAnchor.UpperLeft, "PerkTitle");
+            UiKit.Label(parent, 560, ay + 34, 740, 60,
+                string.IsNullOrEmpty(cls.Perk) ? cls.Desc : cls.Perk, _t.SmallSize,
+                _t.Text, _t, TextAnchor.UpperLeft, "Perk");
+
             // Стартовый набор
-            UiKit.Label(parent, 100, ay + 14, 600, 22, "СТАРТОВЫЙ НАБОР", _t.SmallSize,
+            int gearY = ay + 92;
+            UiKit.Label(parent, 560, gearY, 600, 22, "СТАРТОВЫЙ НАБОР", _t.SmallSize,
                 _t.Section, _t, TextAnchor.UpperLeft, "GearTitle");
-            int gy = ay + 42;
+            int gy = gearY + 26;
             var gear = StartGear(cls);
             foreach (var line in gear.Take(4))
             {
-                UiKit.Label(parent, 110, gy, 640, 20, "◆ " + line, _t.SmallSize,
+                UiKit.Label(parent, 570, gy, 640, 20, "◆ " + line, _t.SmallSize,
                     _t.TextDim, _t, TextAnchor.UpperLeft, "G" + gy);
                 gy += 22;
             }
 
-            // Особенность
-            UiKit.Label(parent, 100, gy + 10, 600, 22, "ОСОБЕННОСТЬ", _t.SmallSize,
-                _t.Section, _t, TextAnchor.UpperLeft, "PerkTitle");
-            UiKit.Label(parent, 100, gy + 38, 640, 60,
-                string.IsNullOrEmpty(cls.Perk) ? cls.Desc : cls.Perk, _t.SmallSize,
-                _t.Text, _t, TextAnchor.UpperLeft, "Perk");
-
-            // Кнопка «Начать» в цвете класса (фон ×0.92, рамка ×1.4 — python)
+            // Кнопки «НАЧАТЬ» и «← НАЗАД» внизу панели (как на макете 02)
             var start = UiKit.Node("StartButton", null);
-            UiKit.Place(start, parent, 200, 880, 400, 56);
-            UiKit.Img(start, UITheme.Shade(color, 0.92f));
-            UiKit.Frame((RectTransform)start.transform, UITheme.Shade(color, 1.4f), 2);
-            // Тёмный или светлый текст по яркости цвета класса
-            float lum = 0.299f * color.r + 0.587f * color.g + 0.114f * color.b;
-            var stTxt = UiKit.Label(start.transform, 0, 0, 400, 56,
-                $"ИГРАТЬ ЗА {cls.Name.ToUpperInvariant()}", _t.BodySize,
-                lum > 0.5f ? UITheme.C(20, 16, 12) : UITheme.C(250, 246, 238), _t,
+            UiKit.Place(start, parent, 300, 860, 420, 54);
+            UiKit.Img(start, UITheme.C(37, 110, 104));
+            UiKit.Frame((RectTransform)start.transform, _t.BtnSelBorder, 2);
+            UiKit.Label(start.transform, 0, 0, 420, 54,
+                "НАЧАТЬ", _t.H2Size, UITheme.C(214, 252, 246), _t,
                 TextAnchor.MiddleCenter, "StartText");
             var startBtn = start.AddComponent<Button>();
             startBtn.targetGraphic = start.GetComponent<Image>();
             startBtn.onClick.AddListener(() => _startClicked = true);
 
-            var back = UiKit.WidgetButton(cardsT, 34, 28, 52, 48, "←", _t.H2Size, _t);
+            var back = UiKit.WidgetButton(parent, 740, 860, 220, 54, "← НАЗАД",
+                _t.H2Size, _t);
             back.onClick.AddListener(() => _ui.HandleClassSelection(null));
+
+            // Подсказка внизу колонки карточек (кнопка «назад» одна — в панели)
+            UiKit.Label(cardsT, 70, 588, 380, 48, "Esc — назад в меню",
+                _t.SmallSize, _t.TextDim, _t, TextAnchor.MiddleLeft, "BackHint");
         }
 
         private static System.Collections.Generic.List<string> StartGear(ClassData.Def cls)

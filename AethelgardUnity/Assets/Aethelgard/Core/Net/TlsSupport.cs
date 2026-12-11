@@ -9,6 +9,7 @@ using Aethelgard.Systems;
 
 namespace Aethelgard.Net
 {
+
     /// <summary>
     /// TLS для мультиплеера: шифрование, целостность и anti-replay на уровне
     /// транспорта. Сертификат сервера создаётся один раз и сохраняется в
@@ -20,13 +21,26 @@ namespace Aethelgard.Net
     /// </summary>
     public static class TlsSupport
     {
-        private const string PfxPassword = "aethelgard-local-tls";
+        // Пароль PFX не должен быть константой в репозитории: он всё равно
+        // не «секрет» (файл лежит в профиле пользователя), но хардкод
+        // позволял импортировать сертификат любому, у кого есть исходники.
+        // Деривация от машины/пользователя + фиксированная соль.
+        private const string LegacyPfxPassword = "aethelgard-local-tls";
         private static X509Certificate2? _serverCertificate;
         private static readonly object _lock = new();
 
-        public static string DataDir => Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "Aethelgard");
+        private static string PfxPassword()
+        {
+            string material = "Aethelgard|" + Environment.MachineName + "|" +
+                              Environment.UserName;
+            byte[] hash = NetCompat.Sha256(Encoding.UTF8.GetBytes(material));
+            var sb = new StringBuilder(hash.Length * 2);
+            foreach (byte b in hash) sb.Append(b.ToString("X2"));
+            return sb.ToString();
+        }
+
+        /// <summary>Единый каталог данных (см. Config.DataDir).</summary>
+        public static string DataDir => Config.DataDir;
 
         /// <summary>Необязательный приёмник логов TLS (отпечаток, отказ пина).</summary>
         public static Action<string>? Log { get; set; }
@@ -55,9 +69,27 @@ namespace Aethelgard.Net
                 string path = Path.Combine(DataDir, "server.pfx");
                 if (File.Exists(path))
                 {
-                    _serverCertificate = new X509Certificate2(
-                        File.ReadAllBytes(path), PfxPassword,
-                        X509KeyStorageFlags.Exportable);
+                    byte[] bytes = File.ReadAllBytes(path);
+                    try
+                    {
+                        _serverCertificate = new X509Certificate2(
+                            bytes, PfxPassword(), X509KeyStorageFlags.Exportable);
+                    }
+                    catch (CryptographicException)
+                    {
+                        // Совместимость: старые установки использовали
+                        // константный пароль. Читаем их и сразу перешифровываем
+                        // файл новым (деривированным) паролем.
+                        _serverCertificate = new X509Certificate2(
+                            bytes, LegacyPfxPassword, X509KeyStorageFlags.Exportable);
+                        try
+                        {
+                            byte[] upgraded = _serverCertificate.Export(
+                                X509ContentType.Pfx, PfxPassword());
+                            File.WriteAllBytes(path, upgraded);
+                        }
+                        catch { /* не смогли перешифровать — работаем как есть */ }
+                    }
                     return _serverCertificate;
                 }
 
@@ -86,10 +118,11 @@ namespace Aethelgard.Net
                 using var cert = request.CreateSelfSigned(
                     DateTimeOffset.UtcNow.AddDays(-1),
                     DateTimeOffset.UtcNow.AddYears(5));
-                byte[] pfx = cert.Export(X509ContentType.Pfx, PfxPassword);
+                string pfxPassword = PfxPassword();
+                byte[] pfx = cert.Export(X509ContentType.Pfx, pfxPassword);
                 File.WriteAllBytes(path, pfx);
                 _serverCertificate = new X509Certificate2(
-                    pfx, PfxPassword, X509KeyStorageFlags.Exportable);
+                    pfx, pfxPassword, X509KeyStorageFlags.Exportable);
                 return _serverCertificate;
             }
         }

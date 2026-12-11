@@ -20,7 +20,6 @@ using Aethelgard.Render;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Дерево навыков — улучшенная версия (порт Render/SkillScreen.cs):
     /// 4 таба (Класс / Ковка / Алхимия / Инженерия), 18 узлов общего древа
@@ -86,31 +85,34 @@ using Aethelgard.Render;
         private int CraftBranchLevel(Player p)
         {
             if (_game.SkillTab < 1) return 0;
-            var keys = RecipeData.CraftTabs;
+            var keys = BranchKeys();
             if (_game.SkillTab - 1 >= keys.Length) return 0;
-            string key = keys[_game.SkillTab - 1].Key;
             // Уровень ветки живёт у игрока (Player.CraftLevels), а не в
             // статических данных SkillTree.CraftBranches
-            return p.CraftLevels.GetValueOrDefault(key, 1);
+            return p.CraftLevels.GetValueOrDefault(keys[_game.SkillTab - 1], 1);
         }
+
+        /// <summary>Ключи трёх ремёсел: CraftTabs начинается с «все крафты»,
+        /// поэтому прямой индекс SkillTab-1 попадал не в ту ветку (в «Ковке»
+        /// было пусто, «Алхимия» показывала кузнечное дело и т.д.).</summary>
+        private static string[] BranchKeys() =>
+            RecipeData.CraftTabs.Where(t => t.Key != "all").Select(t => t.Key).ToArray();
 
         private void Rebuild(Player p)
         {
             if (_panel != null) UnityEngine.Object.Destroy(_panel);
             _panel = UiKit.Panel(Root, 180, 40, 1560, 1000, _t, "SkillPanel");
             var parent = _panel.transform;
+            // Фирменные угловые «заклёпки» главного окна
+            UiKit.CornerStuds((RectTransform)_panel.transform, _t);
 
-            // Шапка: название, очки, бейдж
-            UiKit.Label(parent, 0, 20, 1560, 44, "ДРЕВО НАВЫКОВ",
-                _t.H1Size, _t.Title, _t, TextAnchor.MiddleCenter, "Title");
-            var badge = UiKit.Panel(parent, 1290, 24, 240, 44, _t, "PointsBadge");
-            UiKit.Label(badge.transform, 0, 0, 240, 44,
-                $"ОЧКОВ: {p.SkillPoints}", _t.BodySize,
-                p.SkillPoints > 0 ? _t.Gold : _t.TextMuted, _t,
-                TextAnchor.MiddleCenter, "BadgeText");
-            UiKit.CloseButton(parent, 1560 - 10, 10, () => _close = true, _t);
+            // Шапка окна: полоса PanelHeader 40px с золотым титулом + бейдж очков
+            UiKit.PanelHeader(parent, 0, 0, 1560, "ДРЕВО НАВЫКОВ", _t);
+            UiKit.Badge(parent, 1256, 5, 236, 30,
+                $"ОЧКОВ: {p.SkillPoints}", _t.SmallSize, _t);
+            UiKit.CloseButton(parent, 1560 - 10, 3, () => _close = true, _t);
 
-            // Табы (28px, активный с золотой рамкой — _skills.py)
+            // Табы: ровная сетка от x=80, единая высота 28, активный — золото
             var tabs = new[] { "КЛАСС", "КОВКА", "АЛХИМИЯ", "ИНЖЕНЕРИЯ" };
             int tx = 80;
             for (int i = 0; i < tabs.Length; i++)
@@ -119,7 +121,7 @@ using Aethelgard.Render;
                 bool active = _game.SkillTab == i;
                 var tab = UiKit.Node("Tab" + i, null);
                 UiKit.Place(tab, parent, tx, 84, 340, 28);
-                UiKit.Img(tab, active ? UITheme.C(66, 54, 38) : _t.SlotFill);
+                UiKit.Img(tab, active ? _t.PanelHeader : _t.SlotFill);
                 UiKit.Frame((RectTransform)tab.transform,
                     active ? _t.Gold : _t.PanelBorder, 1);
                 var tabBtn = tab.AddComponent<Button>();
@@ -139,10 +141,11 @@ using Aethelgard.Render;
                 ClassData.ClassChangeLevels.Contains(p.ClassChanges == 0 ? 5 : 15))
             {
                 int py = 880;
-                UiKit.Label(parent, 60, py, 1000, 24,
+                UiKit.Separator(parent, 80, py - 14, 1400, _t);
+                UiKit.Label(parent, 80, py, 1000, 24,
                     $"ПЕРЕХОД НА НОВЫЙ КЛАСС (ур. {(p.ClassChanges == 0 ? 5 : 15)}):",
                     _t.SmallSize, _t.GoldSoft, _t, TextAnchor.UpperLeft, "PromoTitle");
-                int nx = 60;
+                int nx = 80;
                 foreach (var nk in nexts)
                 {
                     var nd = ClassData.Get(nk);
@@ -379,14 +382,14 @@ using Aethelgard.Render;
         private void DrawCraftBranch(Transform parent, Player p, int tab)
         {
             var branches = SkillTree.CraftBranches;
-            var tabs = RecipeData.CraftTabs;
-            if (tab >= tabs.Length) return;
-            var br = branches.GetValueOrDefault(tabs[tab].Key);
+            var keys = BranchKeys();
+            if (tab >= keys.Length) return;
+            var br = branches.GetValueOrDefault(keys[tab]);
             if (br == null) return;
             // Уровень/XP ветки — у игрока (Player.CraftLevels/CraftXp),
             // кривая опыта — RecipeData.SkillXpToNext (26·lvl^1.28)
-            int lvl = p.CraftLevels.GetValueOrDefault(tabs[tab].Key, 1);
-            int xp = p.CraftXp.GetValueOrDefault(tabs[tab].Key, 0);
+            int lvl = p.CraftLevels.GetValueOrDefault(keys[tab], 1);
+            int xp = p.CraftXp.GetValueOrDefault(keys[tab], 0);
             int xpNext = RecipeData.SkillXpToNext(lvl);
 
             var accent = _t.GoldSoft;
@@ -407,6 +410,8 @@ using Aethelgard.Render;
                 UiKit.Frame((RectTransform)pipGo.transform,
                     i < lvl ? _t.Gold : _t.Bronze, 1);
             }
+
+            UiKit.Separator(parent, 80, 396, 1400, _t);
 
             var xpBar = UiKit.Bar(parent, 80, 360, 560, 26, _t, accent);
             xpBar.fill.rectTransform.anchorMax = new Vector2(

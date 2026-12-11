@@ -13,7 +13,8 @@ concurrency:
 
 jobs:
   build-and-test:
-    # Windows нужен из-за System.Drawing в RuntimeFont/процедурных текстурах.
+    # Windows — целевая среда игроков; ядро и тесты кроссплатформенные,
+    # но CI держим на Windows, чтобы совпадали пути и поведение.
     runs-on: windows-latest
     timeout-minutes: 20
     env:

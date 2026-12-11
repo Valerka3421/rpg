@@ -1,23 +1,20 @@
 using System;
-    using System.Collections.Generic;
-    using System.IO;
-    using System.Text.Json;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
 
-    namespace Aethelgard.Systems
-    {
+namespace Aethelgard.Systems
+{
 
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Game settings — full parity with Python core/settings.py.
     /// </summary>
@@ -113,9 +110,18 @@ using System;
                     ["dev_console_salt"] = DevConsoleSalt,
                     ["bindings"] = Bindings,
                 }, new JsonSerializerOptions { WriteIndented = true });
+                Directory.CreateDirectory(Config.DataDir);
                 File.WriteAllText(tmp, json);
-                if (File.Exists(SettingsFile)) File.Delete(SettingsFile);
-                File.Move(tmp, SettingsFile);
+                if (File.Exists(SettingsFile))
+                {
+                    // File.Replace меняет файл атомарно и оставляет .bak:
+                    // окна «файл удалён, но ещё не записан» больше нет.
+                    File.Replace(tmp, SettingsFile, SettingsFile + ".bak");
+                }
+                else
+                {
+                    File.Move(tmp, SettingsFile);
+                }
             }
             catch
             {

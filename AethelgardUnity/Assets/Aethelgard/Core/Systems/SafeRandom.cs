@@ -2,6 +2,7 @@ using System;
 
 namespace Aethelgard.Systems
 {
+
     /// <summary>
     /// Потокобезопасный генератор случайных чисел.
     ///

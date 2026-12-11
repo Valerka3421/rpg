@@ -3,6 +3,7 @@ using Aethelgard.Entities;
 
 namespace Aethelgard.Systems
 {
+
     /// <summary>
     /// Лёгкая боевая анимация: выпад при атаке и вспышка/сжатие при уроне.
     /// Модуль чистый (без Unity API): хранит только таймеры на сущности и

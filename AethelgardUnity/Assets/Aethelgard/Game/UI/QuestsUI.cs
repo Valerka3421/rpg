@@ -75,10 +75,10 @@ using System.Linq;
         private void DrawContracts(QuestLog quests, Transform parent, int y)
         {
             var contracts = quests.Contracts;
-            if (contracts.Count == 0 || y > 640) return; // панель 840 — защита от переполнения
-            UiKit.Label(parent, 40, y, 600, 22, "КОНТРАКТЫ РЕМЕСЛЕННИКА", _t.SmallSize,
-                _t.Section, _t, TextAnchor.UpperLeft, "ContractTitle");
-            y += 30;
+            if (contracts.Count == 0 || y > 740) return; // панель 840 — защита от переполнения
+            UiKit.Section(parent, 40, y, 1020, "КОНТРАКТЫ РЕМЕСЛЕННИКА",
+                _t.SmallSize, _t);
+            y += 34;
             var offers = contracts.Where(c => !c.Accepted).ToList();
             var accepted = contracts.Where(c => c.Accepted).ToList();
             foreach (var (list, isOffer) in new[] { (offers, true), (accepted, false) })
@@ -109,7 +109,7 @@ using System.Linq;
                     }
                     DrawQuest(parent, y, c.Name, desc,
                         $"+{c.Gold} з. +{c.Xp} XP", action, onClick, false, stateColor);
-                    y += 84;
+                    y += 70;
                 }
             }
         }
@@ -120,17 +120,17 @@ using System.Linq;
             UiKit.ScrimOnce(Root, _t);
             _panel = UiKit.Panel(Root, 410, 120, 1100, 840, _t, "QuestPanel");
             var parent = _panel.transform;
+            // Фирменные угловые «заклёпки» главного окна
+            UiKit.CornerStuds((RectTransform)_panel.transform, _t);
 
-            UiKit.Label(parent, 0, 20, 1100, 44, "ДОСКА ЗАДАНИЙ", _t.H1Size, _t.Title,
-                _t, TextAnchor.MiddleCenter, "Title");
-            UiKit.CloseButton(parent, 1100 - 10, 10, () => _close = true, _t);
+            UiKit.PanelHeader(parent, 0, 0, 1100, "ДОСКА ЗАДАНИЙ", _t);
+            UiKit.CloseButton(parent, 1100 - 10, 3, () => _close = true, _t);
 
-            int y = 100;
+            int y = 70;
             var available = quests.Available.ToList();
             if (available.Count > 0)
             {
-                UiKit.Label(parent, 40, y, 600, 22, "ДОСТУПНЫЕ", _t.SmallSize,
-                    _t.Section, _t, TextAnchor.UpperLeft, "AvailTitle");
+                UiKit.Section(parent, 40, y, 1020, "ДОСТУПНЫЕ", _t.SmallSize, _t);
                 y += 30;
                 for (int i = 0; i < available.Count; i++)
                 {
@@ -140,14 +140,13 @@ using System.Linq;
                         $"+{state.RewardGold} з.  +{state.RewardXp} XP",
                         "[ВЗЯТЬ]", () => _accept = i, available[i] == QuestSelectedName(),
                         _t.QuestStateTake);
-                    y += 92;
+                    y += 70;
                 }
             }
 
             if (quests.Active.Count > 0)
             {
-                UiKit.Label(parent, 40, y, 600, 22, "АКТИВНЫЕ", _t.SmallSize,
-                    _t.Section, _t, TextAnchor.UpperLeft, "ActiveTitle");
+                UiKit.Section(parent, 40, y, 1020, "АКТИВНЫЕ", _t.SmallSize, _t);
                 y += 30;
                 foreach (var kv in quests.Active)
                 {
@@ -156,15 +155,15 @@ using System.Linq;
                     string prog = def.Type == "reach" ? "" : $"[{kv.Value.Progress}/{kv.Value.Count}]";
                     DrawQuest(parent, y, def.Name, $"{prog} {def.Desc}", "",
                         "[АКТИВЕН]", null, false, _t.QuestStateActive);
-                    y += 84;
+                    y += 70;
                 }
             }
 
             var completed = quests.Completed.ToList();
             if (completed.Count > 0)
             {
-                UiKit.Label(parent, 40, y, 800, 22, "ВЫПОЛНЕННЫЕ — СДАТЬ ДЛЯ НАГРАДЫ",
-                    _t.SmallSize, _t.QuestStateDone, _t, TextAnchor.UpperLeft, "DoneTitle");
+                UiKit.Section(parent, 40, y, 1020, "ВЫПОЛНЕННЫЕ — СДАТЬ ДЛЯ НАГРАДЫ",
+                    _t.SmallSize, _t);
                 y += 30;
                 for (int i = 0; i < completed.Count; i++)
                 {
@@ -175,7 +174,7 @@ using System.Linq;
                         $"+{def.RewardGold} з.  +{def.RewardXp} XP",
                         "[СДАТЬ]", () => _turnIn = idx, idx == _game.QuestSelected,
                         _t.QuestStateDone);
-                    y += 92;
+                    y += 70;
                 }
             }
 
@@ -197,7 +196,7 @@ using System.Linq;
             Color stateColor)
         {
             _rowIdx = 0;
-            var row = UiKit.Panel(parent, 40, y, 1020, 76, _t, "QuestRow" + _rowIdx++);
+            var row = UiKit.Panel(parent, 40, y, 1020, 60, _t, "QuestRow" + _rowIdx++);
             // Карточки python-final: синие панели (единственные холодные в UI)
             var card = row.GetComponent<Image>();
             card.color = selected ? _t.QuestCardSelFill : _t.QuestCardFill;
@@ -206,16 +205,27 @@ using System.Linq;
                 var img = row.transform.GetChild(i).GetComponent<Image>();
                 if (img != null) img.color = selected ? _t.Gold : _t.QuestCardBorder;
             }
-            UiKit.Label(row.transform, 20, 8, 500, 24, name, _t.BodySize,
+            UiKit.Label(row.transform, 20, 4, 500, 20, name, _t.BodySize,
                 selected ? _t.Gold : _t.Text, _t, TextAnchor.UpperLeft, "N");
-            UiKit.Label(row.transform, 20, 36, 640, 34, desc, _t.SmallSize, _t.TextDim,
+            UiKit.Label(row.transform, 20, 27, 700, 28, desc, _t.TinySize, _t.TextDim,
                 _t, TextAnchor.UpperLeft, "D");
             if (!string.IsNullOrEmpty(reward))
-                UiKit.Label(row.transform, 660, 10, 340, 22, reward, _t.SmallSize,
+                UiKit.Label(row.transform, 500, 6, 310, 20, reward, _t.SmallSize,
                     _t.QuestReward, _t, TextAnchor.UpperRight, "R");
             if (!string.IsNullOrEmpty(action))
-                UiKit.Label(row.transform, 820, 26, 180, 42, action, _t.SmallSize,
-                    stateColor, _t, TextAnchor.MiddleCenter, "State");
+            {
+                // Бейдж состояния квеста: рамка и текст цвета состояния
+                // (QuestStateTake/Active/Done, просрочка — HpCrit)
+                var st = UiKit.Panel(row.transform, 830, 13, 170, 32, _t, "StateBadge");
+                st.GetComponent<Image>().color = UITheme.Shade(stateColor, 0.22f);
+                for (int i = 0; i < st.transform.childCount; i++)
+                {
+                    var im = st.transform.GetChild(i).GetComponent<Image>();
+                    if (im != null) im.color = stateColor;
+                }
+                UiKit.Label(st.transform, 0, 0, 170, 32, action, _t.SmallSize,
+                    stateColor, _t, TextAnchor.MiddleCenter, "StateT");
+            }
             if (onClick != null)
             {
                 // Клик по всей карточке берёт/сдаёт квест
@@ -244,10 +254,10 @@ using System.Linq;
             UiKit.ScrimOnce(Root, _t);
             _panel = UiKit.Panel(Root, 360, 130, 1200, 820, _t, "RunStatsPanel");
             var parent = _panel.transform;
+            UiKit.CornerStuds((RectTransform)_panel.transform, _t);
 
-            UiKit.Label(parent, 0, 20, 1200, 44, "СТАТИСТИКА ЗАБЕГА", _t.H1Size,
-                _t.Title, _t, TextAnchor.MiddleCenter, "Title");
-            UiKit.CloseButton(parent, 1200 - 10, 10, () => _close = true, _t);
+            UiKit.PanelHeader(parent, 0, 0, 1200, "СТАТИСТИКА ЗАБЕГА", _t);
+            UiKit.CloseButton(parent, 1200 - 10, 3, () => _close = true, _t);
 
             var ts = DateTime.Now - _game.RunStart;
             int mins = (int)ts.TotalSeconds / 60, secs = (int)ts.TotalSeconds % 60;
@@ -282,8 +292,8 @@ using System.Linq;
                 y += 32;
             }
 
-            UiKit.Label(parent, 700, 110, 400, 24, "── УБИТО ПО ТИПАМ ──",
-                _t.SmallSize, _t.Section, _t, TextAnchor.UpperLeft, "KillsTitle");
+            UiKit.Section(parent, 700, 110, 420, "УБИТО ПО ТИПАМ",
+                _t.SmallSize, _t);
             int ry = 146;
             foreach (var kv in _game.KillsByCh.OrderByDescending(kv => kv.Value))
             {

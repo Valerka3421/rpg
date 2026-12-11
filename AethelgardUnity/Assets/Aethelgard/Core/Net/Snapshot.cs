@@ -1,22 +1,19 @@
 using System;
-    using System.Collections.Generic;
-    using Microsoft.Xna.Framework;
-    
-    namespace Aethelgard.Net
-    {
-    
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
+
+namespace Aethelgard.Net
+{
+
     /// <summary>
     /// Network snapshot — serialized state sent from server to clients 20 times/sec.
     /// Ported from Python net/snapshot_builder.py + net/view.py.

@@ -1,20 +1,19 @@
 using Microsoft.Xna.Framework;
-    
-    namespace Aethelgard.Entities.Monsters
-    {
-    
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
+
+namespace Aethelgard.Entities.Monsters
+{
+
     /// <summary>
     /// Абстрактный монстр. Конкретные виды (Rat, Goblin, …, AncientDragon)
     /// объявлены отдельными классами в папке Monsters — как в проекте «Пример»

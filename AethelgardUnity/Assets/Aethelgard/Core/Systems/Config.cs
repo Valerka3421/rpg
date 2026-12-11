@@ -1,22 +1,19 @@
 using System;
-    using System.Collections.Generic;
-    using Microsoft.Xna.Framework;
-    
-    namespace Aethelgard.Systems
-    {
-    
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
+
+namespace Aethelgard.Systems
+{
+
     /// <summary>Погода: ясно (0), дождь (1), туман (2).</summary>
     public enum Weather
     {
@@ -53,9 +50,28 @@ using System;
             GameSpeed = 1f;
         }
         // ── Paths ──
+        /// <summary>Каталог, из которого запущен процесс (только чтение ресурсов).</summary>
         public static readonly string BaseDir = AppContext.BaseDirectory;
-        public static readonly string DataDir = Environment.GetEnvironmentVariable("ETHELGARD_DATA_DIR")
-            ?? AppContext.BaseDirectory;
+
+        /// <summary>
+        /// Единый записываемый каталог данных игры. Порядок:
+        /// ETHELGARD_DATA_DIR → %APPDATA%/Aethelgard. Раньше здесь был
+        /// AppContext.BaseDirectory: в Unity Editor это каталог установки
+        /// Unity, куда писать настройки/MP-сейвы нельзя.
+        /// </summary>
+        public static readonly string DataDir = ResolveDataDir();
+
+        private static string ResolveDataDir()
+        {
+            string? env = Environment.GetEnvironmentVariable("ETHELGARD_DATA_DIR");
+            if (!string.IsNullOrWhiteSpace(env)) return env;
+            string appData = Environment.GetFolderPath(
+                Environment.SpecialFolder.ApplicationData);
+            if (string.IsNullOrWhiteSpace(appData))
+                appData = Environment.GetFolderPath(
+                    Environment.SpecialFolder.LocalApplicationData);
+            return System.IO.Path.Combine(appData, "Aethelgard");
+        }
     
         // ── Генерация мира ──
         /// <summary>Базовое зерно мира. Одинаковое зерно → одинаковая карта.</summary>

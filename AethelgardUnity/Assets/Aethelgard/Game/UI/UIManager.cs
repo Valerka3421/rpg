@@ -21,7 +21,6 @@ using Aethelgard.Runtime;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Корень интерфейса: один Canvas 1920×1080, контейнеры всех экранов,
     /// диспетчеризация по ScreenMode (порт Update/Draw World/Game.cs) и HUD.
@@ -415,11 +414,14 @@ using Aethelgard.Runtime;
 
         public void OnResolution(int w, int h)
         {
-            Screen.SetResolution(w, h, FullScreenMode.Windowed);
+            Game.Settings.Resolution = new[] { w, h };
+            Screen.SetResolution(w, h, Game.Settings.Fullscreen
+                ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed);
         }
 
         public void OnFullscreen(bool fs)
         {
+            Game.Settings.Fullscreen = fs;
             Screen.fullScreenMode = fs ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
         }
 
@@ -447,6 +449,16 @@ using Aethelgard.Runtime;
                 }
                 else
                     Game.NewGame(selected);
+            }
+            else
+            {
+                // «Назад» из выбора класса — возвращаемся в главное меню
+                // (то же поведение, что у Esc в Screens.ClassSelect).
+                Game.CurrentSlot = 1;
+                Game.PendingMpHost = false;
+                Game.PendingMpFresh = false;
+                Game.ScreenMode = Screens.Menu;
+                _menu.OpenMain();
             }
         }
 

@@ -117,29 +117,25 @@ using Aethelgard.Render;
                 Vector2.one * 0.5f, 100f, 0, SpriteMeshType.FullRect, Vector4.zero);
         }
 
-        /// <summary>Базовая сетка 32×32 → текстура size×size (ближайший сосед).</summary>
+        /// <summary>Базовая сетка 32×32 → текстура size×size (ближайший сосед).
+        /// Строки переворачиваются: Unity-текстура читается снизу вверх,
+        /// холст рисуется сверху вниз (иначе иконки вверх ногами).</summary>
         private static Texture2D ToTexture(PixelCanvas src, int size)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
             tex.filterMode = FilterMode.Point;
             tex.wrapMode = TextureWrapMode.Clamp;
-            if (size == src.Width)
+            var px = new Color32[size * size];
+            for (int y = 0; y < size; y++)
             {
-                tex.SetPixels32(src.Pixels);
+                int sy = Math.Min(src.Height - 1, y * src.Height / size);
+                int srcRow = (src.Height - 1 - sy) * src.Width; // флип по Y
+                int row = y * size;
+                for (int x = 0; x < size; x++)
+                    px[row + x] = src.Pixels[
+                        srcRow + Math.Min(src.Width - 1, x * src.Width / size)];
             }
-            else
-            {
-                var px = new Color32[size * size];
-                for (int y = 0; y < size; y++)
-                {
-                    int sy = Math.Min(src.Height - 1, y * src.Height / size);
-                    int row = sy * src.Width;
-                    for (int x = 0; x < size; x++)
-                        px[y * size + x] = src.Pixels[
-                            row + Math.Min(src.Width - 1, x * src.Width / size)];
-                }
-                tex.SetPixels32(px);
-            }
+            tex.SetPixels32(px);
             tex.Apply(false, false);
             return tex;
         }

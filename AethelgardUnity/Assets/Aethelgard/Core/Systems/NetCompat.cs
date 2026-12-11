@@ -2,12 +2,17 @@
 // Живёт в Core/Systems, а не в Shim/: на него ссылаются Net/MonsterAI/
 // PasswordHasher, которые компилируются и в десктоп-сборке (Shim туда
 // не входит — из-за этого десктоп не находил NetCompat).
+
 namespace Aethelgard.Systems
 {
+
     public static partial class NetCompat
     {
-        /// <summary>Random.Shared — отсутствует в .NET Standard 2.1.</summary>
-        public static readonly System.Random RandomShared = new();
+        /// <summary>
+        /// Random.Shared отсутствует в .NET Standard 2.1, а обычный Random
+        /// не потокобезопасен. SafeRandom сериализует доступ внутри lock.
+        /// </summary>
+        public static readonly SafeRandom RandomShared = new();
 
         /// <summary>HMACSHA256.HashData — отсутствует в .NET Standard 2.1.</summary>
         public static byte[] HashSha256(byte[] key, byte[] data)

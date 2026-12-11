@@ -1,22 +1,19 @@
 using System;
-    using System.Collections.Generic;
-    using Microsoft.Xna.Framework;
-    
-    namespace Aethelgard.Data
-    {
-    
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
+using System.Collections.Generic;
+using Microsoft.Xna.Framework;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
+
+namespace Aethelgard.Data
+{
+
     /// <summary>
     /// Item definitions and helpers — full parity with Python core/data/items.py.
     /// Данные перенесены из data/items.json в ItemDefs.cs (128 предметов).
@@ -284,7 +281,28 @@ using System;
         public static bool IsEquipment(Def def) =>
             def.Kind is ItemType.Weapon or ItemType.Armor or ItemType.Helmet or ItemType.Leggings or ItemType.Boots;
     
-        public static bool IsStackable(Def def) => !IsEquipment(def);
+        /// <summary>Книги постоянных характеристик — одинаковые, их можно
+        /// хранить пачкой. Особые книги перков (двойной удар, регенерация,
+        /// вампиризм…) не стакаются: вторая такая же бесполезна.</summary>
+        private static readonly HashSet<string> StatBooks = new()
+        {
+            "book_str", "book_agi", "book_vit", "book_luk", "book_def", "book_int",
+        };
+
+        public static bool IsStackable(Def def) =>
+            !IsEquipment(def) && !(def.Kind == ItemType.Book && !StatBooks.Contains(def.Key));
+
+        /// <summary>Предмет можно применить прямо из инвентаря (выпить,
+        /// съесть, прочитать, изучить). Материалы, ресурсы, ключи и лор —
+        /// нет: кнопка «Использовать» для них не показывается.</summary>
+        public static bool IsUsable(Def def)
+        {
+            if (IsEquipment(def)) return true;
+            return def.Kind is ItemType.Heal or ItemType.Mana or ItemType.Buff
+                or ItemType.Poison or ItemType.Food or ItemType.Scroll
+                or ItemType.Rune or ItemType.Blueprint
+                || (def.Kind == ItemType.Book && !string.IsNullOrEmpty(def.Stat));
+        }
     
         // ── Аффиксная редкость (редкий/мастерский лут поверх качества крафта) ──
         // Только снаряжение (нестекуемое). Значения аффиксов кодируются в ХВОСТЕ

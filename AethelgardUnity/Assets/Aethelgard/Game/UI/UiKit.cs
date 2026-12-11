@@ -15,7 +15,6 @@ using UnityEngine;
     using Aethelgard.Systems;
     using Aethelgard.Data;
     using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Конструктор uGUI-виджетов по теме. Все панели/кнопки/бары игры
     /// создаются здесь — единый источник стиля, ВСЕ цвета из UITheme
@@ -26,9 +25,40 @@ using UnityEngine;
     public static class UiKit
     {
         private static Font? _font;
+        private static Font? _fontHead;
+        private static Font? _fontBody;
+        private static bool _headTried, _bodyTried;
 
-        public static Font GetFont(UITheme t)
+        /// <summary>
+        /// Пиксельные шрифты «Лунного культа» из Resources/Fonts:
+        /// Press Start 2P для заголовков, Pixelify Sans для текста.
+        /// Если ассеты не найдены — откат на Consolas из архива.
+        /// </summary>
+        private static Font? LoadBundled(string name)
         {
+            try { return UnityEngine.Resources.Load<Font>("Fonts/" + name); }
+            catch { return null; }
+        }
+
+        public static Font GetFont(UITheme t, int size = 18)
+        {
+            if (size >= 30)
+            {
+                if (!_headTried)
+                {
+                    _fontHead = LoadBundled("PressStart2P");
+                    _headTried = true;
+                }
+                if (_fontHead != null) return _fontHead;
+            }
+
+            if (!_bodyTried)
+            {
+                _fontBody = LoadBundled("PixelifySans");
+                _bodyTried = true;
+            }
+            if (_fontBody != null) return _fontBody;
+
             if (_font == null)
                 _font = UnityEngine.Font.CreateDynamicFontFromOSFont(t.FontName, 20);
             return _font;
@@ -50,8 +80,8 @@ using UnityEngine;
             tex.filterMode = FilterMode.Bilinear;
             for (int y = 0; y < 64; y++)
             {
-                float k = 1f - y / 63f; // верх = 1
-                byte v = (byte)Mathf.RoundToInt(255f * (0.545f + 0.455f * k));
+                float k = y / 63f; // верх = 1 (светлее), низ = 0 (темнее)
+                byte v = (byte)Mathf.RoundToInt(255f * (0.90f + 0.10f * k));
                 for (int x = 0; x < 4; x++)
                     tex.SetPixel(x, y, new Color32(v, v, v, 255));
             }
@@ -59,6 +89,33 @@ using UnityEngine;
             s = Sprite.Create(tex, new Rect(0, 0, 4, 64), Vector2.one * 0.5f, 100,
                 0, SpriteMeshType.FullRect, Vector4.zero);
             _sprites["btnGrad"] = s;
+            return s;
+        }
+
+        /// <summary>
+        /// Треугольная «стрелка-курсор» меню (▶): белый спрайт 14×14
+        /// (макет 01), заливается цветом через Image.color.
+        /// </summary>
+        public static Sprite PlayTriangle()
+        {
+            if (_sprites.TryGetValue("playTri", out var s) && s != null) return s;
+            const int w = 14, h = 14;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            int half = (h - 1) / 2;
+            for (int y = 0; y < h; y++)
+            {
+                int d = Mathf.Abs(y - half);
+                int rowW = Mathf.Max(2, Mathf.RoundToInt(w - d * 1.6f));
+                for (int x = 0; x < w; x++)
+                    tex.SetPixel(x, y, x < rowW
+                        ? new Color32(255, 255, 255, 255)
+                        : new Color32(255, 255, 255, 0));
+            }
+            tex.Apply();
+            tex.filterMode = FilterMode.Point;
+            s = Sprite.Create(tex, new Rect(0, 0, w, h), Vector2.one * 0.5f, 100,
+                0, SpriteMeshType.FullRect, Vector4.zero);
+            _sprites["playTri"] = s;
             return s;
         }
 
@@ -153,8 +210,12 @@ using UnityEngine;
 
         // ── Базовые элементы ──
 
-        public static GameObject Node(string name, Transform parent) =>
-            new(name, typeof(RectTransform));
+        public static GameObject Node(string name, Transform parent)
+        {
+            var go = new GameObject(name, typeof(RectTransform));
+            if (parent != null) go.transform.SetParent(parent, false);
+            return go;
+        }
 
         public static RectTransform Attach(GameObject go, Transform parent)
         {
@@ -250,8 +311,9 @@ using UnityEngine;
             return Img(go, c);
         }
 
-        // ── Панель (render/theme.py Theme.panel: PANEL + 1px PANEL_BORDER +
-        //    drop shadow (5,4,3) со смещением 3) ──
+        // ── Панель «Этельгард Pixel»: тёмная внешняя рамка 2px + светлая
+        //    внутренняя 1px (двойной пиксельный контур), угловые пиксели-акценты.
+        //    Опциональная drop shadow сохранена для совместимости ассетов. ──
 
         public static GameObject Panel(Transform parent, int x, int y, int w, int h,
             UITheme t, string name = "Panel")
@@ -270,8 +332,42 @@ using UnityEngine;
                 shadow.transform.SetAsFirstSibling();
             }
             Img(go, t.Panel);
-            Frame(rt, t.PanelBorder, 1);
+            // Внешняя тёмная рамка (по самому краю панели)
+            Frame(rt, t.PanelBorderDark, 2);
+            // Внутренняя светлая рамка (с отступом 2) — «выбитый» пиксельный контур
+            Frame(rt, t.PanelBorder, 1, 2);
             return go;
+        }
+
+        /// <summary>
+        /// Полоса-заголовок панели «Этельгард Pixel»: тёмная подложка во всю
+        /// ширину, текст-титул, тонкая линия снизу. Возвращает высоту шапки (40).
+        /// </summary>
+        public static int PanelHeader(Transform parent, int x, int y, int w, string title,
+            UITheme t)
+        {
+            Solid(parent, x, y, w, 40, t.PanelHeader, "HeaderBg");
+            Solid(parent, x, y + 40, w, 2, t.PanelBorderDark, "HeaderEdge");
+            // Пиксельный титул по центру шапки (как на макетах 04–10)
+            Label(parent, x, y, w, 40, title, 30, UITheme.C(99, 220, 211), t,
+                TextAnchor.MiddleCenter, "HeaderText");
+            return 40;
+        }
+
+        /// <summary>
+        /// Угловые пиксели-акценты панели: по 2 пикселя золота в каждом углу
+        /// (визуальная «заклёпка», фирменный приём стиля).
+        /// </summary>
+        public static void CornerStuds(RectTransform panel, UITheme t, int inset = 3)
+        {
+            var w = panel.rect.width > 1 ? (int)panel.rect.width : 0;
+            var h = panel.rect.height > 1 ? (int)panel.rect.height : 0;
+            if (w <= 0 || h <= 0) { RegisterSize(panel, new Vector2(1920, 1080)); return; }
+            int s = 3;
+            Solid(panel, inset, inset, s, s, t.Gold, "StudTL");
+            Solid(panel, w - inset - s, inset, s, s, t.Gold, "StudTR");
+            Solid(panel, inset, h - inset - s, s, s, t.Gold, "StudBL");
+            Solid(panel, w - inset - s, h - inset - s, s, s, t.Gold, "StudBR");
         }
 
         /// <summary>Бронзовая рамка (4 полосы) вокруг RectTransform.</summary>
@@ -310,7 +406,7 @@ using UnityEngine;
             var go = Node(name, null);
             Place(go, parent, x, y, w, h);
             var txt = go.AddComponent<Text>();
-            txt.font = GetFont(t);
+            txt.font = GetFont(t, size);
             txt.fontSize = size;
             txt.color = c;
             txt.alignment = align;
@@ -369,32 +465,50 @@ using UnityEngine;
         // ── Кнопка (base_renderer.py, 1:1) ──
 
         /// <summary>
-        /// Кнопка-градиент python-final: вертикальный градиент (44,39,31)→(24,21,17),
-        /// рамка (72,62,46); выделенная — градиент (96,76,44)→(56,44,25), золотая
-        /// рамка (206,166,82), верхняя светлая линия (236,206,142) и стрелка слева.
+        /// Кнопка «Этельгард Pixel»: плоская «chunky» плашка (58,48,32) с тёмной
+        /// рамкой 2px и нижней тёмной кромкой; выделенная — бронзовая плашка
+        /// (110,86,32), золотая рамка (240,195,78), верхняя светлая линия и стрелка слева.
         /// </summary>
         public static Button WidgetButton(Transform parent, int x, int y, int w, int h,
             string label, int fontSize, UITheme t, bool menuArrow = false)
         {
-            var go = Node("Button_" + label, null);
+            string up = label.ToUpperInvariant();
+            var go = Node("Button_" + up, null);
             Place(go, parent, x, y, w, h);
             var grad = go.AddComponent<Image>();
             grad.sprite = BtnGradient();
             grad.type = Image.Type.Simple;
-            grad.color = t.BtnNormalTop; // низ градиента автоматически темнее
+            grad.color = t.BtnNormalTop; // низ градиента даёт тёмную нижнюю кромку
 
             var frame = Frame((RectTransform)go.transform, t.BtnNormalBorder, 2);
             var hi = Solid(go.transform, 2, 2, w - 4, 1, new Color(0, 0, 0, 0), "HiLine");
             hi.raycastTarget = false;
-            // Стрелка-треугольник слева (как в base_renderer.py), скрыта по умолчанию
-            var arrowTxt = Label(go.transform, -22, 0, 16, h, "▶", fontSize,
-                t.BtnSelBorder, t, TextAnchor.MiddleCenter, "Arrow");
-            arrowTxt.gameObject.SetActive(false);
-            arrowTxt.raycastTarget = false;
-            var arrow = arrowTxt.rectTransform;
+            // Тёмно-бирюзовая нижняя кромка (как на макетах): ~9px у больших кнопок
+            int edgeH = Mathf.Clamp(h / 6, 3, 9);
+            var edge = Solid(go.transform, 2, h - 2 - edgeH, w - 4, edgeH,
+                UITheme.C(30, 56, 58), "BottomEdge");
+            edge.raycastTarget = false;
 
-            var txt = Label(go.transform, 0, 0, w, h, label, fontSize,
-                t.BtnNormalText, t, TextAnchor.MiddleCenter);
+            // Стрелка-треугольник слева, внутри кнопки (макет 01), скрыта по умолчанию
+            var arrowGo = Node("Arrow", null);
+            Place(arrowGo, go.transform, 37, (h - 14) / 2, 14, 14);
+            var arrowImg = arrowGo.AddComponent<Image>();
+            arrowImg.sprite = PlayTriangle();
+            arrowImg.color = t.BtnSelBorder;
+            arrowImg.raycastTarget = false;
+            arrowGo.SetActive(false);
+            var arrow = (RectTransform)arrowGo.transform;
+
+            // На макетах подпись меню выровнена по левому краю (x=79 от кромки),
+            // а не по центру — так она совпадает у выбранного и обычных пунктов.
+            var txt = menuArrow
+                ? Label(go.transform, 79, 0, w - 87, h, up, fontSize,
+                    t.BtnNormalText, t, TextAnchor.MiddleLeft)
+                : Label(go.transform, 0, 0, w, h, up, fontSize,
+                    t.BtnNormalText, t, TextAnchor.MiddleCenter);
+            txt.fontStyle = FontStyle.Bold;
+            txt.horizontalOverflow = HorizontalWrapMode.Overflow;
+            txt.verticalOverflow = VerticalWrapMode.Overflow;
             txt.gameObject.AddComponent<Shadow>();
 
             var btn = go.AddComponent<Button>();
@@ -451,7 +565,10 @@ using UnityEngine;
             var go = Node("Bar", null);
             Place(go, parent, x, y, w, h);
             Img(go, t.PanelDark);
-            Frame((RectTransform)go.transform, t.PanelBorder, 1);
+            Frame((RectTransform)go.transform, t.PanelBorderDark, 2);
+            // Светлая внутренняя линия снизу — «выдавленный» жёлоб под заливкой
+            var groove = Solid(go.transform, 1, h - 3, w - 2, 1, UITheme.Shade(t.PanelBorder, 0.5f), "Groove");
+            groove.raycastTarget = false;
 
             var fillGo = Node("Fill", go.transform);
             var frt = (RectTransform)fillGo.transform;
@@ -469,13 +586,22 @@ using UnityEngine;
 
         // ── Слот предмета (_base.py: fill (32,28,22), border (78,66,48)) ──
 
+        /// <summary>
+        /// Слот предмета «Этельгард Pixel»: внешняя светлая рамка 1px,
+        /// тёмная заливка, светлая линия сверху слева («вдавленный» объём).
+        /// </summary>
         public static GameObject Slot(Transform parent, int x, int y, int size,
             UITheme t, string name = "Slot")
         {
             var go = Node(name, null);
             Place(go, parent, x, y, size, size);
             Img(go, t.SlotFill);
-            Frame((RectTransform)go.transform, t.PanelBorder, 1);
+            Frame((RectTransform)go.transform, t.SlotBorderEmpty, 1);
+            // Хайлайт: верхняя и левая светлые линии внутри слота
+            var hi = Solid(go.transform, 1, 1, size - 2, 1, UITheme.Shade(t.PanelBorder, 0.6f), "Hi");
+            hi.raycastTarget = false;
+            var hiL = Solid(go.transform, 1, 1, 1, size - 2, UITheme.Shade(t.PanelBorder, 0.6f), "HiL");
+            hiL.raycastTarget = false;
             return go;
         }
 
@@ -553,10 +679,14 @@ using UnityEngine;
             {
                 var arrowText = _arrow.GetComponent<Text>();
                 if (arrowText != null) arrowText.color = _t.BtnSelBorder;
+                var arrowImg = _arrow.GetComponent<Image>();
+                if (arrowImg != null) arrowImg.color = _t.BtnSelBorder;
                 _arrow.gameObject.SetActive(sel && _menuArrow);
             }
             if (_txt != null)
+            {
                 _txt.color = sel ? _t.BtnSelText : _t.BtnNormalText;
+            }
         }
     }
 }

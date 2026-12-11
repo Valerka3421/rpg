@@ -1,21 +1,18 @@
 using System;
-    using System.Collections.Generic;
+using System.Collections.Generic;
+using System.Linq;
+using Aethelgard.BaseClass;
+using Aethelgard.Entities;
+using Aethelgard.Entities.Monsters;
+using Aethelgard.Structs;
+using Aethelgard.World;
+using Aethelgard.Systems;
+using Aethelgard.Data;
+using Aethelgard.Net;
 
-    namespace Aethelgard.Systems
-    {
+namespace Aethelgard.Systems
+{
 
-    using System;
-    using System.Collections.Generic;
-    using System.Linq;
-    using Aethelgard.BaseClass;
-    using Aethelgard.Entities;
-    using Aethelgard.Entities.Monsters;
-    using Aethelgard.Structs;
-    using Aethelgard.World;
-    using Aethelgard.Systems;
-    using Aethelgard.Data;
-    using Aethelgard.Net;
-    using Aethelgard.Audio;
     /// <summary>
     /// Общий ИИ монстров для одиночной игры и авторитетного MP-сервера.
     ///
@@ -71,6 +68,11 @@ using System;
                 }
                 if (nearest == null) continue;
 
+                // Монстры не видят сквозь стены: без прямой линии видимости
+                // цель «не существует» (раньше агрились через стены и
+                // толпились у перегородок).
+                if (!HasLineOfSight(map, m.X, m.Y, nearest.X, nearest.Y)) continue;
+
                 // Пассивные (олень) убегают при приближении
                 if (m.Flees && bestDist <= 3)
                 {
@@ -124,6 +126,29 @@ using System;
             }
 
             map.Monsters.RemoveAll(m => !m.Alive);
+        }
+
+        /// <summary>Прямая линия видимости по клеткам (алгоритм Брезенхэма):
+        /// путь от (x0,y0) до (x1,y1) не должен пересекать стены/запертые
+        /// двери. Клетки старта и цели не проверяются (монстр и игрок стоят
+        /// на полу; harvestables блокируют ходьбу — считаем их препятствием,
+        /// кроме конечной клетки).</summary>
+        private static bool HasLineOfSight(Dungeon map, int x0, int y0, int x1, int y1)
+        {
+            int dx = Math.Abs(x1 - x0), dy = Math.Abs(y1 - y0);
+            int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+            int err = dx - dy;
+            int x = x0, y = y0;
+            while (x != x1 || y != y1)
+            {
+                int e2 = 2 * err;
+                if (e2 > -dy) { err -= dy; x += sx; }
+                if (e2 < dx) { err += dx; y += sy; }
+                if (x == x1 && y == y1) return true;
+                var t = map.TileAt(x, y);
+                if (t is Tile.Wall or Tile.LockedDoor) return false;
+            }
+            return true;
         }
 
         private static bool TryHeal(Dungeon map, Entity healer)
