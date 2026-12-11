@@ -736,8 +736,11 @@ using System;
             pd.Str = Math.Max(0, pd.Str); pd.Agi = Math.Max(0, pd.Agi);
             pd.Vit = Math.Max(0, pd.Vit); pd.Luk = Math.Max(0, pd.Luk);
             pd.DfStat = Math.Max(0, pd.DfStat); pd.IntStat = Math.Max(0, pd.IntStat);
-            pd.ClassChanges = Math.Clamp(pd.ClassChanges, 0, 4);
-            pd.ClassTier = Math.Clamp(pd.ClassTier, 1, 3);
+            // Потолок берём из данных, а не хардкодом 3: когда в песочнице
+            // появятся тиры 4/5, старые сейвы продолжат грузиться без правок.
+            int maxTier = ClassDefs.All.Values.Max(c => c.Tier);
+            pd.ClassChanges = Math.Clamp(pd.ClassChanges, 0, Math.Max(0, maxTier - 1));
+            pd.ClassTier = Math.Clamp(pd.ClassTier, 1, maxTier);
             pd.StepCounter = Math.Max(0, pd.StepCounter);
             if (ClassData.Get(pd.ClassKey) == null)
             {

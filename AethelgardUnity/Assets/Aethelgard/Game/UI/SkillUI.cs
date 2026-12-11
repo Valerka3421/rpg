@@ -28,7 +28,8 @@ using Aethelgard.Render;
     /// расположенных тремя кольцами вокруг центра, PNG-иконки из
     /// Resources/SkillIcons, линии-связи между уровнями, тултипы с эффектами,
     /// бейдж доступных очков, состояния узлов: изучен / доступен / заблокирован.
-    /// Промоушен класса на 5/15 уровне (ClassChangeLevels).
+    /// Промоушен класса по уровням ClassData.ClassChangeLevels (5/15,
+    /// зарезервированы 30/45 под будущие тиры песочницы).
     /// </summary>
     public class SkillUI
     {
@@ -133,14 +134,17 @@ using Aethelgard.Render;
             if (_game.SkillTab == 0) DrawClassTree(parent, p);
             else DrawCraftBranch(parent, p, _game.SkillTab - 1);
 
-            // Промоушен класса
+            // Промоушен класса: уровень берём из ClassData.ClassChangeLevels
+            // по индексу ClassChanges — та же лестница, что в Promote/
+            // AvailablePromotions (5 → тир 2, 15 → тир 3, 30/45 — резерв).
             var cls = ClassData.Get(p.ClassKey);
-            if (cls != null && cls.Next is { Length: > 0 } nexts &&
-                ClassData.ClassChangeLevels.Contains(p.ClassChanges == 0 ? 5 : 15))
+            if (cls != null && cls.Next is { Length: > 0 } nexts)
             {
+                int tierLevel = ClassData.ClassChangeLevels[
+                    Math.Min(p.ClassChanges, ClassData.ClassChangeLevels.Length - 1)];
                 int py = 880;
                 UiKit.Label(parent, 60, py, 1000, 24,
-                    $"ПЕРЕХОД НА НОВЫЙ КЛАСС (ур. {(p.ClassChanges == 0 ? 5 : 15)}):",
+                    $"ПЕРЕХОД НА НОВЫЙ КЛАСС (ур. {tierLevel}):",
                     _t.SmallSize, _t.GoldSoft, _t, TextAnchor.UpperLeft, "PromoTitle");
                 int nx = 60;
                 foreach (var nk in nexts)
@@ -153,7 +157,7 @@ using Aethelgard.Render;
                     string captured = nk;
                     btn.onClick.AddListener(() =>
                         _promoteCmd = $"promote:{captured}");
-                    btn.interactable = p.Level >= (p.ClassChanges == 0 ? 5 : 15);
+                    btn.interactable = p.Level >= tierLevel;
                     nx += 420;
                 }
             }

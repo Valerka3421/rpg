@@ -170,6 +170,16 @@ using System;
         // 20→L21). Золото и экспонент 1.35 не тронуты.
         public const int XpBase = 24;
         public const float XpExponent = 1.35f;
+
+        // ── XP в «Глубинах» и будущих зонах (песочница) ──
+        // Сюжетное подземелье кончается на MaxDepth=20: дальше HP/ATK мобов
+        // продолжают расти (ScaleStats/ScaleBossStats), а базовый XP вида —
+        // нет. +12% за каждый этаж глубже MaxDepth удерживает уровень ≈
+        // глубине (d25→L25, d30→L30, d40→L40) и синхронизирует
+        // зарезервированные вехи классов 30/45 с этажами 30/45.
+        // Этажи 1..20 не меняются — текущая кривая (L5 на d5, L15 на d14,
+        // L21 на d20) сохраняется.
+        public const double XpDepthGrowthPerFloor = 0.12;
     
         // ── MP scaling: +20% HP / +10% ATK за каждого игрока сверх первого ──
         public const float MpHpScalePerPlayer = 0.20f;
