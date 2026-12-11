@@ -278,6 +278,7 @@ using Microsoft.Xna.Framework;
                 foreach (var (stat, val) in ItemData.ParseAffixes(slotKey))
                 {
                     if (stat is "lifesteal" or "gold_pct" or "xp_pct"
+                        or "attack_speed" or "move_speed"
                         or "str" or "vit" or "agi" or "luk" or "int"
                         or "df_stat")
                         totals[stat] = totals.GetValueOrDefault(stat) + val;
@@ -439,8 +440,10 @@ using Microsoft.Xna.Framework;
         {
             var (baseKey, quality) = ItemData.ParseItemKey(key);
             var def = ItemData.Get(baseKey);
+            // Уже аффиксный предмет (например, заранее свёрстанный лут
+            // сундука/магазина) не переролливаем — иначе редкость пропадёт.
             if (def != null && ItemData.IsEquipment(def) && count == 1 &&
-                !string.IsNullOrEmpty(baseKey))
+                !string.IsNullOrEmpty(baseKey) && ItemData.AffixRarityOf(key) == 0)
             {
                 int rarity = ItemData.RollAffixRarity(boss);
                 if (rarity > 0)

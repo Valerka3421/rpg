@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Aethelgard.Data;
+using Aethelgard.Entities;
 using Xunit;
 
 namespace Aethelgard.Tests;
@@ -163,5 +164,125 @@ public class DataIntegrityTests
         var keys = QuestDefs.Quests.Values.SelectMany(q => q.RewardItems.Keys).ToHashSet();
         foreach (var k in keys)
             Assert.True(KnownKey(k), $"награда квеста '{k}' не существует");
+    }
+
+    // ── Аффиксная редкость: бонусы зависят от типа предмета ──
+
+    private static readonly HashSet<string> SupportedAffixStats = new()
+    {
+        "hp", "atk", "df", "mana", "crit", "dodge", "lifesteal",
+        "attack_speed", "move_speed", "gold_pct", "xp_pct",
+        "str", "vit", "agi", "luk", "int", "df_stat",
+    };
+
+    [Fact]
+    public void EveryEquipment_HasUsableTypedAffixPool()
+    {
+        var equipment = Items.Values.Where(ItemData.IsEquipment).ToList();
+        Assert.NotEmpty(equipment);
+        foreach (var def in equipment)
+        {
+            var pool = ItemData.AffixPoolFor(def);
+            Assert.NotEmpty(pool);
+            foreach (var (stat, min, max) in pool)
+            {
+                Assert.Contains(stat, SupportedAffixStats);
+                Assert.True(min > 0 && min <= max,
+                    $"'{def.Key}': некорректный диапазон аффикса {stat} [{min};{max}]");
+            }
+        }
+    }
+
+    [Fact]
+    public void WeaponAffixes_GiveOffenseOrSpeed()
+    {
+        foreach (var def in Items.Values.Where(d =>
+                     d.Kind == ItemData.ItemType.Weapon && !string.IsNullOrEmpty(d.WType)))
+        {
+            var stats = ItemData.AffixPoolFor(def).Select(a => a.Stat).ToHashSet();
+            Assert.True(stats.Contains("atk") || stats.Contains("df"),
+                $"оружие '{def.Key}': пул аффиксов не даёт ни урона, ни защиты");
+            Assert.Contains("attack_speed", stats);
+        }
+    }
+
+    [Fact]
+    public void BootsAffixes_GiveMovementSpeed()
+    {
+        var boots = Items.Values.Where(d => d.Type == "boots").ToList();
+        Assert.NotEmpty(boots);
+        foreach (var def in boots)
+            Assert.Contains("move_speed", ItemData.AffixPoolFor(def).Select(a => a.Stat));
+    }
+
+    [Fact]
+    public void MakeAffixKey_RoundTripsRarityAndAffixCount()
+    {
+        foreach (int rarity in new[] { 1, 2 })
+        {
+            string key = ItemData.MakeAffixKey("leather_boots", 1, rarity);
+            Assert.Equal(rarity, ItemData.AffixRarityOf(key));
+            var (baseKey, quality) = ItemData.ParseItemKey(key);
+            Assert.Equal("leather_boots", baseKey);
+            Assert.Equal(1, quality);
+
+            var affixes = ItemData.ParseAffixes(key);
+            Assert.Equal(rarity, affixes.Count);
+            var pool = ItemData.AffixPoolFor(ItemData.Get("leather_boots"))
+                .Select(a => a.Stat).ToHashSet();
+            foreach (var (stat, val) in affixes)
+            {
+                Assert.Contains(stat, pool);
+                Assert.True(val > 0, $"аффикс {stat} должен быть положительным");
+            }
+        }
+    }
+
+    [Fact]
+    public void AffixedWeapon_AppliesAtkAndAttackSpeed()
+    {
+        var player = new Player("warrior");
+        int baseAtk = player.Atk;
+        float baseCooldown = player.AttackCooldown;
+
+        const string key = "sword#r:atk=3,attack_speed=0.10~1";
+        player.AddItem(key);
+        Assert.True(player.EquipItem(key));
+
+        Assert.True(player.Atk >= baseAtk + 3);
+        Assert.True(player.AttackCooldown < baseCooldown,
+            "аффикс attack_speed должен ускорять атаку");
+    }
+
+    [Fact]
+    public void AffixedBoots_ApplyMoveSpeed()
+    {
+        var player = new Player("warrior");
+        float baseCooldown = player.MoveCooldown;
+
+        const string key = "leather_boots#r:move_speed=0.08~1";
+        player.AddItem(key);
+        Assert.True(player.EquipItem(key));
+
+        Assert.True(player.Effect("move_speed") > 0);
+        Assert.True(player.MoveCooldown < baseCooldown,
+            "аффикс move_speed должен ускорять передвижение");
+    }
+
+    [Fact]
+    public void DungeonShopStock_GearKeysAreResolvableAndPriced()
+    {
+        for (int depth = 1; depth <= 9; depth++)
+        {
+            var stock = RecipeData.MakeShopStock(depth, seed: 1000 + depth);
+            Assert.NotEmpty(stock);
+            foreach (var entry in stock)
+            {
+                var (baseKey, _) = ItemData.ParseItemKey(entry.Key);
+                Assert.True(ItemData.Get(baseKey) != null,
+                    $"сток глубины {depth}: ключ '{entry.Key}' не разбирается");
+                Assert.True(entry.Price > 0);
+            }
+        }
     }
 }

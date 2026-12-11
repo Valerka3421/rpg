@@ -251,7 +251,20 @@ using System;
             d.TreasuryPos = (chestX, chestY);
             var loot = new Dictionary<string, int>();
             foreach (var item in ItemData.ChestLoot(depth).Take(3))
-                loot[item] = loot.GetValueOrDefault(item) + 1;
+            {
+                // Сокровищница босса: снаряжение может быть аффиксно-редким
+                // (шансы босса ×2: мастерский 4%, редкий 16%, в сумме 20%).
+                // Ключ с «#r|m» сохраняется в сейве и не переролливается.
+                string key = item;
+                var def = ItemData.Get(item);
+                if (def != null && ItemData.IsEquipment(def))
+                {
+                    int rarity = ItemData.RollAffixRarity(boss: true);
+                    if (rarity > 0)
+                        key = ItemData.MakeAffixKey(item, ItemData.RollRarity(), rarity);
+                }
+                loot[key] = loot.GetValueOrDefault(key) + 1;
+            }
             loot["gold_large"] = loot.GetValueOrDefault("gold_large") + 1;
             d.ChestLoot[(chestX, chestY)] = loot;
     

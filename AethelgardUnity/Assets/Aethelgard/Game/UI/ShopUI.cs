@@ -175,8 +175,9 @@ using Aethelgard.Render;
                 _t.SmallSize, _t);
             reroll.onClick.AddListener(() => _pending = (false, -1, -1, false, true, false));
 
-            // Товары: сетка 3×3, ячейка 112×96 gap 10 (_shop.py)
-            int cellW = 112, cellH = 96, gap = 10;
+            // Товары: сетка 3×3. Ячейка выше, чтобы редкий/мастерский
+            // предмет показал не только название, но и свои аффиксы.
+            int cellW = 112, cellH = 122, gap = 10;
             int startX = 60, startY = 140;
             for (int i = 0; i < 9; i++)
             {
@@ -190,13 +191,29 @@ using Aethelgard.Render;
                 if (idx < stock.Count)
                 {
                     var entry = stock[idx];
-                    var def = ItemData.GetItemData(entry.Key);
                     // Иконка слева (32×32, по центру зоны названия), название
                     // — правее; клики ловит ячейка (иконка raycastTarget=false).
-                    ItemIcons.Attach(slot.transform, entry.Key, 6, 20, 32, 32);
-                    UiKit.Label(slot.transform, 40, 0, cellW - 44, cellH - 24,
-                        def.Name, _t.TinySize, ItemData.DisplayColor(entry.Key).U(), _t,
+                    ItemIcons.Attach(slot.transform, entry.Key, 6, 20, 32, 32,
+                        rarity: ItemData.AffixRarityOf(entry.Key));
+                    UiKit.Label(slot.transform, 40, 0, cellW - 44, 44,
+                        ItemData.DisplayName(entry.Key), _t.TinySize,
+                        ItemData.DisplayColor(entry.Key).U(), _t,
                         TextAnchor.MiddleCenter, "Item");
+
+                    // Строка аффиксов (редкий/мастерский): что именно даёт
+                    // редкость — урон, скорость атаки, DEF и т.п.
+                    var affixes = ItemData.ParseAffixes(entry.Key);
+                    if (affixes.Count > 0)
+                    {
+                        int rarity = ItemData.AffixRarityOf(entry.Key);
+                        string text = string.Join("\n",
+                            affixes.Select(a => ItemData.FormatAffix(a.Stat, a.Val)));
+                        var color = ItemData.AffixColors.TryGetValue(rarity, out var ac)
+                            ? ac.U() : _t.TextDim;
+                        UiKit.Label(slot.transform, 2, 44, cellW - 4, 48,
+                            text, _t.TinySize, color, _t, TextAnchor.UpperCenter, "Affix");
+                    }
+
                     UiKit.Label(slot.transform, 0, cellH - 26, cellW, 22,
                         buy ? $"{entry.Price} з." : $"{ItemData.SellPrice(entry.Key)} з.",
                         _t.TinySize, _t.Gold, _t, TextAnchor.MiddleCenter, "Price");

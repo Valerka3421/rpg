@@ -181,7 +181,7 @@ namespace Aethelgard.Systems
             player.Gold -= entry.Price;
             player.AddItem(entry.Key, 1);
             if (!entry.Infinite) entry.Sold = true;
-            message = $"Куплено: {itemDef.Name} за {entry.Price} золота";
+            message = $"Куплено: {ItemData.DisplayName(entry.Key)} за {entry.Price} золота";
             return true;
         }
     

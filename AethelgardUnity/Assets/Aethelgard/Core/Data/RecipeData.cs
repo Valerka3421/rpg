@@ -92,6 +92,22 @@ using System;
             var stock = new List<ShopEntry>();
             void Add(string key, int price) =>
                 stock.Add(new ShopEntry { Key = key, Price = price });
+
+            // Снаряжение в лавке может быть с качеством (+N) и аффиксной
+            // редкостью: редкий/мастерский предмет получает типовые бонусы
+            // (урон/скорость атаки/крит для оружия, DEF/HP для брони и т.п.
+            // — см. ItemData.AffixPoolFor).
+            string GearKey(string baseKey)
+            {
+                int quality = ItemData.RollRarity();
+                int affix = ItemData.RollAffixRarity();
+                return affix > 0
+                    ? ItemData.MakeAffixKey(baseKey, quality, affix)
+                    : ItemData.MakeLootKey(baseKey, quality);
+            }
+            int GearPrice(string key, int basePrice) =>
+                basePrice + ItemData.ParseItemKey(key).Rarity * 10
+                         + ItemData.AffixRarityOf(key) * 20;
     
             var perks = new (string Key, double Chance, int Price)[]
             {
@@ -135,9 +151,9 @@ using System;
                 : tier == 2 ? new[] { "leather_boots", "chain_boots", "bronze_boots", "scale_boots", "scout_boots", "mage_boots" }
                 : new[] { "chain_boots", "plate_boots", "knight_boots", "dragon_boots", "archmage_boots" };
     
-            if (rng.NextDouble() < 0.45) Add(headPool[rng.Next(headPool.Length)], 10 * tier);
-            if (rng.NextDouble() < 0.45) Add(legsPool[rng.Next(legsPool.Length)], 8 * tier);
-            if (rng.NextDouble() < 0.40) Add(bootsPool[rng.Next(bootsPool.Length)], 7 * tier);
+            if (rng.NextDouble() < 0.45) { string k = GearKey(headPool[rng.Next(headPool.Length)]); Add(k, GearPrice(k, 10 * tier)); }
+            if (rng.NextDouble() < 0.45) { string k = GearKey(legsPool[rng.Next(legsPool.Length)]); Add(k, GearPrice(k, 8 * tier)); }
+            if (rng.NextDouble() < 0.40) { string k = GearKey(bootsPool[rng.Next(bootsPool.Length)]); Add(k, GearPrice(k, 7 * tier)); }
     
             Add(potionKey, 5 * tier);
             Add(potionKey, 5 * tier);
@@ -145,13 +161,16 @@ using System;
     
             string wk = weaponPool[rng.Next(weaponPool.Length)];
             string ak = armorPool[rng.Next(armorPool.Length)];
-            int wr = ItemData.RollRarity();
-            int ar = ItemData.RollRarity();
-            Add(ItemData.MakeLootKey(wk, wr), 15 * tier + wr * 10);
-            Add(ItemData.MakeLootKey(ak, ar), 12 * tier + ar * 10);
-            Add(headPool[0], 8 * tier);
-            Add(legsPool[rng.Next(legsPool.Length)], 8 * tier);
-            Add(bootsPool[rng.Next(bootsPool.Length)], 6 * tier);
+            string weaponKey = GearKey(wk);
+            string armorKey = GearKey(ak);
+            Add(weaponKey, GearPrice(weaponKey, 15 * tier));
+            Add(armorKey, GearPrice(armorKey, 12 * tier));
+            string headKey = GearKey(headPool[0]);
+            string legsKey = GearKey(legsPool[rng.Next(legsPool.Length)]);
+            string bootsKey = GearKey(bootsPool[rng.Next(bootsPool.Length)]);
+            Add(headKey, GearPrice(headKey, 8 * tier));
+            Add(legsKey, GearPrice(legsKey, 8 * tier));
+            Add(bootsKey, GearPrice(bootsKey, 6 * tier));
             return stock;
         }
     }
