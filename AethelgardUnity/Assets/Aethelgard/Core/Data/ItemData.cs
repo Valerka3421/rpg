@@ -19,7 +19,7 @@ using System;
     using Aethelgard.Audio;
     /// <summary>
     /// Item definitions and helpers — full parity with Python core/data/items.py.
-    /// Данные перенесены из data/items.json в ItemDefs.cs (128 предметов).
+    /// Данные перенесены из data/items.json в ItemDefs.cs (пул расширяется вручную).
     /// </summary>
     public static partial class ItemData
     {
@@ -36,6 +36,11 @@ using System;
             ["long_staff"] = Element.Lightning,
             ["orb_arcane"] = Element.Shadow,
             ["bone_sword"] = Element.Shadow,
+            ["assassin_dagger"] = Element.Shadow,
+            ["silver_knife"] = Element.Holy,
+            ["holy_mace"] = Element.Holy,
+            ["shadow_tome"] = Element.Shadow,
+            ["archmage_staff"] = Element.Lightning,
             // Броня
             ["dragon_armor"] = Element.Fire,
             ["lich_robe"] = Element.Shadow,

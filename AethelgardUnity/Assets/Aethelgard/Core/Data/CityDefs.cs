@@ -105,7 +105,13 @@
 
         public static readonly Dictionary<string, (string Key, int Price)[]> CityShopStock = new()
         {
-            ["blacksmith"] = new[] { ("iron_ingot", 12), ("steel_ingot", 22), ("mithril_ingot", 40), ("ore", 10), ("wood", 4), ("stone", 3) },
+            ["blacksmith"] = new[]
+            {
+                ("iron_ingot", 12), ("steel_ingot", 22), ("mithril_ingot", 40), ("ore", 10), ("wood", 4), ("stone", 3),
+                // Стартовое снаряжение: раньше кузнец торговал только сырьём.
+                ("dagger", 9), ("knife", 7), ("shortsword", 12), ("wooden_club", 6), ("wooden_shield", 10),
+                ("padded", 12), ("leather", 11), ("leather_cap", 10), ("cloth_pants", 8), ("leather_boots", 12),
+            },
             ["alchemist"] = new[] { ("potion_s", 8), ("potion_m", 16), ("potion_l", 30), ("mana_s", 10), ("mana_m", 22), ("magic_powder", 18) },
             ["innkeeper"] = new[] { ("fried_mushrooms", 6), ("berry_compote", 8), ("roast_venison", 12), ("roast_boar", 16), ("roast_bear", 22) },
             // Лавка Одо у рыночных прилавок: лесные запасы и припасы

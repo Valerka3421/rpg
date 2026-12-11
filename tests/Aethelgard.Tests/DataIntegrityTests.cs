@@ -41,6 +41,36 @@ public class DataIntegrityTests
     }
 
     [Fact]
+    public void EveryWeaponType_HasAtLeastThreeItems()
+    {
+        var counts = Items.Values
+            .Where(d => d.Kind == ItemData.ItemType.Weapon && !string.IsNullOrEmpty(d.WType))
+            .GroupBy(d => d.WType!)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        foreach (var cls in ClassDefs.All.Values)
+            foreach (var wt in cls.Weapons)
+                Assert.True(counts.GetValueOrDefault(wt) >= 3,
+                    $"категория оружия '{wt}' должна иметь минимум 3 предмета (сейчас {counts.GetValueOrDefault(wt)})");
+    }
+
+    [Theory]
+    [InlineData("armor")]
+    [InlineData("head")]
+    [InlineData("legs")]
+    [InlineData("boots")]
+    public void EveryArmorSlot_HasThreeItemsPerArmorClass(string slot)
+    {
+        var items = Items.Values.Where(d => d.Type == slot).ToList();
+        foreach (var armorClass in new[] { "light", "medium", "heavy", "robe" })
+        {
+            int count = items.Count(d => d.ArmorType == armorClass);
+            Assert.True(count >= 3,
+                $"слот '{slot}', класс брони '{armorClass}': {count} предмет(ов), нужно минимум 3");
+        }
+    }
+
+    [Fact]
     public void EveryClassStartWeapon_Exists()
     {
         foreach (var cls in ClassDefs.All.Values)

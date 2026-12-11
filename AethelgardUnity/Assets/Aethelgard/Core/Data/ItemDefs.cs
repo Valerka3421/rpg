@@ -22,7 +22,8 @@
     using Aethelgard.Net;
     using Aethelgard.Audio;
     /// <summary>
-    /// Таблица 128 предметов (перенесена из data/items.json в класс).
+    /// Таблица предметов (перенесена из data/items.json в класс; пул
+    /// снаряжения расширен до трёх вариантов на каждую категорию).
     /// Каждый def строится явно; Kind вычисляется из Type (ранее поле
     /// Kind не заполнялось вовсе — скрытая ошибка переноса).
     /// </summary>
@@ -215,6 +216,86 @@
             // Магический инженер: сильнейшие руны и свитки.
             Add(all, new ItemData.Def { Key = "rune_storm", Ch = "¤", Name = "Руна бури", Type = "rune", Category = "magic_engineering", Skill = "magic_engineering", Desc = "Эксклюзив инженера: 50 урона и замедление. Мана: 12.", Effect = "lightning", Tier = 3, Sell = 70, LevelReq = 12, SkillReq = 22, ManaCost = 12, Value = 50, Color = new Color(180,220,255), Recipe = new Dictionary<string, int> { ["mana_crystal_large"] = 1, ["golem_core"] = 2, ["magic_powder"] = 4 }, CraftClasses = new[] { "magic_engineer" } });
             Add(all, new ItemData.Def { Key = "scroll_apocalypse", Ch = "&", Name = "Свиток апокалипсиса", Type = "scroll", Category = "magic_engineering", Skill = "magic_engineering", Desc = "Эксклюзив инженера: огонь 70 урона по области 3×3. Мана: 15.", Effect = "fireball", Tier = 3, Sell = 90, LevelReq = 12, SkillReq = 24, ManaCost = 15, Value = 70, Color = new Color(255,70,40), Recipe = new Dictionary<string, int> { ["demon_scale"] = 3, ["dragon_scale"] = 1, ["magic_powder"] = 5 }, CraftClasses = new[] { "magic_engineer" } });
+            // ── Расширение пула снаряжения ──
+            // У каждого типа оружия теперь минимум три предмета (базовый,
+            // средний и высокий тир), у каждого слота брони — по три варианта
+            // на класс брони (light/medium/heavy/robe). Статы вписаны в общую
+            // кривую (ATK 1–8, DEF 1–4), без новых «имбовых» скачков: это
+            // вариативность, а не усиление. Доступны через сундуки, лавки
+            // подземелий и городского кузнеца.
+            // Кинжалы
+            Add(all, new ItemData.Def { Key = "dirk", Ch = "/", Name = "Кортик", Type = "weapon", Desc = "+2 ATK, +3% крит.", WType = "dagger", Tier = 2, Sell = 13, LevelReq = 3, SkillReq = 1, Value = 2, CritBonus = 0.03, Color = new Color(185,200,225) });
+            Add(all, new ItemData.Def { Key = "assassin_dagger", Ch = "/", Name = "Кинжал убийцы", Type = "weapon", Desc = "+4 ATK, +5% крит.", WType = "dagger", Tier = 3, Sell = 34, LevelReq = 8, SkillReq = 1, Value = 4, CritBonus = 0.05, Color = new Color(170,120,190) });
+            // Ножи
+            Add(all, new ItemData.Def { Key = "hunter_knife", Ch = "/", Name = "Охотничий нож", Type = "weapon", Desc = "+2 ATK, +1% крит.", WType = "knife", Tier = 1, Sell = 8, LevelReq = 2, SkillReq = 1, Value = 2, CritBonus = 0.01, Color = new Color(180,185,200) });
+            Add(all, new ItemData.Def { Key = "silver_knife", Ch = "/", Name = "Серебряный нож", Type = "weapon", Desc = "+3 ATK, +3% крит.", WType = "knife", Tier = 2, Sell = 18, LevelReq = 5, SkillReq = 1, Value = 3, CritBonus = 0.03, Color = new Color(220,225,240) });
+            // Шпаги
+            Add(all, new ItemData.Def { Key = "estoc", Ch = "/", Name = "Эсток", Type = "weapon", Desc = "+3 ATK, +2% крит.", WType = "rapier", Tier = 2, Sell = 20, LevelReq = 6, SkillReq = 1, Value = 3, CritBonus = 0.02, Color = new Color(195,210,240) });
+            Add(all, new ItemData.Def { Key = "duelist_rapier", Ch = "/", Name = "Шпага дуэлянта", Type = "weapon", Desc = "+4 ATK, +4% крит, +3% укл.", WType = "rapier", Tier = 3, Sell = 32, LevelReq = 9, SkillReq = 1, Value = 4, CritBonus = 0.04, DodgeBonus = 0.03, Color = new Color(205,220,250) });
+            // Копья
+            Add(all, new ItemData.Def { Key = "pike", Ch = "/", Name = "Пика", Type = "weapon", Desc = "+4 ATK, −1% укл.", WType = "spear", Tier = 2, Sell = 22, LevelReq = 6, SkillReq = 1, Value = 4, DodgeBonus = -0.01, Color = new Color(175,155,115) });
+            Add(all, new ItemData.Def { Key = "war_spear", Ch = "/", Name = "Боевое копьё", Type = "weapon", Desc = "+5 ATK, +1% крит.", WType = "spear", Tier = 3, Sell = 30, LevelReq = 9, SkillReq = 1, Value = 5, CritBonus = 0.01, Color = new Color(190,170,125) });
+            // Арбалеты
+            Add(all, new ItemData.Def { Key = "hand_crossbow", Ch = ")", Name = "Ручной арбалет", Type = "weapon", Desc = "+2 ATK, +2% крит.", WType = "crossbow", Tier = 2, Sell = 17, LevelReq = 4, SkillReq = 1, Value = 2, CritBonus = 0.02, Color = new Color(170,135,95) });
+            Add(all, new ItemData.Def { Key = "heavy_crossbow", Ch = ")", Name = "Тяжёлый арбалет", Type = "weapon", Desc = "+5 ATK, −3% укл.", WType = "crossbow", Tier = 3, Sell = 34, LevelReq = 9, SkillReq = 1, Value = 5, DodgeBonus = -0.03, Color = new Color(145,110,75) });
+            // Кулачное оружие
+            Add(all, new ItemData.Def { Key = "iron_knuckles", Ch = "/", Name = "Железные кастеты", Type = "weapon", Desc = "+3 ATK, +1% крит.", WType = "fist", Tier = 2, Sell = 15, LevelReq = 4, SkillReq = 1, Value = 3, CritBonus = 0.01, Color = new Color(180,185,195) });
+            Add(all, new ItemData.Def { Key = "spiked_gauntlets", Ch = "/", Name = "Шипастые рукавицы", Type = "weapon", Desc = "+5 ATK, +3% крит, −2% укл.", WType = "fist", Tier = 3, Sell = 28, LevelReq = 8, SkillReq = 1, Value = 5, CritBonus = 0.03, DodgeBonus = -0.02, Color = new Color(160,140,120) });
+            // Алебарды
+            Add(all, new ItemData.Def { Key = "glaive", Ch = "/", Name = "Глефа", Type = "weapon", Desc = "+4 ATK, −1% укл.", WType = "halberd", Tier = 2, Sell = 23, LevelReq = 6, SkillReq = 1, Value = 4, DodgeBonus = -0.01, Color = new Color(175,160,125) });
+            Add(all, new ItemData.Def { Key = "bardiche", Ch = "/", Name = "Бердыш", Type = "weapon", Desc = "+6 ATK, −3% укл.", WType = "halberd", Tier = 3, Sell = 33, LevelReq = 10, SkillReq = 1, Value = 6, DodgeBonus = -0.03, Color = new Color(165,150,120) });
+            // Катаны
+            Add(all, new ItemData.Def { Key = "wakizashi", Ch = "/", Name = "Вакидзаси", Type = "weapon", Desc = "+2 ATK, +4% крит.", WType = "katana", Tier = 2, Sell = 20, LevelReq = 5, SkillReq = 1, Value = 2, CritBonus = 0.04, Color = new Color(210,220,245) });
+            // Двуручные мечи
+            Add(all, new ItemData.Def { Key = "iron_greatsword", Ch = "/", Name = "Железный двуручник", Type = "weapon", Desc = "+3 ATK, −1% укл.", WType = "greatsword", Tier = 2, Sell = 18, LevelReq = 4, SkillReq = 1, Value = 3, DodgeBonus = -0.01, Color = new Color(190,200,215) });
+            Add(all, new ItemData.Def { Key = "zweihander", Ch = "/", Name = "Цвайхендер", Type = "weapon", Desc = "+6 ATK, −2% укл.", WType = "greatsword", Tier = 3, Sell = 30, LevelReq = 9, SkillReq = 1, Value = 6, DodgeBonus = -0.02, Color = new Color(200,215,240) });
+            // Булавы
+            Add(all, new ItemData.Def { Key = "iron_mace", Ch = "/", Name = "Железная булава", Type = "weapon", Desc = "+3 ATK, +1 DEF.", WType = "mace", Tier = 2, Sell = 19, LevelReq = 5, SkillReq = 1, Value = 3, DfBonus = 1, Color = new Color(185,180,170) });
+            Add(all, new ItemData.Def { Key = "holy_mace", Ch = "/", Name = "Святая булава", Type = "weapon", Desc = "+5 ATK, +2 DEF.", WType = "mace", Tier = 3, Sell = 36, LevelReq = 10, SkillReq = 1, Value = 5, DfBonus = 2, Color = new Color(240,225,150) });
+            // Щиты
+            Add(all, new ItemData.Def { Key = "iron_shield", Ch = "]", Name = "Железный щит", Type = "weapon", Desc = "+2 DEF, +1 ATK.", WType = "shield", Tier = 2, Sell = 18, LevelReq = 4, SkillReq = 1, DfBonus = 2, Value = 1, Color = new Color(180,185,195) });
+            Add(all, new ItemData.Def { Key = "tower_shield", Ch = "]", Name = "Башенный щит", Type = "weapon", Desc = "+4 DEF, +1 ATK, −3% укл.", WType = "shield", Tier = 3, Sell = 32, LevelReq = 8, SkillReq = 1, DfBonus = 4, Value = 1, DodgeBonus = -0.03, Color = new Color(165,170,185) });
+            // Луки
+            Add(all, new ItemData.Def { Key = "shortbow", Ch = ")", Name = "Короткий лук", Type = "weapon", Desc = "+2 ATK, +2% крит.", WType = "bow", Tier = 1, Sell = 14, LevelReq = 3, SkillReq = 1, Value = 2, CritBonus = 0.02, Color = new Color(185,150,100) });
+            Add(all, new ItemData.Def { Key = "longbow", Ch = ")", Name = "Длинный лук", Type = "weapon", Desc = "+5 ATK, +2% крит.", WType = "bow", Tier = 3, Sell = 32, LevelReq = 8, SkillReq = 1, Value = 5, CritBonus = 0.02, Color = new Color(160,120,75) });
+            // Посохи
+            Add(all, new ItemData.Def { Key = "oak_staff", Ch = "|", Name = "Дубовый посох", Type = "weapon", Desc = "+1 ATK, +2 маны.", WType = "staff", Tier = 1, Sell = 8, LevelReq = 1, SkillReq = 1, Value = 1, ManaBonus = 2, Color = new Color(155,130,90) });
+            Add(all, new ItemData.Def { Key = "archmage_staff", Ch = "|", Name = "Посох архимага", Type = "weapon", Desc = "+5 ATK, +5% крит, +8 маны.", WType = "staff", Tier = 3, Sell = 44, LevelReq = 10, SkillReq = 1, Value = 5, CritBonus = 0.05, ManaBonus = 8, Color = new Color(145,120,230) });
+            // Книги-оружие
+            Add(all, new ItemData.Def { Key = "apprentice_tome", Ch = "o", Name = "Книга ученика", Type = "weapon", Desc = "+2 ATK, +3 маны.", WType = "book", Tier = 1, Sell = 12, LevelReq = 2, SkillReq = 1, Value = 2, ManaBonus = 3, Color = new Color(150,170,230) });
+            Add(all, new ItemData.Def { Key = "shadow_tome", Ch = "o", Name = "Книга теней", Type = "weapon", Desc = "+5 ATK, +4% крит, +5 маны.", WType = "book", Tier = 3, Sell = 40, LevelReq = 9, SkillReq = 1, Value = 5, CritBonus = 0.04, ManaBonus = 5, Color = new Color(160,120,210) });
+            // ── Броня: тело ──
+            Add(all, new ItemData.Def { Key = "studded_armor", Ch = "[", Name = "Клёпаная куртка", Type = "armor", Desc = "+2 DEF, +2% укл.", ArmorType = "light", Tier = 2, Sell = 14, LevelReq = 3, SkillReq = 1, Value = 2, DodgeBonus = 0.02, Color = new Color(175,150,110) });
+            Add(all, new ItemData.Def { Key = "bronze_cuirass", Ch = "[", Name = "Бронзовая кираса", Type = "armor", Desc = "+2 DEF, +2 HP.", ArmorType = "medium", Tier = 2, Sell = 15, LevelReq = 3, SkillReq = 1, Value = 2, HpBonus = 2, Color = new Color(190,160,110) });
+            Add(all, new ItemData.Def { Key = "silk_robe", Ch = "[", Name = "Шёлковая мантия", Type = "armor", Desc = "+2 DEF, +4 маны.", ArmorType = "robe", Tier = 2, Sell = 16, LevelReq = 4, SkillReq = 1, Value = 2, ManaBonus = 4, Color = new Color(150,170,230) });
+            Add(all, new ItemData.Def { Key = "knight_plate", Ch = "[", Name = "Рыцарские латы", Type = "armor", Desc = "+4 DEF, +3 HP.", ArmorType = "heavy", Tier = 3, Sell = 34, LevelReq = 9, SkillReq = 1, Value = 4, HpBonus = 3, Color = new Color(205,210,230) });
+            // ── Броня: шлемы ──
+            Add(all, new ItemData.Def { Key = "wool_hood", Ch = "^", Name = "Шерстяной капюшон", Type = "head", Desc = "+1 DEF, +2% укл.", ArmorType = "light", Tier = 1, Sell = 6, LevelReq = 1, SkillReq = 1, Value = 1, DodgeBonus = 0.02, Color = new Color(170,155,130) });
+            Add(all, new ItemData.Def { Key = "hide_cap", Ch = "^", Name = "Меховой шлем", Type = "head", Desc = "+1 DEF, +2 HP, +1% укл.", ArmorType = "light", Tier = 1, Sell = 9, LevelReq = 3, SkillReq = 1, Value = 1, HpBonus = 2, DodgeBonus = 0.01, Color = new Color(160,125,90) });
+            Add(all, new ItemData.Def { Key = "bronze_helm", Ch = "^", Name = "Бронзовый шлем", Type = "head", Desc = "+2 DEF, +1 HP.", ArmorType = "medium", Tier = 2, Sell = 13, LevelReq = 3, SkillReq = 1, Value = 2, HpBonus = 1, Color = new Color(190,160,110) });
+            Add(all, new ItemData.Def { Key = "scale_helm", Ch = "^", Name = "Чешуйчатый шлем", Type = "head", Desc = "+2 DEF, +3 HP.", ArmorType = "medium", Tier = 2, Sell = 17, LevelReq = 5, SkillReq = 1, Value = 2, HpBonus = 3, Color = new Color(165,155,135) });
+            Add(all, new ItemData.Def { Key = "knight_helm", Ch = "^", Name = "Рыцарский шлем", Type = "head", Desc = "+3 DEF, +4 HP.", ArmorType = "heavy", Tier = 3, Sell = 26, LevelReq = 9, SkillReq = 1, Value = 3, HpBonus = 4, Color = new Color(210,215,235) });
+            Add(all, new ItemData.Def { Key = "silk_hood", Ch = "^", Name = "Шёлковый капюшон", Type = "head", Desc = "+1 DEF, +4 маны.", ArmorType = "robe", Tier = 2, Sell = 12, LevelReq = 3, SkillReq = 1, Value = 1, ManaBonus = 4, Color = new Color(155,170,235) });
+            Add(all, new ItemData.Def { Key = "archmage_hood", Ch = "^", Name = "Капюшон архимага", Type = "head", Desc = "+2 DEF, +8 маны.", ArmorType = "robe", Tier = 3, Sell = 30, LevelReq = 10, SkillReq = 1, Value = 2, ManaBonus = 8, Color = new Color(145,125,225) });
+            // ── Броня: поножи ──
+            Add(all, new ItemData.Def { Key = "hide_leggings", Ch = "n", Name = "Меховые штаны", Type = "legs", Desc = "+1 DEF, +1 HP.", ArmorType = "light", Tier = 1, Sell = 6, LevelReq = 2, SkillReq = 1, Value = 1, HpBonus = 1, Color = new Color(165,130,95) });
+            Add(all, new ItemData.Def { Key = "studded_leggings", Ch = "n", Name = "Клёпаные поножи", Type = "legs", Desc = "+2 DEF, +2% укл.", ArmorType = "light", Tier = 2, Sell = 14, LevelReq = 4, SkillReq = 1, Value = 2, DodgeBonus = 0.02, Color = new Color(175,150,110) });
+            Add(all, new ItemData.Def { Key = "scale_legs", Ch = "n", Name = "Чешуйчатые поножи", Type = "legs", Desc = "+2 DEF, +2 HP.", ArmorType = "medium", Tier = 2, Sell = 15, LevelReq = 5, SkillReq = 1, Value = 2, HpBonus = 2, Color = new Color(165,155,135) });
+            Add(all, new ItemData.Def { Key = "bronze_greaves", Ch = "n", Name = "Бронзовые поножи", Type = "legs", Desc = "+3 DEF.", ArmorType = "medium", Tier = 2, Sell = 20, LevelReq = 7, SkillReq = 1, Value = 3, Color = new Color(190,160,110) });
+            Add(all, new ItemData.Def { Key = "knight_greaves", Ch = "n", Name = "Рыцарские поножи", Type = "legs", Desc = "+3 DEF, +3 HP.", ArmorType = "heavy", Tier = 3, Sell = 26, LevelReq = 9, SkillReq = 1, Value = 3, HpBonus = 3, Color = new Color(205,210,230) });
+            Add(all, new ItemData.Def { Key = "dragon_greaves", Ch = "n", Name = "Поножи дракона", Type = "legs", Desc = "+4 DEF, +4 HP.", ArmorType = "heavy", Tier = 3, Sell = 36, LevelReq = 13, SkillReq = 1, Value = 4, HpBonus = 4, Color = new Color(240,140,60) });
+            Add(all, new ItemData.Def { Key = "silk_legs", Ch = "n", Name = "Шёлковые поножи", Type = "legs", Desc = "+1 DEF, +3 маны.", ArmorType = "robe", Tier = 2, Sell = 11, LevelReq = 3, SkillReq = 1, Value = 1, ManaBonus = 3, Color = new Color(150,170,230) });
+            Add(all, new ItemData.Def { Key = "archmage_legs", Ch = "n", Name = "Поножи архимага", Type = "legs", Desc = "+2 DEF, +6 маны.", ArmorType = "robe", Tier = 3, Sell = 28, LevelReq = 10, SkillReq = 1, Value = 2, ManaBonus = 6, Color = new Color(145,125,225) });
+            // ── Броня: сапоги ──
+            Add(all, new ItemData.Def { Key = "hide_boots", Ch = "|", Name = "Меховые сапоги", Type = "boots", Desc = "+1 DEF, +2% укл.", ArmorType = "light", Tier = 1, Sell = 7, LevelReq = 2, SkillReq = 1, Value = 1, DodgeBonus = 0.02, Color = new Color(165,130,95) });
+            Add(all, new ItemData.Def { Key = "scout_boots", Ch = "|", Name = "Сапоги разведчика", Type = "boots", Desc = "+1 DEF, +4% укл.", ArmorType = "light", Tier = 2, Sell = 14, LevelReq = 4, SkillReq = 1, Value = 1, DodgeBonus = 0.04, Color = new Color(155,140,105) });
+            Add(all, new ItemData.Def { Key = "bronze_boots", Ch = "|", Name = "Бронзовые сапоги", Type = "boots", Desc = "+2 DEF, +1 HP.", ArmorType = "medium", Tier = 2, Sell = 13, LevelReq = 4, SkillReq = 1, Value = 2, HpBonus = 1, Color = new Color(190,160,110) });
+            Add(all, new ItemData.Def { Key = "scale_boots", Ch = "|", Name = "Чешуйчатые сапоги", Type = "boots", Desc = "+2 DEF, +2% укл.", ArmorType = "medium", Tier = 2, Sell = 16, LevelReq = 6, SkillReq = 1, Value = 2, DodgeBonus = 0.02, Color = new Color(165,155,135) });
+            Add(all, new ItemData.Def { Key = "knight_boots", Ch = "|", Name = "Рыцарские сапоги", Type = "boots", Desc = "+3 DEF, +2 HP.", ArmorType = "heavy", Tier = 3, Sell = 26, LevelReq = 9, SkillReq = 1, Value = 3, HpBonus = 2, Color = new Color(205,210,230) });
+            Add(all, new ItemData.Def { Key = "dragon_boots", Ch = "|", Name = "Сапоги дракона", Type = "boots", Desc = "+4 DEF.", ArmorType = "heavy", Tier = 3, Sell = 34, LevelReq = 13, SkillReq = 1, Value = 4, Color = new Color(240,140,60) });
+            Add(all, new ItemData.Def { Key = "silk_shoes", Ch = "|", Name = "Шёлковые туфли", Type = "boots", Desc = "+1 DEF, +2 маны, +2% укл.", ArmorType = "robe", Tier = 1, Sell = 8, LevelReq = 2, SkillReq = 1, Value = 1, ManaBonus = 2, DodgeBonus = 0.02, Color = new Color(155,170,235) });
+            Add(all, new ItemData.Def { Key = "mage_boots", Ch = "|", Name = "Сапоги мага", Type = "boots", Desc = "+2 DEF, +4 маны.", ArmorType = "robe", Tier = 2, Sell = 16, LevelReq = 5, SkillReq = 1, Value = 2, ManaBonus = 4, Color = new Color(150,170,235) });
+            Add(all, new ItemData.Def { Key = "archmage_boots", Ch = "|", Name = "Сапоги архимага", Type = "boots", Desc = "+2 DEF, +6 маны, +2% укл.", ArmorType = "robe", Tier = 3, Sell = 28, LevelReq = 10, SkillReq = 1, Value = 2, ManaBonus = 6, DodgeBonus = 0.02, Color = new Color(145,125,225) });
             return all;
         }
     

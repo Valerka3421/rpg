@@ -117,16 +117,23 @@ using System;
     
             int tier = Math.Min(3, Math.Max(1, (depth + 2) / 3));
             string potionKey = tier == 1 ? "potion_s" : tier == 2 ? "potion_m" : "potion_l";
-            string[] weaponPool = tier == 1 ? new[] { "dagger", "shortsword" }
-                : tier == 2 ? new[] { "sword", "axe" } : new[] { "greatsword", "warhammer" };
+            // Пул снаряжения расширен: каждый тир торгует несколькими
+            // вариантами оружия и брони, а не парой фиксированных ключей.
+            string[] weaponPool = tier == 1 ? new[] { "dagger", "knife", "shortsword", "wooden_club", "wooden_shield", "hunter_knife" }
+                : tier == 2 ? new[] { "sword", "axe", "spear", "rapier", "crossbow", "hand_crossbow", "iron_mace", "iron_shield", "estoc", "wakizashi", "iron_greatsword", "hunting_bow", "long_staff", "apprentice_tome", "dirk", "iron_knuckles", "shortbow" }
+                : new[] { "greatsword", "warhammer", "halberd", "katana", "zweihander", "bardiche", "heavy_crossbow", "tower_shield", "longbow", "archmage_staff", "shadow_tome", "holy_mace", "duelist_rapier", "war_spear", "spiked_gauntlets", "assassin_dagger", "silver_knife", "pike", "glaive" };
             string[] armorPool = tier == 1 ? new[] { "padded", "leather" }
-                : tier == 2 ? new[] { "chain", "scale" } : new[] { "plate", "mithril" };
-            string[] headPool = tier == 1 ? new[] { "leather_cap" }
-                : tier == 2 ? new[] { "leather_cap", "iron_helm" } : new[] { "iron_helm", "steel_helm", "crown" };
-            string[] legsPool = tier == 1 ? new[] { "cloth_pants" }
-                : tier == 2 ? new[] { "leather_legs", "chain_legs", "plate_greaves" } : new[] { "plate_greaves", "plate_legs" };
-            string[] bootsPool = tier == 1 ? new[] { "leather_boots" }
-                : tier == 2 ? new[] { "leather_boots", "chain_boots" } : new[] { "chain_boots", "plate_boots" };
+                : tier == 2 ? new[] { "chain", "scale", "bronze_cuirass", "studded_armor", "silk_robe", "wolf_armor" }
+                : new[] { "plate", "mithril", "knight_plate", "dragon_armor", "arcane_robe", "lich_robe" };
+            string[] headPool = tier == 1 ? new[] { "leather_cap", "wool_hood" }
+                : tier == 2 ? new[] { "leather_cap", "iron_helm", "bronze_helm", "scale_helm", "silk_hood", "wolf_hood", "hide_cap" }
+                : new[] { "iron_helm", "steel_helm", "crown", "knight_helm", "archmage_hood", "dragon_helm" };
+            string[] legsPool = tier == 1 ? new[] { "cloth_pants", "leather_legs", "hide_leggings" }
+                : tier == 2 ? new[] { "leather_legs", "chain_legs", "plate_greaves", "studded_leggings", "scale_legs", "bronze_greaves", "silk_legs" }
+                : new[] { "plate_greaves", "plate_legs", "knight_greaves", "dragon_greaves", "archmage_legs" };
+            string[] bootsPool = tier == 1 ? new[] { "leather_boots", "hide_boots", "silk_shoes" }
+                : tier == 2 ? new[] { "leather_boots", "chain_boots", "bronze_boots", "scale_boots", "scout_boots", "mage_boots" }
+                : new[] { "chain_boots", "plate_boots", "knight_boots", "dragon_boots", "archmage_boots" };
     
             if (rng.NextDouble() < 0.45) Add(headPool[rng.Next(headPool.Length)], 10 * tier);
             if (rng.NextDouble() < 0.45) Add(legsPool[rng.Next(legsPool.Length)], 8 * tier);
