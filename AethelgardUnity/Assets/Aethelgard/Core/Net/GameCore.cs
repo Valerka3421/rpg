@@ -2124,6 +2124,7 @@ namespace Aethelgard.Net
                 player.ClassKey = s.TryGetValue("class_key", out var ck) ? ck?.ToString() ?? player.ClassKey : player.ClassKey;
                 player.ClassName = s.TryGetValue("class_name", out var cn) ? cn?.ToString() ?? player.ClassName : player.ClassName;
                 player.ClassTier = s.TryGetValue("class_tier", out var ct) ? int.Parse(ct?.ToString() ?? "1") : player.ClassTier;
+                player.ClassPath = ClassData.DefaultClassPath(player.ClassKey);
                 player.Level = s.TryGetValue("level", out var lv) ? int.Parse(lv?.ToString() ?? "1") : player.Level;
                 player.Xp = s.TryGetValue("xp", out var xp) ? int.Parse(xp?.ToString() ?? "0") : player.Xp;
                 player.Gold = s.TryGetValue("gold", out var gd) ? int.Parse(gd?.ToString() ?? "0") : player.Gold;

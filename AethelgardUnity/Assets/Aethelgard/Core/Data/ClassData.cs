@@ -142,13 +142,44 @@ namespace Aethelgard.Data
         /// Доступные повышения класса. В оригинале вызывалось GameController'ом,
         /// но метод не существовал. Первое повышение — на 5 уровне, второе — на 15.
         /// </summary>
+        /// <summary>Путь классов к данному: архетип (Т1) → класс Т2 → сам класс.
+        /// Для Т3, полученного напрямую (тесты, старый сейв без пути), родителем
+        /// берётся первый Т2, у которого он числится в наследниках.</summary>
+        public static List<string> DefaultClassPath(string classKey)
+        {
+            var def = Get(classKey);
+            var path = new List<string>();
+            if (def == null)
+            {
+                path.Add(classKey);
+                return path;
+            }
+            var root = Get(def.Tier > 1 ? def.Base : def.Key) ?? def;
+            if (root.Key != def.Key)
+            {
+                path.Add(root.Key);
+                if (def.Tier >= 3)
+                {
+                    var mid = root.Next.Select(k => Get(k)).FirstOrDefault(c =>
+                        c != null && Array.IndexOf(c.Next, def.Key) >= 0);
+                    if (mid != null && mid.Key != def.Key) path.Add(mid.Key);
+                }
+            }
+            path.Add(def.Key);
+            return path;
+        }
+
         public static string[] AvailablePromotions(Player player)
         {
             var def = Data(player.ClassKey);
             if (def.Next.Length == 0) return Array.Empty<string>();
             int idx = Math.Min(player.ClassChanges, ClassChangeLevels.Length - 1);
             if (player.Level < ClassChangeLevels[idx]) return Array.Empty<string>();
-            return def.Next;
+            // «Один класс на тир»: повышение — только на тир выше; аналоги уже
+            // выбранного класса Т2/Т3 не предлагаются никогда
+            return def.Next.Where(k =>
+                Get(k) is { } next && next.Tier == def.Tier + 1 &&
+                !player.ClassPath.Contains(k)).ToArray();
         }
     
         /// <summary>Повысить класс игрока до newClassKey (если доступно).
@@ -176,12 +207,15 @@ namespace Aethelgard.Data
     
             // release_class_nodes: узлы прежней ветки снимаются, очки возвращаются
             int refunded = ReleaseClassNodes(player, newClassKey);
-    
+
+            // путь классов: навыки предшественников остаются, аналоги тира закрываются
+            player.ClassPath = DefaultClassPath(player.ClassKey);
             player.ClassKey = def.Key;
             player.ClassName = def.Name;
             player.ClassTier = def.Tier;
             player.ClassBase = string.IsNullOrEmpty(def.Base) ? def.Key : def.Base;
             player.ClassChanges = Math.Max(0, def.Tier - 1);
+            player.ClassPath.Add(def.Key);
             player.SkillPoints += 2 + refunded;   // +2 за повышение + рефанд
             player.Recalc();
             return true;

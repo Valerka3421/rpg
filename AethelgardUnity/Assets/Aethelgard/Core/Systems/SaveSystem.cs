@@ -95,6 +95,7 @@ namespace Aethelgard.Systems
             public int ClassTier { get; set; } = 1;
             public string ClassBase { get; set; } = "warrior";
             public int ClassChanges { get; set; }
+            public List<string> ClassPath { get; set; } = new();
             public string? Weapon { get; set; }
             public string? Armor { get; set; }
             public string? Head { get; set; }
@@ -588,6 +589,9 @@ namespace Aethelgard.Systems
                 p.ClassTier = pd.ClassTier;
                 p.ClassBase = string.IsNullOrEmpty(pd.ClassBase) ? pd.ClassKey : pd.ClassBase;
                 p.ClassChanges = pd.ClassChanges;
+                // старый сейв без пути: восстанавливаем из класса
+                p.ClassPath = pd.ClassPath.Count > 0
+                    ? new List<string>(pd.ClassPath) : ClassData.DefaultClassPath(p.ClassKey);
                 p.Weapon = pd.Weapon; p.Armor = pd.Armor;
                 p.Head = pd.Head ?? pd.Helmet; p.Legs = pd.Legs ?? pd.Leggings;
                 p.Boots = pd.Boots;
@@ -912,6 +916,7 @@ namespace Aethelgard.Systems
                 ClassKey = p.ClassKey, ClassName = p.ClassName,
                 ClassTier = p.ClassTier, ClassBase = p.ClassBase,
                 ClassChanges = p.ClassChanges,
+                ClassPath = new List<string>(p.ClassPath),
                 Weapon = p.Weapon, Armor = p.Armor,
                 Head = p.Head, Legs = p.Legs, Boots = p.Boots,
                 Inventory = new Dictionary<string, int>(p.Inventory),

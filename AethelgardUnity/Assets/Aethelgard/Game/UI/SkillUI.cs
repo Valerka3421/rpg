@@ -700,6 +700,17 @@ using Aethelgard.Render;
             btn.onClick.AddListener(() => { if (!JustDragged) _selNodeKey = captured; });
         }
 
+        /// <summary>Один класс на тир: тир уже пройден (или его класс выбран
+        /// другим путём) — аналоги этого тира закрыты навсегда.</summary>
+        private static bool RuledOut(Player p, ClassData.Def def, bool current, bool passed, bool isOpen)
+        {
+            if (current || passed || isOpen || def.Tier <= 1) return false;
+            int curTier = ClassData.Get(p.ClassKey)?.Tier ?? 1;
+            if (def.Tier <= curTier) return true;
+            var up = FromClass(Ladder(p), def);
+            return up != null && !OnPath(p, up.Key);
+        }
+
         /// <summary>Клик сразу после перетаскивания карты не выбирает узел.</summary>
         private bool JustDragged => _vp != null && Time.frameCount - _vp.DragEndFrame <= 1;
 
@@ -770,6 +781,7 @@ using Aethelgard.Render;
                 : current ? "Т" + def.Tier + " · ваш класс"
                 : passed ? "Т" + def.Tier + " · пройден"
                 : isOpen ? "Т" + def.Tier + " · доступен переход"
+                : RuledOut(p, def, current, passed, isOpen) ? "Т" + def.Tier + " · выбор сделан"
                 : "Т" + def.Tier + " · переход с ур. " + tierLevel;
             var name = UiKit.Label(holder.transform, -100, d + pad * 2 - 8, d + 200, 22, def.Name,
                 _t.SmallSize, current || passed ? _t.Text : isOpen ? _t.TextDim : _t.TextMuted, _t,
@@ -1051,8 +1063,10 @@ using Aethelgard.Render;
                 Math.Min(p.ClassChanges, ClassData.ClassChangeLevels.Length - 1)];
             UiKit.Label(ct, 20, 312, pw - 40, 44,
                 current ? "Это ваш текущий класс."
-                : isOpen ? "Переход доступен."
-                : $"Переход открывается на уровне {tierLevel} из предыдущего класса ветки.",
+                : isOpen ? "Переход доступен. Навыки предыдущих классов сохраняются."
+                : RuledOut(p, def, current, false, isOpen)
+                    ? "Этот тир уже занят другим классом: одновременно можно иметь только один класс тира."
+                    : $"Переход открывается на уровне {tierLevel} из предыдущего класса ветки.",
                 _t.SmallSize, _t.TextDim, _t, TextAnchor.UpperLeft, "NodeCost");
 
             if (current)

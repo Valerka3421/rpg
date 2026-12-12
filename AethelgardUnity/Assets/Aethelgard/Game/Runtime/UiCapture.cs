@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -287,6 +288,61 @@ namespace Aethelgard.Runtime
                 }
                 game.ScreenMode = Screens.Game;
             }
+
+            // ── Правила классов на временной ветке (у Т1, обоих Т2 и Т3 —
+            //    по активному навыку): Т3 владеет навыками предшественников;
+            //    второй класс того же тира получить нельзя ──
+            {
+                ClassData.Def Make(string key, int tier, string[] next, string skill) =>
+                    new ClassData.Def
+                    {
+                        Key = key, Name = key, Desc = "", Base = "zroot", Tier = tier, Next = next,
+                        ActiveSkills = new List<ClassData.ActiveSkill>
+                        {
+                            new ClassData.ActiveSkill { Key = skill, Name = skill, Kind = "buff", Mana = 5, Cooldown = 3 },
+                        },
+                    };
+                ClassData.All["zroot"] = Make("zroot", 1, new[] { "za", "zb" }, "sk1");
+                ClassData.All["za"] = Make("za", 2, new[] { "za1", "za2" }, "sk2a");
+                ClassData.All["zb"] = Make("zb", 2, new[] { "zb1" }, "sk2b");
+                ClassData.All["za1"] = Make("za1", 3, System.Array.Empty<string>(), "sk3");
+                try
+                {
+                    var q = new Player("zroot") { Level = 100 };
+                    bool toT2 = ClassData.Promote(q, "za");
+                    string atT2 = string.Join(",", q.ActiveSkills().Select(x => x.Key));
+                    bool secondT2 = ClassData.Promote(q, "zb");
+                    bool toT3 = ClassData.Promote(q, "za1");
+                    Debug.Log($"[CLASSPATH] T1->T2={toT2} skills@T2={atT2} secondT2={secondT2} T2->T3={toT3} " +
+                              $"skills@T3={string.Join(",", q.ActiveSkills().Select(x => x.Key))} " +
+                              $"path={string.Join(">", q.ClassPath)} altT3={ClassData.Promote(q, "za2")} " +
+                              $"anyT2={ClassData.Promote(q, "zb")} more={ClassData.AvailablePromotions(q).Length}");
+                }
+                finally
+                {
+                    foreach (var k in new[] { "zroot", "za", "zb", "za1" }) ClassData.All.Remove(k);
+                }
+            }
+
+            // закрытые аналоги: после Паладина (Т3) соседние Т2/Т3 — «выбор сделан»
+            game.ScreenMode = Screens.Skills;
+            ui.Show(Screens.Skills);
+            yield return new WaitForSeconds(0.5f);
+            var ruled = GameObject.Find("Class_mercenary/Shape");
+            if (ruled != null)
+            {
+                var es3 = EventSystem.current;
+                var rrt = (RectTransform)ruled.transform;
+                var click3 = new PointerEventData(es3)
+                {
+                    position = RectTransformUtility.WorldToScreenPoint(null, rrt.TransformPoint(rrt.rect.center)),
+                    button = PointerEventData.InputButton.Left,
+                };
+                ExecuteEvents.ExecuteHierarchy(ruled, click3, ExecuteEvents.pointerClickHandler);
+                yield return new WaitForSeconds(0.4f);
+                yield return Shot("cap-skills_ruledout");
+            }
+            game.ScreenMode = Screens.Game;
 
             yield return null;
             Application.Quit();

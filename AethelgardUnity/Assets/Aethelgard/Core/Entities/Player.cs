@@ -29,6 +29,10 @@ namespace Aethelgard.Entities
         public int ClassTier = 1;
         public string ClassBase = "default";
         public int ClassChanges;
+        /// <summary>Пройденный путь классов Т1 → Т2 → Т3 (ключи). По нему
+        /// персонаж Т3 сохраняет активные навыки классов-предшественников:
+        /// Base у эволюций ведёт к архетипу, а не к предыдущему классу.</summary>
+        public List<string> ClassPath = new();
         public int Level = 1;
         public int Xp = 0;
         public int XpNext = Config.XpToNext(1);
@@ -127,6 +131,7 @@ namespace Aethelgard.Entities
             ClassTier = cls.Tier;
             ClassBase = string.IsNullOrEmpty(cls.Base) ? classKey : cls.Base;
             ClassChanges = Math.Max(0, ClassTier - 1);
+            ClassPath = ClassData.DefaultClassPath(classKey);
             Str = stats.GetValueOrDefault("str", 5);
             Agi = stats.GetValueOrDefault("agi", 5);
             Vit = stats.GetValueOrDefault("vit", 5);
@@ -398,15 +403,14 @@ namespace Aethelgard.Entities
         {
             var result = new List<ClassData.ActiveSkill>();
             var seen = new HashSet<string>();
-            var visited = new HashSet<string>();
-            string? cur = ClassKey;
-            while (!string.IsNullOrEmpty(cur) && visited.Add(cur))
+            // Идём от текущего класса к базовому по пройденному пути: Т3
+            // сохраняет навыки и своего Т2, и Т1.
+            var path = ClassPath.Count > 0 ? ClassPath : ClassData.DefaultClassPath(ClassKey);
+            for (int i = path.Count - 1; i >= 0; i--)
             {
-                var def = ClassData.Data(cur);
+                var def = ClassData.Data(path[i]);
                 foreach (var sk in def.ActiveSkills)
                     if (seen.Add(sk.Key)) result.Add(sk);
-                if (string.IsNullOrEmpty(def.Base) || def.Base == cur) break;
-                cur = def.Base;
             }
             return result;
         }
