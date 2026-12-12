@@ -34,6 +34,8 @@ namespace Aethelgard.Data
             public int Mana;
             public double Cooldown;
             public int Damage;
+            /// <summary>Статус, который накладывает навык вида «buff».</summary>
+            public string? Status;
             public string? Desc;
         }
     
@@ -67,7 +69,17 @@ namespace Aethelgard.Data
             public int DfStatBonus => Bonus.GetValueOrDefault("df_stat");
         }
     
-        public static readonly int[] ClassChangeLevels = { 5, 15 };
+        /// <summary>
+        /// Уровни повышения класса по индексу ClassChanges (Tier − 1).
+        /// Сейчас работают первые две ступени: 5 → тир 2, 15 → тир 3.
+        /// 30 и 45 — ЗАРЕЗЕРВИРОВАННЫЕ вехи под будущие тиры 4/5 в
+        /// песочнице: пока у классов тира 3 пустой Next, они не срабатывают
+        /// (AvailablePromotions вернёт пусто), но когда появятся ветки,
+        /// их достаточно дописать в Next — лестница уже рассчитана.
+        /// Глубины дают уровень ≈ глубине (см. Config.XpDepthGrowthPerFloor),
+        /// поэтому вехи 30/45 совпадают с этажами 30/45.
+        /// </summary>
+        public static readonly int[] ClassChangeLevels = { 5, 15, 30, 45 };
     
         public static Def? Get(string? key) =>
             string.IsNullOrEmpty(key) ? null : All.GetValueOrDefault(key);

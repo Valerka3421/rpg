@@ -405,13 +405,42 @@ namespace Aethelgard.Net
                 var skill = SkillSystem.Get(player, msg.SkillIdx.Value);
                 if (skill != null && SkillSystem.Validate(player, skill) == null)
                 {
-                    if (SkillSystem.IsHeal(skill))
+                    if (skill.Kind == "heal_ally")
+                    {
+                        // Клирик: лечит самого раненого спутника, иначе — себя.
+                        var ally = CurrentMap.Companions
+                            .Where(c => c != null && c.Alive && c.Hp < c.MaxHp)
+                            .OrderBy(c => c.Hp)
+                            .FirstOrDefault();
+                        var healTarget = ally ?? player;
+                        if (healTarget.Hp < healTarget.MaxHp)
+                        {
+                            int healed = SkillSystem.HealEntity(healTarget, skill);
+                            SkillSystem.Pay(player, skill);
+                            AddEvent(ally != null
+                                ? $"Игрок {pid}: {skill.Name} (+{healed} HP — {ally.Name})"
+                                : $"Игрок {pid}: {skill.Name} (+{healed} HP)");
+                        }
+                    }
+                    else if (SkillSystem.IsHeal(skill))
                     {
                         if (player.Hp < player.MaxHp)
                         {
                             int healed = SkillSystem.Heal(player, skill);
                             SkillSystem.Pay(player, skill);
                             AddEvent($"Игрок {pid}: {skill.Name} (+{healed} HP)");
+                        }
+                    }
+                    else if (skill.Kind == "buff")
+                    {
+                        // Бафы (паладин/клирик) накладывают статус на себя;
+                        // урона по цели у них нет.
+                        if (!string.IsNullOrEmpty(skill.Status))
+                        {
+                            SkillSystem.ApplyBuff(player, skill);
+                            player.Recalc(); // статус меняет ATK/DEF
+                            SkillSystem.Pay(player, skill);
+                            AddEvent($"Игрок {pid}: {skill.Name} ({skill.Status})");
                         }
                     }
                     else
@@ -832,6 +861,8 @@ namespace Aethelgard.Net
         {
             CombatSystem.AwardKill(killer, CurrentMap, monster, Depth, Players.Values.ToList());
             Quests.UpdateKill(monster.MonsterKey ?? "", monster.Ch);
+            if (CompanionSystem.TryRaise(killer, CurrentMap, monster))
+                AddEvent($"Некромант {killer.ClassName} поднял {monster.Name} как слугу");
             AddEvent($"{killer.ClassName} убил {monster.Name}");
         }
     
@@ -964,11 +995,27 @@ namespace Aethelgard.Net
             }
         }
     
+        /// <summary>
+        /// Средний уровень всех персонажей в мире (MP): от него зависит
+        /// уровень монстров на этаже (MonsterData.EffectiveLevel).
+        /// </summary>
+        public int AveragePartyLevel()
+        {
+            int sum = 0, count = 0;
+            foreach (var p in Players.Values)
+            {
+                if (p == null) continue;
+                sum += p.Level;
+                count++;
+            }
+            return count == 0 ? 0 : (int)Math.Round(sum / (double)count);
+        }
+
         private Dungeon GetOrGenerateFloor(int depth)
         {
             if (_floorCache.TryGetValue(depth, out var floor))
                 return floor;
-            var newFloor = DungeonGen.Generate(depth);
+            var newFloor = DungeonGen.Generate(depth, null, AveragePartyLevel());
             _floorCache[depth] = newFloor;
             return newFloor;
         }
@@ -1026,9 +1073,18 @@ namespace Aethelgard.Net
             if (_statusAccum >= Config.StatusTickInterval)
             {
                 _statusAccum = 0;
-                foreach (var p in Players.Values) p.TickStatuses();
+                foreach (var p in Players.Values)
+                {
+                    p.TickStatuses();
+                    p.Recalc(); // истёкший бафф возвращает ATK/DEF
+                }
                 foreach (var m in CurrentMap.Monsters) m.TickStatuses();
             }
+
+            // Кулдауны активных навыков (общий хелпер с SP). Без этого в MP
+            // навык после первого каста оставался «перезаряженным» навсегда.
+            foreach (var p in Players.Values)
+                SkillSystem.TickCooldowns(p, dt);
     
             // Regen
             _regenTimer += dt;
@@ -1881,7 +1937,7 @@ namespace Aethelgard.Net
                 if (_worldMode == "dungeon")
                 {
                     // Торговец, доска заданий и монстры этажа + сток лавки
-                    donor = DungeonGen.Generate(Math.Max(1, Depth));
+                    donor = DungeonGen.Generate(Math.Max(1, Depth), null, AveragePartyLevel());
                     overworldNpcs = false;
                 }
                 else if (!string.IsNullOrEmpty(locationKey)

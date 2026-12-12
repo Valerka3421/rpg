@@ -46,13 +46,32 @@ namespace Aethelgard.Systems
             public int Healed;       // вампиризм
             public int ThornsDamage; // ответный урон шипов
         }
+
+        /// <summary>
+        /// Доля урона, которую срезает DEF: 3% за пункт, не более 75%.
+        /// Защита процентная, а не вычитаемая — иначе при DEF ≥ ATK
+        /// персонаж получал ровно 1 урон и был неуязвим.
+        /// </summary>
+        public static double DefenseReduction(Entity defender)
+        {
+            if (defender == null) return 0.0;
+            return Math.Min(Config.DefReductionCap,
+                            Math.Max(0, defender.Df) * Config.DefReductionPerPoint);
+        }
+
+        /// <summary>Урон после процентной защиты: atk × (1 − reduction), минимум 1.</summary>
+        public static int DamageAfterDefense(int atk, Entity defender)
+        {
+            double incoming = Math.Max(1, atk);
+            return Math.Max(1, (int)Math.Round(incoming * (1.0 - DefenseReduction(defender))));
+        }
     
         /// <summary>
         /// Resolve a melee attack: attacker → defender.
         /// Уклонение — только у игрока-защитника, крит — только у игрока-атакера
         /// (как в core/rules.py:resolve_attack).
         /// </summary>
-        public static AttackResult ResolveAttack(Entity attacker, Entity defender)
+        public static AttackResult ResolveAttack(Entity attacker, Entity defender, bool ranged = false)
         {
             var result = new AttackResult();
             AnimationSystem.OnAttack(attacker);
@@ -66,8 +85,9 @@ namespace Aethelgard.Systems
                 return result;
             }
     
-            // Base damage: max(1, atk - df + randint(-1, 1))
-            int baseDmg = Math.Max(1, attacker.Atk - defender.Df);
+            // Base damage: процентная защита DEF (3%/пункт, потолок 75%),
+            // затем случайный разброс ±DmgSpread.
+            int baseDmg = DamageAfterDefense(attacker.Atk, defender);
             baseDmg += Rng.Next(-Config.DmgSpread, Config.DmgSpread + 1);
 
             // Ночь: монстры бьют больнее (NightAtkMul ×1.2) — только урон
@@ -95,6 +115,11 @@ namespace Aethelgard.Systems
             if (result.ElementMultiplier != 1.0)
                 baseDmg = Math.Max(1, (int)Math.Round(baseDmg * result.ElementMultiplier));
 
+            // Ниндзя: дальняя атака оружием ближнего боя добавляет урон
+            // самого оружия (эффект ranged_melee), а не только общий ATK.
+            if (ranged && attacker is Player rmp && rmp.Effect("ranged_melee") > 0)
+                baseDmg += Math.Max(1, rmp.RangedMeleeBonus);
+    
             result.Damage = Math.Max(1, baseDmg);
             defender.Hp -= result.Damage;
             AnimationSystem.OnHurt(defender);
@@ -105,6 +130,17 @@ namespace Aethelgard.Systems
             {
                 defender.AddStatus(status);
                 result.StatusApplied = status;
+            }
+    
+            // Маг воды: шанс замедлить цель обычной атакой (slow_hit).
+            if (attacker is Player slowAtt && defender.Alive && result.Damage > 0)
+            {
+                double slowChance = slowAtt.Effect("slow_hit");
+                if (slowChance > 0 && Rng.NextDouble() < slowChance)
+                {
+                    defender.AddStatus("slow");
+                    result.StatusApplied = "slow";
+                }
             }
     
             // Vampire / lifesteal: heal = max(1, damage * pct), минимум 5% у перка
@@ -147,12 +183,12 @@ namespace Aethelgard.Systems
         /// Двойной удар: перк double_strike даёт второй удар с шансом 0.15.
         /// Возвращает результат второго удара или null.
         /// </summary>
-        public static AttackResult? TryDoubleStrike(Player attacker, Entity defender)
+        public static AttackResult? TryDoubleStrike(Player attacker, Entity defender, bool ranged = false)
         {
             if (!attacker.DoubleStrike) return null;
             if (Rng.NextDouble() >= Config.DoubleStrikeChance) return null;
             if (!defender.Alive || !attacker.Alive) return null;
-            return ResolveAttack(attacker, defender);
+            return ResolveAttack(attacker, defender, ranged);
         }
     
         /// <summary>
@@ -227,13 +263,11 @@ namespace Aethelgard.Systems
         public const int FireballRadius = 1;
         /// <summary>Радиус заморозки — 5 клеток.</summary>
         public const int FreezeRadius = 5;
-        /// <summary>Радиус молнии/инферно — 3.</summary>
-        public const int BoltRadius = 3;
     
         /// <summary>
         /// Применить свиток или руну. Списывает ману только если эффект сработал.
         /// scroll_fireball — урон 3×3 вокруг целевой клетки; scroll_freeze — slow
-        /// монстрам в радиусе 5; молния/инферно — урон в радиусе 3; лечащие — HP.
+        /// монстрам в радиусе 5; молния — одиночная цель (ТЗ), лечащие — HP.
         /// </summary>
         public static CastResult CastMagic(Player player, Dungeon map, string baseKey)
         {
@@ -244,107 +278,169 @@ namespace Aethelgard.Systems
                 result.Message = "Неизвестное заклинание.";
                 return result;
             }
-    
+
             int cost = def.ManaCost;
             if (player.Mana < cost)
             {
                 result.Message = $"Not enough mana ({cost} MP required).";
                 return result;
             }
-    
-            bool cast = false;
-    
-            // Лечение
-            int heal = def.Heal > 0 ? def.Heal : 0;
-            if (heal > 0)
-            {
-                int before = player.Hp;
-                player.Hp = Math.Min(player.MaxHp, player.Hp + heal);
-                result.Healed = player.Hp - before;
-                cast = cast || result.Healed > 0 || player.Hp == player.MaxHp && before < player.MaxHp
-                       || before == player.MaxHp; // руну лечения применяем всегда
-                cast = true;
-            }
-    
-            // Урон по области — по ключу эффекта
+
+            // Поле Effect имеет приоритет; старые ключи без него определяются
+            // по имени (совместимость с рунами/свитками).
+            string effect = def.Effect ?? "";
             string key = baseKey;
-            int dmg = def.IntValue;
-            if (key.Contains("fireball") && dmg > 0)
+            if (string.IsNullOrEmpty(effect))
             {
-                HitArea(map, player.X, player.Y, FireballRadius, dmg + player.TotalInt, result);
-                cast = true;
+                if (key.Contains("heal")) effect = "heal";
+                else if (key.Contains("ward") || key.Contains("guard")) effect = "ward";
+                else if (key.Contains("lightning")) effect = "lightning";
+                else if (key.Contains("freeze") || key.Contains("frost")) effect = "freeze";
+                else if (key.Contains("fire") || key.Contains("inferno") || key.Contains("flame"))
+                    effect = "fireball";
             }
-            else if (key.Contains("lightning") && dmg > 0)
+
+            int baseDmg = Math.Max(0, def.IntValue);
+            int dmg = baseDmg + Math.Max(0, player.TotalInt);
+            bool cast = false;
+
+            switch (effect)
             {
-                HitArea(map, player.X, player.Y, BoltRadius, dmg + player.TotalInt, result);
-                cast = true;
-            }
-            else if (key.Contains("inferno") && dmg > 0)
-            {
-                HitArea(map, player.X, player.Y, BoltRadius, dmg + player.TotalInt, result);
-                cast = true;
-            }
-            else if ((key.Contains("freeze") || key.Contains("frost")) && !key.Contains("fire"))
-            {
-                // slow монстрам в радиусе
-                int radius = key.Contains("freeze") ? FreezeRadius : 2;
-                foreach (var m in map.Monsters.Where(m => m.Alive))
+                case "heal":
                 {
-                    int dist = Math.Max(Math.Abs(m.X - player.X), Math.Abs(m.Y - player.Y));
-                    if (dist <= radius)
+                    int heal = def.Heal > 0 ? def.Heal : def.IntValue;
+                    if (heal <= 0)
                     {
-                        m.AddStatus("slow");
-                        result.StatusApplied = "slow";
-                        cast = true;
+                        result.Message = "Свиток не сработал.";
+                        return result;
                     }
+                    if (player.Hp >= player.MaxHp)
+                    {
+                        result.Message = "HP уже полное.";
+                        return result;
+                    }
+                    int before = player.Hp;
+                    player.Hp = Math.Min(player.MaxHp, player.Hp + heal);
+                    result.Healed = player.Hp - before;
+                    cast = result.Healed > 0;
+                    break;
                 }
+
+                case "ward":
+                {
+                    // ward → каменная кожа (в данных нет статуса «ward»).
+                    player.AddStatus("stone_skin", 20);
+                    player.Recalc(); // статус меняет кэшированные ATK/DEF
+                    result.StatusApplied = "stone_skin";
+                    cast = true;
+                    break;
+                }
+
+                case "lightning":
+                {
+                    var target = NearestMonster(map, player.X, player.Y, 8);
+                    if (target == null)
+                    {
+                        result.Message = "Нет целей для молнии.";
+                        return result;
+                    }
+                    target.Hp -= dmg;
+                    target.AddStatus("slow", 2);
+                    result.Hits.Add((target.X, target.Y, dmg));
+                    result.StatusApplied = "slow";
+                    cast = true;
+                    break;
+                }
+
+                case "fireball":
+                {
+                    var target = NearestMonster(map, player.X, player.Y, 8);
+                    if (target == null)
+                    {
+                        result.Message = "Нет целей для огня.";
+                        return result;
+                    }
+                    foreach (var m in map.Monsters.Where(m => m.Alive).ToList())
+                    {
+                        if (Math.Abs(m.X - target.X) <= FireballRadius &&
+                            Math.Abs(m.Y - target.Y) <= FireballRadius)
+                        {
+                            m.Hp -= dmg;
+                            m.AddStatus("burning", 3);
+                            result.Hits.Add((m.X, m.Y, dmg));
+                        }
+                    }
+                    cast = result.Hits.Count > 0;
+                    break;
+                }
+
+                case "freeze":
+                {
+                    int dur = Math.Max(1, def.IntValue);
+                    foreach (var m in map.Monsters.Where(m => m.Alive))
+                    {
+                        if (Math.Abs(m.X - player.X) <= FreezeRadius &&
+                            Math.Abs(m.Y - player.Y) <= FreezeRadius)
+                        {
+                            m.AddStatus("slow", dur);
+                            result.StatusApplied = "slow";
+                            cast = true;
+                        }
+                    }
+                    if (!cast)
+                    {
+                        result.Message = "Рядом нет врагов.";
+                        return result;
+                    }
+                    break;
+                }
+
+                default:
+                    // Неизвестный эффект — применяем явный статус предмета ниже.
+                    break;
             }
-            else if (key.Contains("fire") && dmg > 0 && heal <= 0 && result.Hits.Count == 0)
-            {
-                // руна огня — урон ближайшему
-                HitArea(map, player.X, player.Y, 1, dmg + player.TotalInt, result);
-                cast = true;
-            }
-    
-            // Статусы (ward → stone_skin и т.п.)
-            if (!string.IsNullOrEmpty(def.Status))
+
+            // Явный статус предмета (не путать с эффектом).
+            if (!string.IsNullOrEmpty(def.Status) && result.StatusApplied == null)
             {
                 player.AddStatus(def.Status);
+                player.Recalc(); // статус меняет кэшированные ATK/DEF
                 result.StatusApplied = def.Status;
                 cast = true;
             }
-            if (!string.IsNullOrEmpty(def.Effect) && def.Effect != def.Status)
-            {
-                player.AddStatus(def.Effect);
-                result.StatusApplied = def.Effect;
-                cast = true;
-            }
-    
+
             if (!cast)
             {
                 result.Message = "Свиток не сработал — нет подходящей цели.";
                 return result;
             }
-    
+
             player.Mana -= cost;
             result.Ok = true;
             result.Message = $"Cast {def.Name} (-{cost} MP).";
             return result;
         }
-    
-        private static void HitArea(Dungeon map, int cx, int cy, int radius, int dmg,
-            CastResult result)
+
+        /// <summary>Ближайший живой монстр в радиусе (манхэттенское расстояние).</summary>
+        private static Entity? NearestMonster(Dungeon map, int x, int y, int maxDist)
         {
-            foreach (var m in map.Monsters.Where(m => m.Alive).ToList())
+            Entity? best = null;
+            int bestDist = int.MaxValue;
+            foreach (var m in map.Monsters)
             {
-                int dx = Math.Abs(m.X - cx), dy = Math.Abs(m.Y - cy);
-                if (dx <= radius && dy <= radius)
+                if (!m.Alive || m.IsNpc) continue;
+                int dist = Math.Abs(m.X - x) + Math.Abs(m.Y - y);
+                if (dist <= maxDist && dist < bestDist)
                 {
-                    m.Hp -= dmg;
-                    result.Hits.Add((m.X, m.Y, dmg));
+                    bestDist = dist;
+                    best = m;
                 }
             }
+            return best;
         }
+    
+        // HitArea удалён: fireball в CastMagic сам бьёт по области 3×3
+        // (FireballRadius = 1); отдельный помощник не использовался.
     
         // ── Крафт (core/rules.py:craft_item) ──
     
@@ -429,8 +525,11 @@ namespace Aethelgard.Systems
                 result.Message = "Требуется чертёж.";
                 return result;
             }
-            if (def.CraftClasses.Length > 0 &&
-                !def.CraftClasses.Contains(player.ClassKey) && player.ClassKey != "artisan")
+            // Классовый гейт: рецепт доступен только перечисленным классам
+            // (зелья баффов — алхимик, яды/эликсиры — знахарь и т.п.).
+            // Базовый ремесленник не обходит гейт: иначе эксклюзивные
+            // рецепты повышений теряли бы смысл.
+            if (def.CraftClasses.Length > 0 && !def.CraftClasses.Contains(player.ClassKey))
             {
                 result.Message = "Этот предмет могут создавать только ремесленники.";
                 return result;
@@ -474,8 +573,19 @@ namespace Aethelgard.Systems
             }
             string outKey = ItemData.MakeLootKey(itemKey, quality);
     
+            // Кузнец: extra_stats (0..3) — дополнительные характеристики
+            // сверх качества +0..3. Каждая партия получает свой набор аффиксов,
+            // поэтому ключи уникальны и предметы не слипаются в один стек.
+            int extraStats = Math.Clamp((int)player.Effect("extra_stats"), 0, 3);
+            bool extraOnEquipment = extraStats > 0 && ItemData.IsEquipment(def);
             for (int i = 0; i < batches; i++)
-                player.AddItem(outKey, 1);
+            {
+                string craftedKey = extraOnEquipment
+                    ? ItemData.MakeCraftedAffixKey(itemKey, quality, extraStats)
+                    : outKey;
+                player.AddItem(craftedKey, 1);
+                if (i == 0) outKey = craftedKey;
+            }
     
             // Опыт ветки: (6 + tier*4 + level_req*2) * count * множители.
             // Множители берутся из эффектов класса (craft_xp + профильная ветка).

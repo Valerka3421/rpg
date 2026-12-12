@@ -200,6 +200,9 @@ namespace Aethelgard.Systems
         private readonly Dictionary<string, Dungeon> _locationCache = new();
         private Dungeon? _currentLocation;
         public string CurrentLocation => _currentLocation?.LocationKey ?? "village";
+        /// <summary>Радиус открытия карты с классовым бонусом обзора
+        /// (ищейка: +1; охотник за головами, по ТЗ, обзор не получает).</summary>
+        public int RevealRadius => Config.RevealRadius + Player.VisionBonus;
 
         // Dialogue
         public string? DialogueText;
@@ -207,6 +210,7 @@ namespace Aethelgard.Systems
 
         private string _worldMode = "overworld";
         private float _moveCooldown;
+        private float _attackCooldown;
         private double _regenTimer;
         private double _statusTimer;
         private float _guardTimer;
@@ -302,7 +306,7 @@ namespace Aethelgard.Systems
                 Overworld.Tiles[cy][cx] = Tile.Floor;
 
             // Открыть туман войны вокруг точки спавна
-            Overworld.RevealAround(cx, cy, Config.RevealRadius);
+            Overworld.RevealAround(cx, cy, RevealRadius);
 
             Dungeon = Overworld;
             _worldMode = "overworld";
@@ -585,6 +589,7 @@ namespace Aethelgard.Systems
 
             // Game mode input
             _moveCooldown -= dt;
+            _attackCooldown -= dt;
 
             // Движение (биндинги Move*; стрелки — второй вариант той же оси;
             // на геймпаде стик/крестовина приходят как виртуальные клавиши)
@@ -598,7 +603,7 @@ namespace Aethelgard.Systems
             {
                 TryMove(dx, dy);
                 // Дождь замедляет игрока (Rules.PlayerSpeedMul 0.9) — SP only.
-                _moveCooldown = Config.PlayerMoveCooldown * Rules.PlayerSpeedMul;
+                _moveCooldown = Player.MoveCooldown * Rules.PlayerSpeedMul;
             }
 
             // Attack (Space; A на геймпаде → сюда же)
@@ -791,6 +796,10 @@ namespace Aethelgard.Systems
             {
                 if (!item.HasRecipe) continue;
                 if (branch != null && ItemData.CategoryOf(key) != branch) continue;
+                // Классовый гейт: эксклюзивные рецепты специализаций не
+                // показываем тем, кто не может их создать.
+                if (item.CraftClasses.Length > 0 && !item.CraftClasses.Contains(Player.ClassKey))
+                    continue;
                 result.Add((key, item));
             }
             return result.OrderBy(kv => kv.Item2.SkillReq).ThenBy(kv => kv.Item1).ToList();
@@ -847,6 +856,27 @@ namespace Aethelgard.Systems
                         $"(нужно {need * batches}, есть {Player.ItemCount(mat)}).");
                     return;
                 }
+            }
+            // Мини-игра — только веткам подмастерья (apprentice → blacksmith/
+            // magic_engineer) и зельевара (potionmaker → alchemist/herbalist).
+            // Остальные классы крафтят без мини-игры, качество — обычным
+            // броском (accuracy < 0).
+            bool minigameClass = Player.ClassKey is
+                "apprentice" or "blacksmith" or "magic_engineer"
+                or "potionmaker" or "alchemist" or "herbalist";
+            if (!minigameClass)
+            {
+                var plain = Rules.CraftItem(Player, key, CraftQty, -1.0, 0);
+                ShowMessage(plain.Message);
+                GameChat.Instance.Item(plain.Message);
+                if (plain.Ok)
+                {
+                    ItemsCrafted += 1;
+                    Quests.UpdateCraft(key);
+                    Quests.UpdateCraft(ItemData.MakeLootKey(key, 0));
+                    Audio?.Play("pickup");
+                }
+                return;
             }
 
             // Скорость мини-игры: 0.85 + skill_req*0.02 + (qty-1)*0.04, max 2.4
@@ -956,6 +986,7 @@ namespace Aethelgard.Systems
             {
                 case "fireball":
                 case "frost_bolt":
+                case "frost":
                 case "damage":
                 {
                     // Урон ближайшему монстру по взгляду (в радиусе 8)
@@ -974,9 +1005,9 @@ namespace Aethelgard.Systems
                     ShowMessage($"{skill.Name}: {damage} урона — {target.Name}");
                     if (!target.Alive)
                     {
-                        CombatSystem.AwardKill(Player, CurrentMap, target, Depth);
-                        Quests.UpdateKill(target.MonsterKey ?? "", target.Ch);
-                        Audio?.Play(target.Boss ? "boss" : "hit");
+                        // FinishKill = награда + PostKill (квесты, счётчики,
+                        // поднятие слуги некроманта, звук смерти).
+                        FinishKill(target);
                     }
                     cast = true;
                     break;
@@ -991,6 +1022,36 @@ namespace Aethelgard.Systems
                     }
                     int healed = SkillSystem.Heal(Player, skill);
                     ShowMessage($"{skill.Name}: +{healed} HP");
+                    cast = true;
+                    break;
+                }
+                case "heal_ally":
+                {
+                    // Клирик: лечит самого раненого спутника, иначе — себя.
+                    var ally = CurrentMap.Companions
+                        .Where(c => c != null && c.Alive && c.Hp < c.MaxHp)
+                        .OrderBy(c => c.Hp)
+                        .FirstOrDefault();
+                    var target = ally ?? Player;
+                    if (target.Hp >= target.MaxHp)
+                    {
+                        ShowMessage("Здоровье уже полное.");
+                        return false;
+                    }
+                    int healed = SkillSystem.HealEntity(target, skill);
+                    ShowMessage(ally != null
+                        ? $"{skill.Name}: +{healed} HP — {ally.Name}"
+                        : $"{skill.Name}: +{healed} HP");
+                    cast = true;
+                    break;
+                }
+                case "buff":
+                {
+                    if (string.IsNullOrEmpty(skill.Status))
+                        return false;
+                    SkillSystem.ApplyBuff(Player, skill);
+                    Player.Recalc(); // статус меняет ATK/DEF — пересчитать статы
+                    ShowMessage($"{skill.Name}: {skill.Desc ?? skill.Status}");
                     cast = true;
                     break;
                 }
@@ -1020,16 +1081,7 @@ namespace Aethelgard.Systems
         }
 
         /// <summary>Тик кулдаунов активных навыков.</summary>
-        public void TickSkillCooldowns(float dt)
-        {
-            var keys = Player.ActiveSkillCd.Keys.ToList();
-            foreach (var k in keys)
-            {
-                float v = Player.ActiveSkillCd[k] - dt;
-                if (v <= 0) Player.ActiveSkillCd.Remove(k);
-                else Player.ActiveSkillCd[k] = v;
-            }
-        }
+        public void TickSkillCooldowns(float dt) => SkillSystem.TickCooldowns(Player, dt);
 
         /// <summary>
         /// Handle input in inventory mode.
@@ -1565,7 +1617,7 @@ namespace Aethelgard.Systems
             Player.StepCounter++;
 
             // Открыть туман войны вокруг новой позиции
-            CurrentMap.RevealAround(nx, ny, Config.RevealRadius);
+            CurrentMap.RevealAround(nx, ny, RevealRadius);
 
             // Gate — переход между локациями по F (UseStairs)
             if (tile == Tile.Gate)
@@ -1615,7 +1667,7 @@ namespace Aethelgard.Systems
                     village.Tiles[ey][ex] = Tile.Floor;
                 Player.X = ex;
                 Player.Y = ey;
-                village.RevealAround(ex, ey, Config.RevealRadius);
+                village.RevealAround(ex, ey, RevealRadius);
                 ShowMessage("Вы вернулись в Город Этельгард.");
                 return;
             }
@@ -1640,7 +1692,7 @@ namespace Aethelgard.Systems
                 map.Tiles[entryY][entryX] = Tile.Floor;
             Player.X = entryX;
             Player.Y = entryY;
-            map.RevealAround(entryX, entryY, Config.RevealRadius);
+            map.RevealAround(entryX, entryY, RevealRadius);
             ShowMessage($"Вы вошли в: {Locations.All[to].Name}.");
         }
 
@@ -1849,7 +1901,8 @@ namespace Aethelgard.Systems
         {
             if (_floorCache.TryGetValue(depth, out var floor))
                 return floor;
-            var newFloor = DungeonGen.Generate(depth);
+            int avgLevel = Player != null ? Player.Level : 0;
+            var newFloor = DungeonGen.Generate(depth, null, avgLevel);
             _floorCache[depth] = newFloor;
             return newFloor;
         }
@@ -1937,15 +1990,20 @@ namespace Aethelgard.Systems
         /// </summary>
         private void Attack()
         {
-            // Дальнобойное оружие (bow/staff/book wtype) — выстрел по взгляду до 8 клеток
+            // Дальнобойное оружие (bow/staff/book wtype) — выстрел по взгляду до 8 клеток.
+            // Ниндзя (ranged_melee) бьёт так же оружием ближнего боя и получает
+            // дополнительный урон оружием (см. Rules.ResolveAttack).
             string? weapon = Player.Weapon;
-            var wdef = ItemData.Get(weapon);
-            if (wdef?.WType is "bow" or "staff" or "book")
+            var (weaponBase, _) = ItemData.ParseItemKey(weapon);
+            var wdef = ItemData.Get(weaponBase);
+            bool rangedWeapon = wdef?.WType is "bow" or "staff" or "book";
+            bool rangedMelee = Player.Effect("ranged_melee") > 0;
+            if (rangedWeapon || rangedMelee)
             {
                 var ranged = CombatSystem.FindInFacing(Player, CurrentMap, 8);
                 if (ranged != null)
                 {
-                    AttackTarget(ranged);
+                    AttackTarget(ranged, ranged: true);
                     return;
                 }
             }
@@ -1955,11 +2013,14 @@ namespace Aethelgard.Systems
                 AttackTarget(target);
         }
 
-        private void AttackTarget(Entity target)
+        private void AttackTarget(Entity target, bool ranged = false)
         {
-            var outcome = CombatSystem.Attack(Player, target, CurrentMap); // map — для зова Стаи
+            // Кулдаун атаки (frenzy/attack_speed учитываются в Player.AttackCooldown).
+            if (_attackCooldown > 0) return;
+            var outcome = CombatSystem.Attack(Player, target, CurrentMap, ranged); // map — для зова Стаи
             var result = outcome.First;
             if (result == null) return;
+            _attackCooldown = Player.AttackCooldown;
 
             if (result.Dodged)
             {
@@ -1984,18 +2045,34 @@ namespace Aethelgard.Systems
                 ShowMessage("Двойной удар!");
         }
 
+        /// <summary>Учёт убийств для статистики (игрок или его спутник).</summary>
+        private void RegisterKillCounters(Entity target)
+        {
+            KillsTotal++;
+            if (target.Boss) BossKills++;
+            if (target.Elite) EliteKilled++;
+            if (target.Champion != 0) ChampionKilled++;
+            KillsByCh[target.Name] = KillsByCh.GetValueOrDefault(target.Name) + 1;
+        }
+
         private void FinishKill(Entity target)
+        {
+            CombatSystem.AwardKill(Player, CurrentMap, target, Depth);
+            PostKill(target);
+        }
+
+        /// <summary>
+        /// Общая часть после смерти монстра (убил игрок или спутник):
+        /// счётчики, квесты, звук, победа над финальным боссом и сообщение.
+        /// Награду выдаёт вызывающий (AwardKill), чтобы не дублировать её.
+        /// </summary>
+        private void PostKill(Entity target)
         {
             string msg = $"{target.Name} slain!";
             if (target.Boss)
                 msg = $"Boss {target.Name} defeated!";
-            CombatSystem.AwardKill(Player, CurrentMap, target, Depth);
             Audio?.Play(target.Boss ? "boss" : "death_monster");
-            KillsTotal++;
-            if (target.Boss) BossKills++;
-            if (target.Elite) EliteKilled++;
-            if (target.Champion != 0) ChampionKilled++; // волна чемпионов #7
-            KillsByCh[target.Name] = KillsByCh.GetValueOrDefault(target.Name) + 1;
+            RegisterKillCounters(target);
 
             // Quest kill tracking
             Quests.UpdateKill(target.MonsterKey ?? "", target.Ch);
@@ -2007,6 +2084,9 @@ namespace Aethelgard.Systems
                 msg += " VICTORY! You have conquered the dungeon!";
             }
 
+            // Некромант: павший враг восстаёт как слуга (до RaiseCap).
+            if (CompanionSystem.TryRaise(Player, CurrentMap, target))
+                msg += " Восставший слуга присоединился!";
             ShowMessage(msg);
         }
 
@@ -2060,7 +2140,7 @@ namespace Aethelgard.Systems
                 _lastRevealX = Player.X;
                 _lastRevealY = Player.Y;
                 CurrentMap._revealDirty = false;
-                CurrentMap.RevealAround(Player.X, Player.Y, Config.RevealRadius);
+                CurrentMap.RevealAround(Player.X, Player.Y, RevealRadius);
             }
 
             // Guard AI (overworld only)
@@ -2075,6 +2155,8 @@ namespace Aethelgard.Systems
             {
                 _statusTimer = 0;
                 Player.TickStatuses();
+                // Истёкшие/наложенные статусы меняют ATK/DEF — обновляем статы.
+                Player.Recalc();
                 foreach (var m in CurrentMap.Monsters)
                     m.TickStatuses();
             }
@@ -2100,6 +2182,10 @@ namespace Aethelgard.Systems
             // Monster AI + projectiles
             UpdateMonsters(_dt);
             UpdateProjectiles(_dt);
+
+            // Спутники класса (дух/нежить/зверь): спавн, атака, бафы.
+            CompanionSystem.Update(Player, CurrentMap, _dt, Depth,
+                onKill: PostKill);
 
             // Message timer
             if (MessageTimer > 0)
@@ -2196,7 +2282,7 @@ namespace Aethelgard.Systems
                     // Дальняя атака летит снарядом; урон считается при попадании
                     // через Rules (dodge/crit/статусы), как в одиночной игре.
                     Projectiles.Add(ProjectileSystem.Create(
-                        m, p, CombatSystem.ProjectileKindFor(m), Math.Max(1, m.Atk - p.Df)));
+                        m, p, CombatSystem.ProjectileKindFor(m), Rules.DamageAfterDefense(m.Atk, p)));
                 },
                 onBreath: (m, _, damage) =>
                 {

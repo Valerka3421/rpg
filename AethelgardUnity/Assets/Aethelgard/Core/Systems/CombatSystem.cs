@@ -85,17 +85,18 @@ namespace Aethelgard.Systems
         /// обратной совместимости вызовов).
         /// Сообщения, звук и награда остаются за вызывающим кодом.
         /// </summary>
-        public static AttackOutcome Attack(Player attacker, Entity target, Dungeon? map = null)
+        public static AttackOutcome Attack(Player attacker, Entity target, Dungeon? map = null,
+            bool ranged = false)
         {
             target.EnsureChampion(); // усиление до первого удара
             var outcome = new AttackOutcome { Target = target };
-            var first = Rules.ResolveAttack(attacker, target);
+            var first = Rules.ResolveAttack(attacker, target, ranged);
             outcome.First = first;
             TryChampionBlock(target, first, outcome);
 
             if (!first.Dodged && target.Alive && attacker.Alive)
             {
-                outcome.Second = Rules.TryDoubleStrike(attacker, target);
+                outcome.Second = Rules.TryDoubleStrike(attacker, target, ranged);
                 if (outcome.Second != null) TryChampionBlock(target, outcome.Second, outcome);
             }
 

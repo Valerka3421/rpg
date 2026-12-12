@@ -16,7 +16,7 @@ namespace Aethelgard.Data
 
     /// <summary>
     /// Item definitions and helpers — full parity with Python core/data/items.py.
-    /// Данные перенесены из data/items.json в ItemDefs.cs (128 предметов).
+    /// Данные перенесены из data/items.json в ItemDefs.cs (пул расширяется вручную).
     /// </summary>
     public static partial class ItemData
     {
@@ -33,6 +33,11 @@ namespace Aethelgard.Data
             ["long_staff"] = Element.Lightning,
             ["orb_arcane"] = Element.Shadow,
             ["bone_sword"] = Element.Shadow,
+            ["assassin_dagger"] = Element.Shadow,
+            ["silver_knife"] = Element.Holy,
+            ["holy_mace"] = Element.Holy,
+            ["shadow_tome"] = Element.Shadow,
+            ["archmage_staff"] = Element.Lightning,
             // Броня
             ["dragon_armor"] = Element.Fire,
             ["lich_robe"] = Element.Shadow,
@@ -75,6 +80,8 @@ namespace Aethelgard.Data
             public ItemType Kind;
             /// <summary>Стихия предмета (оружие задаёт атаку, броня — защиту).</summary>
             public Element Element = Aethelgard.Data.Element.Neutral;
+            /// <summary>Урон/защита/лечение; для зелий маны (Type="mana") —
+            /// процент от MaxMana, а не фиксированное число.</summary>
             public double Value;
             public Color Color = Color.White;
             public int Tier = 1;
@@ -341,6 +348,69 @@ namespace Aethelgard.Data
         };
     
         private static readonly string[] AffixStats = { "str", "vit", "agi", "luk", "int" };
+
+        // ── Типовые пулы аффиксов ──
+        // Редкость даёт именно те бонусы, которые логичны для предмета:
+        // оружие — урон/скорость атаки/крит, тяжёлая броня — DEF/HP,
+        // сапоги — скорость передвижения и т.п. Так «редкий меч» и
+        // «редкие сапоги» ощущаются по-разному, а не одним набором статов.
+        private static readonly (string Stat, double Min, double Max)[] MeleeAffixes =
+        {
+            ("atk", 2, 3), ("attack_speed", 0.04, 0.08), ("crit", 0.03, 0.05), ("lifesteal", 0.03, 0.06),
+        };
+        private static readonly (string Stat, double Min, double Max)[] RangedAffixes =
+        {
+            ("atk", 2, 3), ("attack_speed", 0.05, 0.10), ("crit", 0.03, 0.05), ("dodge", 0.02, 0.04),
+        };
+        private static readonly (string Stat, double Min, double Max)[] CasterAffixes =
+        {
+            ("atk", 2, 3), ("attack_speed", 0.03, 0.06), ("crit", 0.03, 0.05), ("mana", 10, 15),
+        };
+        private static readonly (string Stat, double Min, double Max)[] ShieldAffixes =
+        {
+            ("df", 1, 2), ("hp", 8, 15), ("dodge", 0.02, 0.04), ("attack_speed", 0.03, 0.06),
+        };
+        private static readonly (string Stat, double Min, double Max)[] BodyAffixes =
+        {
+            ("df", 1, 2), ("hp", 8, 15), ("dodge", 0.02, 0.04), ("vit", 1, 2),
+        };
+        private static readonly (string Stat, double Min, double Max)[] HeadAffixes =
+        {
+            ("df", 1, 2), ("hp", 6, 12), ("mana", 10, 15), ("int", 1, 2),
+        };
+        private static readonly (string Stat, double Min, double Max)[] LegsAffixes =
+        {
+            ("df", 1, 2), ("hp", 8, 15), ("dodge", 0.02, 0.04), ("agi", 1, 2),
+        };
+        private static readonly (string Stat, double Min, double Max)[] BootsAffixes =
+        {
+            ("dodge", 0.02, 0.04), ("move_speed", 0.04, 0.08), ("attack_speed", 0.03, 0.06), ("hp", 5, 10),
+        };
+
+        /// <summary>Пул аффиксов под тип предмета (оружие — по WType,
+        /// броня — по слоту). Незнакомый предмет получает общий пул.</summary>
+        public static (string Stat, double Min, double Max)[] AffixPoolFor(Def? def)
+        {
+            if (def == null) return AffixPool;
+            if (def.Kind == ItemType.Weapon)
+            {
+                return def.WType switch
+                {
+                    "shield" => ShieldAffixes,
+                    "bow" or "crossbow" => RangedAffixes,
+                    "staff" or "book" => CasterAffixes,
+                    _ => MeleeAffixes,
+                };
+            }
+            return def.Type switch
+            {
+                "armor" => BodyAffixes,
+                "head" => HeadAffixes,
+                "legs" => LegsAffixes,
+                "boots" => BootsAffixes,
+                _ => AffixPool,
+            };
+        }
     
         private static int _affixSeq = Environment.TickCount;
     
@@ -356,24 +426,35 @@ namespace Aethelgard.Data
         }
     
         /// <summary>Случайные аффиксы (count штук, без повторов): значение из
-        /// [min,max] — целые равномерно, доли — до 2 знаков.</summary>
-        public static List<AffixSave> RollAffixes(int count)
+        /// [min,max] — целые равномерно, доли — до 2 знаков. power &gt; 1
+        /// усиливает мастерские аффиксы (редкость = сила бонуса).</summary>
+        public static List<AffixSave> RollAffixes(int count) =>
+            RollAffixes(AffixPool, count, 1.0);
+
+        /// <summary>Аффиксы из пула конкретного предмета (см. AffixPoolFor).</summary>
+        public static List<AffixSave> RollAffixes(Def? def, int count, double power = 1.0) =>
+            RollAffixes(AffixPoolFor(def), count, power);
+
+        private static List<AffixSave> RollAffixes(
+            (string Stat, double Min, double Max)[] pool, int count, double power)
         {
-            var order = new List<int>(AffixPool.Length);
-            for (int i = 0; i < AffixPool.Length; i++) order.Add(i);
+            var order = new List<int>(pool.Length);
+            for (int i = 0; i < pool.Length; i++) order.Add(i);
             for (int i = order.Count - 1; i > 0; i--)
             {
                 int j = Rng.Next(i + 1);
                 (order[i], order[j]) = (order[j], order[i]);
             }
             var result = new List<AffixSave>();
-            foreach (int idx in order.Take(Math.Clamp(count, 0, AffixPool.Length)))
+            foreach (int idx in order.Take(Math.Clamp(count, 0, pool.Length)))
             {
-                var (stat, min, max) = AffixPool[idx];
+                var (stat, min, max) = pool[idx];
                 string statKey = stat == "stat" ? AffixStats[Rng.Next(AffixStats.Length)] : stat;
-                double val = stat is "crit" or "dodge" or "lifesteal" or "gold_pct" or "xp_pct"
-                    ? Math.Round(min + Rng.NextDouble() * (max - min), 2)
-                    : Rng.Next((int)min, (int)max + 1);
+                bool fraction = statKey is "crit" or "dodge" or "lifesteal"
+                    or "gold_pct" or "xp_pct" or "attack_speed" or "move_speed";
+                double val = fraction
+                    ? Math.Round((min + Rng.NextDouble() * (max - min)) * power, 2)
+                    : Math.Max(1, Math.Round(Rng.Next((int)min, (int)max + 1) * power));
                 result.Add(new AffixSave { Key = statKey, Val = val });
             }
             return result;
@@ -383,12 +464,31 @@ namespace Aethelgard.Data
         /// Уникальность стека — счётчик+сид в _affixSeq.</summary>
         public static string MakeAffixKey(string baseKey, int quality, int affixRarity)
         {
-            var affixes = RollAffixes(affixRarity);
+            // Мастерский предмет (2) получает аффиксы на 25% сильнее редкого.
+            var affixes = RollAffixes(Get(baseKey), affixRarity, affixRarity >= 2 ? 1.25 : 1.0);
             string body = string.Join(",", affixes.Select(a =>
                 $"{a.Key}={a.Val.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}"));
             string q = quality > 0 ? $"+{quality}" : "";
             int seq = _affixSeq++;
             return $"{baseKey}{q}#{(affixRarity >= 2 ? "m" : "r")}:{body}~{seq}";
+        }
+    
+        /// <summary>
+        /// Ключ предмета, скрафченного с бонусными характеристиками класса
+        /// (кузнец: extra_stats=3). Отличается от MakeAffixKey тем, что
+        /// количество аффиксов задаётся эффектом класса, а не редкостью лута;
+        /// маркер «r» нужен только для отображения/разбора аффиксов.
+        /// </summary>
+        public static string MakeCraftedAffixKey(string baseKey, int quality, int statCount)
+        {
+            if (statCount <= 0) return MakeLootKey(baseKey, quality);
+            var affixes = RollAffixes(Get(baseKey), statCount);
+            if (affixes.Count == 0) return MakeLootKey(baseKey, quality);
+            string body = string.Join(",", affixes.Select(a =>
+                $"{a.Key}={a.Val.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}"));
+            string q = quality > 0 ? $"+{quality}" : "";
+            int seq = _affixSeq++;
+            return $"{baseKey}{q}#r:{body}~{seq}";
         }
     
         /// <summary>Аффиксная редкость ключа: 0 обычный, 1 редкий, 2 мастерский.</summary>
@@ -440,6 +540,8 @@ namespace Aethelgard.Data
                 "crit" => $"+{pct}% крита",
                 "dodge" => $"+{pct}% уклонения",
                 "lifesteal" => $"+{pct}% вампиризма",
+                "attack_speed" => $"+{pct}% скорости атаки",
+                "move_speed" => $"+{pct}% скорости",
                 "gold_pct" => $"+{pct}% золота",
                 "xp_pct" => $"+{pct}% опыта",
                 "str" => $"+{val} STR",

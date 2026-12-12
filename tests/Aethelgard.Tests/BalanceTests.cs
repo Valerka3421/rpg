@@ -1,0 +1,182 @@
+using System;
+using System.Linq;
+using Aethelgard.Data;
+using Aethelgard.Entities;
+using Aethelgard.Systems;
+using Xunit;
+
+namespace Aethelgard.Tests;
+
+/// <summary>
+/// Инварианты баланса XP и вех классов. Игра выросла из «туннеля» в 20
+/// этажей в мир с «Глубинами» и будущими зонами: кривая уровней и вехи
+/// классов должны оставаться предсказуемыми при расширении контента.
+/// </summary>
+public class BalanceTests
+{
+    private static int LevelFor(long xp)
+    {
+        int level = 1;
+        long need = Config.XpToNext(level);
+        while (xp >= need && level < Config.XpLevelGuard)
+        {
+            xp -= need;
+            level++;
+            need = Config.XpToNext(level);
+        }
+        return level;
+    }
+
+    /// <summary>
+    /// XP за зачистку одного этажа при текущем спавне DungeonGen:
+    /// min(15, 4+depth) мобов из пула MinDepth≤depth + босс, если он есть.
+    /// Награда считается через MonsterData.ScaleXp — то же, что в игре.
+    /// </summary>
+    private static long FloorXp(int depth)
+    {
+        var pool = MonsterData.All.Values
+            .Where(d => !d.OverworldOnly && !d.Boss && d.MinDepth <= depth)
+            .ToList();
+        double avg = pool.Count > 0
+            ? pool.Average(d => MonsterData.ScaleXp(d.Xp, depth))
+            : 0;
+        int count = Math.Min(15, 4 + depth);
+        double xp = avg * count;
+        var bossKey = MonsterData.BossKeyForDepth(depth);
+        if (bossKey != null && MonsterData.Get(bossKey) is { } boss)
+            xp += MonsterData.ScaleXp(boss.Xp, depth);
+        return (long)Math.Round(xp);
+    }
+
+    private static long CumulativeXp(int lastFloor)
+    {
+        long sum = 0;
+        for (int d = 1; d <= lastFloor; d++) sum += FloorXp(d);
+        return sum;
+    }
+
+    // ── Кривая уровней ──
+
+    [Fact]
+    public void XpCurve_IsStrictlyIncreasing()
+    {
+        for (int level = 1; level < 60; level++)
+            Assert.True(Config.XpToNext(level + 1) > Config.XpToNext(level),
+                $"XpToNext({level + 1}) должен быть больше XpToNext({level})");
+    }
+
+    [Fact]
+    public void MainLine_HitsClassTierMilestones()
+    {
+        // Первое повышение (5) достижимо к 5-му этажу — сразу после
+        // первого босса.
+        Assert.True(LevelFor(CumulativeXp(5)) >= 5,
+            "к 5-му этажу игрок должен дотягивать до первого повышения класса");
+
+        // Второе (15) — к 15-му этажу, до босса вампира.
+        Assert.True(LevelFor(CumulativeXp(15)) >= 15,
+            "к 15-му этажу игрок должен дотягивать до второго повышения класса");
+
+        // Финал сюжетного подземелья — в целевом коридоре 19..22.
+        int endLevel = LevelFor(CumulativeXp(Config.MaxDepth));
+        Assert.InRange(endLevel, 19, 22);
+    }
+
+    [Fact]
+    public void Depths_ReachReservedTierMilestone()
+    {
+        // Зарезервированная веха 30 должна быть достижима к 30-му этажу
+        // «Глубин», иначе она бессмысленна (глубина ≈ уровень).
+        long xp = CumulativeXp(Config.MaxDepth);
+        for (int depth = Config.MaxDepth + 1; depth <= 30; depth++)
+            xp += FloorXp(depth);
+
+        Assert.True(LevelFor(xp) >= 30,
+            $"к 30-му этажу «Глубин» ожидается минимум L30 (сейчас L{LevelFor(xp)})");
+    }
+
+    // ── Вехи классов ──
+
+    [Fact]
+    public void ClassTierLevels_AreStrictlyIncreasing()
+    {
+        var levels = ClassData.ClassChangeLevels;
+        Assert.True(levels.Length >= 2);
+        Assert.Equal(5, levels[0]);
+        Assert.Equal(15, levels[1]);
+        for (int i = 1; i < levels.Length; i++)
+            Assert.True(levels[i] > levels[i - 1],
+                "уровни повышения класса должны строго возрастать");
+    }
+
+    [Fact]
+    public void ClassTierLevels_CoverAllClassTiers()
+    {
+        int maxTier = ClassDefs.All.Values.Max(c => c.Tier);
+        Assert.True(ClassData.ClassChangeLevels.Length >= maxTier - 1,
+            "для каждого существующего тира класса должен быть уровень повышения");
+
+        foreach (var cls in ClassDefs.All.Values.Where(c => c.Next.Length > 0))
+            Assert.True(cls.Tier - 1 < ClassData.ClassChangeLevels.Length,
+                $"ветка '{cls.Key}' (тир {cls.Tier}) не имеет уровня повышения");
+    }
+
+    [Fact]
+    public void Promotion_UnlocksAtTierMilestones()
+    {
+        var p = new Player("warrior");
+
+        p.Level = 4;
+        Assert.Empty(ClassData.AvailablePromotions(p));
+
+        p.Level = 5;
+        Assert.Contains("squire", ClassData.AvailablePromotions(p));
+        Assert.True(ClassData.Promote(p, "squire"));
+        Assert.Equal(1, p.ClassChanges);
+
+        p.Level = 14;
+        Assert.Empty(ClassData.AvailablePromotions(p));
+
+        p.Level = 15;
+        Assert.Contains("knight", ClassData.AvailablePromotions(p));
+        Assert.True(ClassData.Promote(p, "knight"));
+        Assert.Equal(2, p.ClassChanges);
+
+        // Тир 3 — последний в данных: зарезервированная веха 30 не должна
+        // предлагать несуществующее повышение.
+        p.Level = 30;
+        Assert.Empty(ClassData.AvailablePromotions(p));
+    }
+
+    // ── XP в «Глубинах» ──
+
+    [Fact]
+    public void DepthsXp_GrowsWithDepthButStaysFlatThroughStory()
+    {
+        Assert.Equal(6, MonsterData.ScaleXp(6, 1));
+        Assert.Equal(6, MonsterData.ScaleXp(6, Config.MaxDepth));
+        Assert.True(MonsterData.ScaleXp(6, Config.MaxDepth + 1) > 6);
+        // +12% за этаж: на 10 этажей глубже — ×2.2.
+        Assert.Equal(13, MonsterData.ScaleXp(6, Config.MaxDepth + 10));
+
+        Assert.True(
+            MonsterData.CreateEntity("goblin", Config.MaxDepth + 10).XpValue >
+            MonsterData.CreateEntity("goblin", Config.MaxDepth).XpValue);
+    }
+
+    [Fact]
+    public void DepthsXp_IsAnchoredToDepthNotPartyLevel()
+    {
+        int baseXp = MonsterData.Get("goblin")!.Xp;
+        var normal = MonsterData.CreateEntity("goblin", 10);
+        var overLeveled = MonsterData.CreateEntity("goblin", 10, avgPlayerLevel: 60);
+
+        // Награда не растёт от уровня группы — иначе перекачка фармила бы
+        // мелкие этажи лучше глубоких.
+        Assert.Equal(baseXp, normal.XpValue);
+        Assert.Equal(baseXp, overLeveled.XpValue);
+        // Но статы от уровня группы растут — тест действительно проверяет
+        // расхождение между EffectiveLevel и наградой.
+        Assert.True(overLeveled.Atk > normal.Atk);
+    }
+}

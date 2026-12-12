@@ -154,6 +154,21 @@ namespace Aethelgard.Systems
         public const float CritTotalCap = 0.50f;
         public const int ThornsDamage = 2;
         public const float DoubleStrikeChance = 0.15f;
+
+        // ── Защита: DEF даёт процентное снижение урона (не вычитание) ──
+        // 1 DEF = 3% снижения, но не более 75% (порог главного персонажа).
+        // Раньше урон был max(1, ATK − DEF): при DEF ≥ ATK персонаж получал
+        // ровно 1 урон и становился неуязвимым (рыцарь против финального
+        // босса — 88 с до смерти при 11 с до убийства босса).
+        public const double DefReductionPerPoint = 0.03;
+        public const double DefReductionCap = 0.75;
+
+        // ── Уровень монстров: этаж + средний уровень группы на карте ──
+        // effective = depth * 0.6 + avgPlayerLevel * 0.4. При нормальной
+        // игре (уровень ≈ этаж) масштаб не меняется; перекачанный игрок
+        // получает более крепких мобов, недоукомплектованная группа — слабее.
+        public const double MonsterLevelDepthWeight = 0.60;
+        public const double MonsterLevelPartyWeight = 0.40;
         public const int SkillCap = 25;
         public const int CitySafeMargin = 8;
         public const double ManaCrystalChance = 0.08;
@@ -171,6 +186,16 @@ namespace Aethelgard.Systems
         // 20→L21). Золото и экспонент 1.35 не тронуты.
         public const int XpBase = 24;
         public const float XpExponent = 1.35f;
+
+        // ── XP в «Глубинах» и будущих зонах (песочница) ──
+        // Сюжетное подземелье кончается на MaxDepth=20: дальше HP/ATK мобов
+        // продолжают расти (ScaleStats/ScaleBossStats), а базовый XP вида —
+        // нет. +12% за каждый этаж глубже MaxDepth удерживает уровень ≈
+        // глубине (d25→L25, d30→L30, d40→L40) и синхронизирует
+        // зарезервированные вехи классов 30/45 с этажами 30/45.
+        // Этажи 1..20 не меняются — текущая кривая (L5 на d5, L15 на d14,
+        // L21 на d20) сохраняется.
+        public const double XpDepthGrowthPerFloor = 0.12;
     
         // ── MP scaling: +20% HP / +10% ATK за каждого игрока сверх первого ──
         public const float MpHpScalePerPlayer = 0.20f;

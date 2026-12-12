@@ -377,7 +377,7 @@ using Aethelgard.Runtime;
             float xpFrac = p.XpNext > 0 ? (float)p.Xp / p.XpNext : 0f;
             _xp.fill.rectTransform.anchorMax = new Vector2(xpFrac, 1f);
 
-            _atkDef.text = $"ATK {p.Atk} · DEF {p.Df}";
+            _atkDef.text = $"ATK {p.Atk} · DEF {p.Df} ({Rules.DefenseReduction(p) * 100:0}%)";
             _gold.text = $"◆ {p.Gold}";
             _points.text = p.FreePoints > 0 || p.SkillPoints > 0
                 ? $"Очки: {p.FreePoints} · Навыки: {p.SkillPoints}" : "";

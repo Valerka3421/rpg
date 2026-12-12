@@ -215,6 +215,7 @@ using System.Collections.Generic;
                 if (game.Elder != null) _drawList.Add(game.Elder);
                 if (game.QuestBoard != null) _drawList.Add(game.QuestBoard);
             }
+            _drawList.AddRange(map.Companions); // спутники игрока
             DrawEntities(_drawList, game, mapH);
 
             // ── Игрок ──
@@ -293,7 +294,8 @@ using System.Collections.Generic;
             }
             float darkAlpha = Config.IsNight() ? 200f / 255f : 135f / 255f;
             _darkness.color = new Color(5f / 255f, 7f / 255f, 12f / 255f, darkAlpha);
-            float darkDiameter = 2f * Math.Max(2, Config.FovRadius + 1 + Rules.ViewRadiusMod) * Tile;
+            float darkDiameter = 2f * Math.Max(2,
+                Config.FovRadius + 1 + Rules.ViewRadiusMod + game.Player.VisionBonus) * Tile;
             var dbounds = _darkness.sprite.bounds;
             _darkness.transform.localScale = new Vector3(
                 darkDiameter / dbounds.size.x, darkDiameter / dbounds.size.y, 1f);

@@ -307,6 +307,20 @@ namespace Aethelgard.Systems
             RewardXp = s.RewardXp, Generated = true,
         };
     
+        /// <summary>
+        /// Бонусы к наградам делятся между ветками:
+        /// трекер (ищейка) усиливает награды за сбор ресурсов,
+        /// охотник за головами — за доски поручений и убийства.
+        /// Лор/достижение глубины/ремесло остаются без множителя.
+        /// </summary>
+        private static bool QuestBonusApplies(Player player, string type, bool generated) =>
+            player.ClassKey switch
+            {
+                "tracker" => type == "collect",
+                "bounty_hunter" => type == "kill" || generated,
+                _ => false,
+            };
+
         /// <summary>Turn in a completed static quest.</summary>
         public bool TurnIn(string qKey, Player player, Action<int>? onLevelUp = null)
         {
@@ -331,11 +345,14 @@ namespace Aethelgard.Systems
                     player.RemoveItem(q.Target, q.Count);
                 }
             }
-            int gold = (int)Math.Round(q.RewardGold * (1.0 + player.QuestGoldPct));
+            bool bonus = QuestBonusApplies(player, q.Type, generated: false);
+            int gold = (int)Math.Round(q.RewardGold *
+                (bonus ? 1.0 + player.QuestGoldPct : 1.0));
             player.Gold += gold;
             foreach (var (item, cnt) in q.RewardItems) player.AddItem(item, cnt);
             int before = player.Level;
-            player.GainXp((int)Math.Round(q.RewardXp * (1.0 + player.QuestXpPct)));
+            player.GainXp((int)Math.Round(q.RewardXp *
+                (bonus ? 1.0 + player.QuestXpPct : 1.0)));
             for (int lvl = before + 1; lvl <= player.Level; lvl++) onLevelUp?.Invoke(lvl);
             Completed.Remove(qKey);
             TurnedIn.Add(qKey);
@@ -364,9 +381,14 @@ namespace Aethelgard.Systems
                 if (player.ItemCount(data.Target) < data.Count) return false;
                 player.RemoveItem(data.Target, data.Count);
             }
-            player.Gold += data.RewardGold;
+            // Сгенерированные задания приходят с доски поручений: охотник
+            // за головами получает за них бонус, трекер — только за сбор.
+            bool bonus = QuestBonusApplies(player, data.Type, generated: true);
+            player.Gold += (int)Math.Round(data.RewardGold *
+                (bonus ? 1.0 + player.QuestGoldPct : 1.0));
             int before = player.Level;
-            player.GainXp(data.RewardXp);
+            player.GainXp((int)Math.Round(data.RewardXp *
+                (bonus ? 1.0 + player.QuestXpPct : 1.0)));
             for (int lvl = before + 1; lvl <= player.Level; lvl++) onLevelUp?.Invoke(lvl);
             Active.Remove(key);
             TurnedIn.Add(key);

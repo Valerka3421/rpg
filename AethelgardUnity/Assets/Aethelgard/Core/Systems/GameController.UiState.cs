@@ -83,7 +83,7 @@ namespace Aethelgard.Systems
                 _currentLocation = null;
                 Player.X = Aethelgard.World.Overworld.VillageCenter.Item1;
                 Player.Y = Aethelgard.World.Overworld.VillageCenter.Item2;
-                Overworld.RevealAround(Player.X, Player.Y, Config.RevealRadius);
+                Overworld.RevealAround(Player.X, Player.Y, RevealRadius);
                 ShowMessage("Вы вернулись в Город Этельгард.");
                 return true;
             }

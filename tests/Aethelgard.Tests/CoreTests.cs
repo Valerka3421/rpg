@@ -641,4 +641,53 @@ public class HardeningTests
         Assert.Equal(fingerprint, TlsSupport.Fingerprint(cert));
         Assert.Matches("^[0-9A-F]+$", fingerprint);
     }
+
+    [Fact]
+    public void Defense_GivesPercentReductionAndNeverImmune()
+    {
+        var defender = new Entity(0, 0, 100, 100, 0, 10, "Dummy", 'x', Color.White);
+        // 10 DEF → 30%: 39 * 0.7 = 27.3 → 27
+        Assert.Equal(0.30, Rules.DefenseReduction(defender), 3);
+        Assert.Equal(27, Rules.DamageAfterDefense(39, defender));
+
+        defender.Df = 25;
+        // 25 DEF → 75% (потолок): 39 * 0.25 = 9.75 → 10
+        Assert.Equal(10, Rules.DamageAfterDefense(39, defender));
+
+        defender.Df = 100; // сверх потолка — всё равно 75%
+        Assert.Equal(0.75, Rules.DefenseReduction(defender), 3);
+        Assert.Equal(10, Rules.DamageAfterDefense(39, defender));
+
+        // Даже «толстый» защитник получает минимум 1 урон.
+        Assert.Equal(1, Rules.DamageAfterDefense(1, defender));
+    }
+
+    [Fact]
+    public void ManaPotion_RestoresPercentOfMaxMana()
+    {
+        var mage = CharacterFactory.Create("mage");
+        mage.Level = 20;
+        mage.IntStat += 40; // кастерский билд: 15% пула заметно больше 12
+        mage.Recalc();
+        mage.Mana = 0;
+        int expected = Math.Max(1, mage.MaxMana * 15 / 100);
+
+        mage.AddItem("mana_s", 1);
+        Assert.True(mage.UseItem("mana_s"));
+        Assert.Equal(expected, mage.Mana);
+        Assert.True(expected > 12, "15% пула мага на 20 уровне больше старых 12");
+    }
+
+    [Fact]
+    public void MonsterLevel_BlendsDepthAndPartyLevel()
+    {
+        Assert.Equal(20, MonsterData.EffectiveLevel(20, 0));
+        Assert.Equal(20, MonsterData.EffectiveLevel(20, 20));
+        Assert.Equal(22, MonsterData.EffectiveLevel(20, 25));
+
+        var normal = MonsterData.CreateEntity("goblin", 10);
+        var scaled = MonsterData.CreateEntity("goblin", 10, avgPlayerLevel: 25);
+        Assert.True(scaled.MaxHp > normal.MaxHp);
+        Assert.True(scaled.Atk >= normal.Atk);
+    }
 }
