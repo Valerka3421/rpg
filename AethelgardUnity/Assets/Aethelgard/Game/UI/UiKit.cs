@@ -227,6 +227,45 @@ using UnityEngine;
             return true;
         }
 
+        /// <summary>Круг заданного диаметра (px) с рамкой и бликом сверху-слева —
+        /// узел дерева навыков, бейдж. Печётся в точном размере: при ином
+        /// масштабе пиксели «плывут».</summary>
+        public static Sprite Circle(Color fill, Color border, int borderPx, int size = 64)
+        {
+            borderPx = Mathf.Max(1, borderPx);
+            size = Mathf.Max(8, size);
+            string key = $"circ{size}_{borderPx}_{(int)(fill.r * 255)}{(int)(fill.g * 255)}" +
+                $"{(int)(fill.b * 255)}{(int)(fill.a * 255)}_{(int)(border.r * 255)}" +
+                $"{(int)(border.g * 255)}{(int)(border.b * 255)}";
+            if (_sprites.TryGetValue(key, out var s) && s != null) return s;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Point;
+            var px = new Color32[size * size];
+            float half = size / 2f;
+            var f = (Color32)fill;
+            var b = (Color32)border;
+            var hi = new Color32((byte)Mathf.Min(255f, fill.r * 255f * 1.18f + 10f),
+                (byte)Mathf.Min(255f, fill.g * 255f * 1.18f + 10f),
+                (byte)Mathf.Min(255f, fill.b * 255f * 1.18f + 10f), f.a);
+            var none = new Color32(0, 0, 0, 0);
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = x + 0.5f - half, dy = y + 0.5f - half;
+                    float dist = Mathf.Sqrt(dx * dx + dy * dy);
+                    px[(size - 1 - y) * size + x] = dist > half - 0.4f ? none
+                        : dist > half - borderPx ? b
+                        : dist > half - borderPx - 2f && dx + dy < 0f ? hi
+                        : f;
+                }
+            tex.SetPixels32(px);
+            tex.Apply();
+            s = Sprite.Create(tex, new Rect(0, 0, size, size), Vector2.one * 0.5f, 100,
+                0, SpriteMeshType.FullRect, Vector4.zero);
+            _sprites[key] = s;
+            return s;
+        }
+
         /// <summary>Гексагон (pointy-top) с рамкой — узел дерева навыков.</summary>
         public static Sprite Hex(float radius, int border, Color fill, Color borderColor,
             Color? outer = null)

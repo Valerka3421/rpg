@@ -195,9 +195,8 @@ using Aethelgard.Render;
         }
 
         private const int TreeLeft = 60, TreeTop = 132, TreeW = 920, TreeH = 856; // фрейм
-        private const int ContentW = 1040, ContentH = 1150;                       // карта
-        private const int LadderTop = 716, CardH = 100, LadderPitch = 150;
-        private const float NodeW = 64, NodeH = 74;
+        private const int ContentW = 1240, ContentH = 1800;                       // карта
+        private const int LadderTop = 1330, CardH = 100, LadderPitch = 150;
         private const string ClassSel = "class:";
 
         private TreeViewport _vp = null!;
@@ -206,11 +205,55 @@ using Aethelgard.Render;
         private Text _zoomLabel = null!;
         private int _zoomPct = -1;
 
+        // Радиальная раскладка (как в Path of Exile): корень в центре, каждый
+        // ярус — своя окружность, сектор ребёнка пропорционален весу поддерева.
+        private static readonly float[] RowRadius = { 0f, 150f, 290f, 430f, 570f };
+        private static readonly Vector2 TreeHub = new Vector2(ContentW / 2f, 650f);
+        private static Vector2[]? _radial;
+
+        private static int Weight(int pos)
+        {
+            int w = 1;                                   // «своя» доля сектора
+            for (int c = 0; c < ParentOf.Length; c++)
+                if (ParentOf[c] == pos) w += Weight(c);
+            return w;
+        }
+
         private static Vector2 NodeCenter(int position)
         {
-            var (row, index, count, _) = LayoutOf(position);
-            float x = 80 + (index + 0.5f) * 880f / count;
-            return new Vector2(x, 70 + row * 130);
+            if (_radial == null)
+            {
+                _radial = new Vector2[ParentOf.Length];
+                // снизу оставлен «коридор» 60°: в него приходит линия от класса
+                AssignSector(0, -30f, 330f);
+            }
+            return TreeHub + _radial[position];
+        }
+
+        private static void AssignSector(int pos, float a0, float a1)
+        {
+            var (row, _, _, _) = LayoutOf(pos);
+            float mid = ((a0 + a1) / 2f - 90f) * Mathf.Deg2Rad;   // 0° — вверх
+            _radial![pos] = new Vector2(Mathf.Cos(mid), Mathf.Sin(mid)) * RowRadius[row];
+            var kids = new List<int>(4);
+            for (int c = 0; c < ParentOf.Length; c++)
+                if (ParentOf[c] == pos) kids.Add(c);
+            int total = 0;
+            foreach (var k in kids) total += Weight(k);
+            float a = a0;
+            foreach (var k in kids)
+            {
+                float next = a + (a1 - a0) * Weight(k) / Mathf.Max(1, total);
+                AssignSector(k, a, next);
+                a = next;
+            }
+        }
+
+        /// <summary>Диаметр узла: чем ближе к корню — тем крупнее (иерархия).</summary>
+        private static int NodeDiameter(int position)
+        {
+            var (row, _, _, _) = LayoutOf(position);
+            return row == 0 ? 78 : row <= 2 ? 62 : row == 3 ? 56 : 50;
         }
 
         /// <summary>Лестница классов ветки: Т1, его наследники (Т2), их наследники (Т3).</summary>
@@ -309,7 +352,14 @@ using Aethelgard.Render;
                 }
             }
 
-            // Линии: родитель → ребёнок (изучено/доступно — светлые)
+            // Направляющие окружности ярусов — «созвездие» читается целиком
+            for (int ring = 1; ring < RowRadius.Length; ring++)
+                GuideRing(content.transform, TreeHub, RowRadius[ring] + 58f,
+                    UITheme.C(92, 84, 140, 0.28f));
+            Ring(content.transform, TreeHub, RowRadius[1] - 56f, UITheme.C(120, 220, 210, 0.35f), 2);
+
+            // Линии: родитель → ребёнок, от края до края узла; тёмная подложка
+            // даёт глубину, светлый ход — только у изученных веток
             foreach (var n in nodes)
             {
                 int par = ParentOf[n.Position];
@@ -317,9 +367,13 @@ using Aethelgard.Render;
                 var parentNode = nodes.FirstOrDefault(x => x.Position == par);
                 if (parentNode == null) continue;
                 bool lit = SkillTree.HasNode(p, parentNode.Key);
-                Link(content.transform, NodeCenter(par) + new Vector2(0, NodeH / 2),
-                    NodeCenter(n.Position) + new Vector2(0, -NodeH / 2),
-                    lit ? _t.LinkLearned : _t.LinkLocked, 3);
+                Vector2 a = NodeCenter(par), b = NodeCenter(n.Position);
+                var dir = (b - a).normalized;
+                Vector2 from = a + dir * (NodeDiameter(par) / 2f - 2f);
+                Vector2 to = b - dir * (NodeDiameter(n.Position) / 2f - 2f);
+                Link(content.transform, from, to, UITheme.C(10, 9, 20, 0.9f), 9);
+                Link(content.transform, from, to,
+                    lit ? _t.LinkLearned : UITheme.C(96, 88, 138, 0.75f), lit ? 5 : 3);
             }
             foreach (var node in nodes)
                 DrawNode(content.transform, p, node, NodeCenter(node.Position));
@@ -329,6 +383,11 @@ using Aethelgard.Render;
             var open = ClassData.AvailablePromotions(p);
             var used = new HashSet<string>();
             foreach (var def in ladder) used.Add(def.Key);
+            // базовый класс «растёт» из корня дерева
+            if (ladder.Count > 0)
+                Link(content.transform, new Vector2(ContentW / 2f, LadderTop),
+                    TreeHub + new Vector2(0, NodeDiameter(0) / 2f),
+                    OnPath(p, ladder[0].Key) ? _t.LinkLearned : _t.LinkLocked, 4);
             foreach (var def in ladder)
             {
                 var from = ClassData.Get(def.Base);
@@ -407,62 +466,94 @@ using Aethelgard.Render;
             UiKit.Img(go, c).raycastTarget = false;
         }
 
+        /// <summary>Кольцо заданного радиуса — обводка узла, бейдж.</summary>
+        private static Image Ring(Transform parent, Vector2 c, float r, Color border, int borderPx)
+        {
+            var go = UiKit.Node("Ring", null);
+            int size = Mathf.RoundToInt(r * 2f);
+            UiKit.Place(go, parent, Mathf.RoundToInt(c.x - r), Mathf.RoundToInt(c.y - r), size, size);
+            var img = UiKit.Img(go, Color.white);
+            img.sprite = UiKit.Circle(new Color(0f, 0f, 0f, 0f), border, borderPx, size);
+            img.raycastTarget = false;
+            return img;
+        }
+
+        /// <summary>Направляющая окружность из отрезков (толщина в точных px).</summary>
+        private void GuideRing(Transform parent, Vector2 c, float r, Color color)
+        {
+            const int seg = 72;
+            Vector2 prev = c + new Vector2(r, 0f);
+            for (int i = 1; i <= seg; i++)
+            {
+                float ang = i / (float)seg * Mathf.PI * 2f;
+                Vector2 cur = c + new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * r;
+                Link(parent, prev, cur, color, 2);
+                prev = cur;
+            }
+        }
+
         private void DrawNode(Transform parent, Player p, SkillTree.Node node, Vector2 pos)
         {
             bool learned = NodeState(p, node, out bool canLearn, out bool blocked);
             bool open = !learned && !blocked;
-            const int w = (int)NodeW, h = (int)NodeH;
+            int d = NodeDiameter(node.Position);
+            const int pad = 12;                        // поле под свечение и бейдж
 
-            Color fill = learned ? UITheme.C(90, 220, 210)
-                : open ? UITheme.C(30, 96, 90) : UITheme.C(30, 28, 46);
-            Color border = learned ? UITheme.C(200, 250, 245)
-                : open ? UITheme.C(120, 230, 220) : _t.PanelBorderDark;
-            Color glyph = learned ? UITheme.C(16, 64, 60)
-                : open ? UITheme.C(210, 252, 248) : UITheme.C(110, 104, 140);
+            Color fill = learned ? UITheme.C(98, 214, 204)
+                : open ? UITheme.C(60, 62, 96) : UITheme.C(27, 25, 42);
+            Color border = learned ? UITheme.C(216, 252, 246)
+                : open ? UITheme.C(152, 212, 208) : UITheme.C(78, 72, 106);
+            Color ink = learned ? UITheme.C(14, 58, 56)
+                : open ? _t.Text : UITheme.C(106, 100, 136);
 
             var holder = UiKit.Node("Node_" + node.Key, null);
-            UiKit.Place(holder, parent, (int)(pos.x - w / 2 - 6), (int)(pos.y - h / 2 - 6),
-                w + 12, h + 12);
+            UiKit.Place(holder, parent, Mathf.RoundToInt(pos.x - d / 2 - pad),
+                Mathf.RoundToInt(pos.y - d / 2 - pad), d + pad * 2, d + pad * 2);
+            var mid = new Vector2(d / 2f + pad, d / 2f + pad);
             if (_selNodeKey == node.Key)
-            {
-                var ring = UiKit.Solid(holder.transform, 0, 0, w + 12, h + 12,
-                    _t.BtnSelHiLine, "SelRing");
-                ring.GetComponent<Image>().raycastTarget = false;
-                var inset = UiKit.Solid(holder.transform, 3, 3, w + 6, h + 6,
-                    _t.PanelDark, "SelInset");
-                inset.GetComponent<Image>().raycastTarget = false;
-            }
-            var shape = UiKit.Node("Shape", null);
-            UiKit.Place(shape, holder.transform, 6, 6, w, h);
-            var img = shape.AddComponent<Image>();
-            img.sprite = UiKit.NodeArrow(fill, border);
-            img.raycastTarget = true;
+                Ring(holder.transform, mid, d / 2f + 7f, _t.BtnSelHiLine, 3);
 
             var icon = LoadSkillIcon(SkillTree.ArchetypeOf(p.ClassKey), node.Position);
+            var shape = UiKit.Node("Shape", null);
+            UiKit.Place(shape, holder.transform, pad, pad, d, d);
+            var img = shape.AddComponent<Image>();
+            // Иконка умения — круглая «медаль»: она и есть тело узла, состояние
+            // показывает внешнее кольцо и бейдж. Без иконки — круг с глифом.
+            img.sprite = icon != null ? icon : UiKit.Circle(fill, border, 3, d);
+            img.preserveAspect = true;
+            img.raycastTarget = true;
+            img.color = blocked ? new Color(0.5f, 0.48f, 0.56f) : Color.white;
             if (icon != null)
-            {
-                var iconGo = UiKit.Node("Icon", null);
-                UiKit.Place(iconGo, shape.transform, 11, 16, 38, 38);
-                var ii = iconGo.AddComponent<Image>();
-                ii.sprite = icon;
-                ii.preserveAspect = true;
-                ii.color = glyph;
-                ii.raycastTarget = false;
-            }
+                Ring(holder.transform, mid, d / 2f + 1f, border, learned || open ? 3 : 2);
             else
             {
-                UiKit.Label(shape.transform, 0, 0, w - 14, h, GlyphOf(node), _t.H2Size,
-                    glyph, _t, TextAnchor.MiddleCenter, "Glyph");
+                var glyph = UiKit.Label(shape.transform, 0, 0, d, d, GlyphOf(node), _t.H2Size,
+                    ink, _t, TextAnchor.MiddleCenter, "Glyph");
+                glyph.raycastTarget = false;
+            }
+
+            // Бейдж в правом нижнем углу: изучено — зелёная галочка,
+            // закрыто — красный с требуемым уровнем (как на референсе)
+            if (learned || blocked)
+            {
+                const int bd = 22;
+                var badge = UiKit.Node("Badge", null);
+                UiKit.Place(badge, holder.transform, pad + d - bd + 5, pad + d - bd + 5, bd, bd);
+                var bi = badge.AddComponent<Image>();
+                bi.sprite = UiKit.Circle(learned ? UITheme.C(104, 196, 92) : UITheme.C(196, 64, 60),
+                    UITheme.C(226, 236, 230), 2, bd);
+                bi.raycastTarget = false;
+                UiKit.Label(badge.transform, 0, 0, bd, bd, learned ? "✓" : node.Level.ToString(),
+                    _t.TinySize - 1, Color.white, _t, TextAnchor.MiddleCenter, "BadgeT")
+                    .raycastTarget = false;
             }
 
             // Подпись под узлом: изучено/открыто — суть эффекта, закрыто — ???
-            string label = blocked ? "???" : ShortLabel(node);
-            UiKit.Label(holder.transform, -40, h + 14, w + 92, 20, label, _t.TinySize + 1,
-                learned ? _t.Text : open ? _t.TextDim : _t.TextMuted, _t,
+            string label = blocked ? new string('?', 3) : ShortLabel(node);
+            var name = UiKit.Label(holder.transform, -70, d + pad * 2 - 4, d + 140, 20, label,
+                _t.TinySize + 1, learned ? _t.Text : open ? _t.TextDim : _t.TextMuted, _t,
                 TextAnchor.MiddleCenter, "NodeName");
-            if (blocked)
-                UiKit.Label(holder.transform, -40, h + 32, w + 92, 18, $"ур. {node.Level}",
-                    _t.TinySize, _t.TextMuted, _t, TextAnchor.MiddleCenter, "NodeLvl");
+            name.raycastTarget = false;
 
             string captured = node.Key;
             var btn = shape.AddComponent<Button>();

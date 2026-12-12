@@ -184,6 +184,16 @@ namespace Aethelgard.Runtime
                 var frame = (RectTransform)area.transform;
                 Vector2 screen = RectTransformUtility.WorldToScreenPoint(
                     null, frame.TransformPoint(frame.rect.center));
+                // вся карта целиком (как кнопка «ВСЯ КАРТА»), затем исходный вид
+                var vp = area.GetComponent<TreeViewport>();
+                if (vp != null)
+                {
+                    vp.FitAll();
+                    yield return new WaitForSeconds(0.3f);
+                    yield return Shot("cap-skills_fit");
+                    vp.SetView(0.8f, new Vector2(0f, -10000f));
+                }
+
                 var wheel = new PointerEventData(es) { position = screen, scrollDelta = Vector2.up };
                 for (int i = 0; i < 3; i++)
                     ExecuteEvents.Execute(area, wheel, ExecuteEvents.scrollHandler);
