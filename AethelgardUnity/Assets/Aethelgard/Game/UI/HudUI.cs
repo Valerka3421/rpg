@@ -102,19 +102,25 @@ using Aethelgard.Runtime;
             var ht = hero.transform;
             UiKit.Label(ht, 20, 10, 376, 24, "ГЕРОЙ", _t.SmallSize, _t.Title, _t,
                 TextAnchor.MiddleLeft, "HeroTitle");
-            _plate = UiKit.Label(ht, 20, 38, 220, 44, "", _t.BodySize, _t.Text, _t,
+            _plate = UiKit.Label(ht, 20, 36, 220, 42, "", _t.BodySize, _t.Text, _t,
                 TextAnchor.UpperLeft, "Plate");
-            _gold = UiKit.Label(ht, 250, 38, 146, 24, "", _t.BodySize, _t.Gold, _t,
+            _gold = UiKit.Label(ht, 250, 36, 146, 24, "", _t.BodySize, _t.Gold, _t,
                 TextAnchor.UpperRight, "Gold");
-            _atkDef = UiKit.Label(ht, 250, 64, 146, 20, "", _t.SmallSize, _t.TextDim, _t,
+            _atkDef = UiKit.Label(ht, 250, 62, 146, 20, "", _t.SmallSize, _t.TextDim, _t,
                 TextAnchor.UpperRight, "AtkDef");
-            _hp = UiKit.Bar(ht, 20, 88, 376, 20, _t, _t.Hp);
-            _mp = UiKit.Bar(ht, 20, 112, 376, 14, _t, _t.ManaPy);
-            _xp = UiKit.Bar(ht, 20, 130, 376, 8, _t, _t.Xp);
-            _points = UiKit.Label(ht, 20, 140, 250, 18, "", _t.SmallSize, _t.Heal, _t,
+            _hp = UiKit.Bar(ht, 20, 84, 376, 20, _t, _t.Hp);
+            _mp = UiKit.Bar(ht, 20, 106, 376, 14, _t, _t.ManaPy);
+            _xp = UiKit.Bar(ht, 20, 121, 376, 8, _t, _t.Xp);
+            // нижняя строка должна целиком уложиться в карточку (150 px) — раньше
+            // начиналась на 140-й и срезалась рамкой
+            // одна строка, без переноса: подпись локации в 126 px не влезала
+            // и её вторая строка срезалась рамкой
+            _points = UiKit.Label(ht, 20, 129, 190, 18, "", _t.TinySize + 1, _t.Heal, _t,
                 TextAnchor.UpperLeft, "Points");
-            _locName = UiKit.Label(ht, 270, 140, 126, 18, "", _t.SmallSize, _t.TextDim, _t,
+            _points.horizontalOverflow = HorizontalWrapMode.Overflow;
+            _locName = UiKit.Label(ht, 214, 129, 182, 18, "", _t.TinySize + 1, _t.TextDim, _t,
                 TextAnchor.UpperRight, "Location");
+            _locName.horizontalOverflow = HorizontalWrapMode.Overflow;
         }
 
         // ── Журнал с вкладками + строка чата ──
