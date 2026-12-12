@@ -122,6 +122,40 @@ public class BalanceTests
     }
 
     [Fact]
+    public void Promotion_Tier3_RequiresItsOwnTier2()
+    {
+        // В любой ветке Т3 нельзя получить ни из Т1, ни из чужого Т2 —
+        // только из своего родителя, и только на своём уровне.
+        foreach (var rootKey in new[] { "warrior", "mage", "rogue", "artisan" })
+        {
+            var root = ClassData.Get(rootKey)!;
+            foreach (var k2 in root.Next)
+            {
+                var t2 = ClassData.Get(k2)!;
+                foreach (var k3 in t2.Next)
+                {
+                    var direct = new Player(rootKey) { Level = 100 };
+                    Assert.DoesNotContain(k3, ClassData.AvailablePromotions(direct));
+                    Assert.False(ClassData.Promote(direct, k3), $"{rootKey} -> {k3} в обход {k2}");
+
+                    // чужой Т2 (другая ветка того же корня) тоже не даёт этот Т3
+                    var other = root.Next.FirstOrDefault(x => x != k2);
+                    if (other != null)
+                    {
+                        var stranger = new Player(other) { Level = 100, ClassChanges = 1 };
+                        Assert.False(ClassData.Promote(stranger, k3), $"{other} -> {k3}");
+                    }
+
+                    // свой Т2 — да
+                    var own = new Player(k2) { Level = 15, ClassChanges = 1 };
+                    Assert.True(ClassData.Promote(own, k3), $"{k2} -> {k3}");
+                    Assert.Equal(k3, own.ClassKey);
+                }
+            }
+        }
+    }
+
+    [Fact]
     public void Promotion_UnlocksAtTierMilestones()
     {
         var p = new Player("warrior");

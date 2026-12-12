@@ -61,7 +61,7 @@ using Aethelgard.Render;
         {
             var p = _game.Player;
             if (p == null) return;
-            string sig = $"{_game.SkillTab}|{p.SkillPoints}|{p.Level}|{p.LearnedNodes.Count}|" +
+            string sig = $"{p.ClassKey}|{_game.SkillTab}|{p.SkillPoints}|{p.Level}|{p.LearnedNodes.Count}|" +
                          $"{CraftBranchLevel(p)}|{_selNodeKey}";
             if (sig != _sig)
             {
@@ -195,8 +195,9 @@ using Aethelgard.Render;
         }
 
         private const int TreeLeft = 60, TreeTop = 132, TreeW = 920, TreeH = 856; // фрейм
-        private const int ContentW = 1360, ContentH = 1440;                       // карта
+        private Vector2 _size;                // размер карты (квадрат), центр — в TreeHubX
         private const string ClassSel = "class:";
+        private const string ActiveSel = "active:";      // active:<класс>:<номер>
 
         private TreeViewport _vp = null!;
         private float _zoom;              // вид фрейма между перестройками
@@ -206,11 +207,17 @@ using Aethelgard.Render;
 
         // Радиальная раскладка (как в Path of Exile): корень в центре, каждый
         // ярус — своя окружность, сектор ребёнка пропорционален весу поддерева.
-        private static readonly float[] RowRadius = { 130f, 250f, 370f, 490f, 600f };
-        private const float SkillArc = 100f;         // полуширина веера навыков, град.
-        private const float ClassT2R = 400f, ClassT3R = 650f, ClassArc = 46f;
-        private static readonly Vector2 TreeHub = new Vector2(ContentW / 2f, 690f);
-        private static Vector2[]? _radial;
+        // ── Раскладка по образцу Another RPG Mod (Terraria): единая паутина,
+        //    где классы — обычные узлы между узлами навыков и характеристик:
+        //    центр (Т1) → опорный навык → класс Т2 → ОБЩАЯ характеристика
+        //    (одна на двух соседей-Т2) → класс Т3 → навык → навык/характеристика.
+        //    Секторов столько, сколько классов Т2 у ветки. ──
+        private const float RA = 160f, RE = 320f, RT = 480f;       // навык, характеристика, Т3
+        private static readonly float[] ChainR = { 630f, 780f, 930f };
+        private const float ChainStep = 17f;                        // шаг Т3 внутри сектора, град.
+        private Vector2 _hub;
+        private string? _planKey;
+        private readonly Vector2[] _plan = new Vector2[18];        // смещение узла от центра
 
         /// <summary>Точка на луче: угол в градусах от «вверх» по часовой стрелке.</summary>
         private static Vector2 Pol(float deg, float r)
@@ -219,61 +226,28 @@ using Aethelgard.Render;
             return new Vector2(Mathf.Sin(a), -Mathf.Cos(a)) * r;
         }
 
-        private static int Weight(int pos)
-        {
-            int w = 1;                                   // «своя» доля сектора
-            for (int c = 0; c < ParentOf.Length; c++)
-                if (ParentOf[c] == pos) w += Weight(c);
-            return w;
-        }
+        private static float SectorAngle(int i, int n) => n <= 1 ? 0f : 360f * i / n;
+        private static float EdgeAngle(int i, int n) => n <= 1 ? 0f : 360f * (i + 0.5f) / n;
+        private static int Tier2Count(List<ClassData.Def> ladder) => ladder.Count(c => c.Tier == 2);
 
-        private static Vector2 NodeCenter(int position)
-        {
-            if (_radial == null)
-            {
-                _radial = new Vector2[ParentOf.Length];
-                // веер навыков — вверх; внизу место под ярусы классов
-                AssignSector(0, -SkillArc, SkillArc);
-            }
-            return TreeHub + _radial[position];
-        }
+        /// <summary>Угол класса Т3: наследники Т2 идут веером внутри сектора.</summary>
+        private static float T3Angle(int sector, int index, int count, int n) =>
+            SectorAngle(sector, n) + (index - (count - 1) / 2f) * ChainStep;
 
-        private static void AssignSector(int pos, float a0, float a1)
-        {
-            var (row, _, _, _) = LayoutOf(pos);
-            _radial![pos] = Pol((a0 + a1) / 2f, RowRadius[row]);
-            var kids = new List<int>(4);
-            for (int c = 0; c < ParentOf.Length; c++)
-                if (ParentOf[c] == pos) kids.Add(c);
-            int total = 0;
-            foreach (var k in kids) total += Weight(k);
-            float a = a0;
-            foreach (var k in kids)
-            {
-                float next = a + (a1 - a0) * Weight(k) / Mathf.Max(1, total);
-                AssignSector(k, a, next);
-                a = next;
-            }
-        }
-
-        /// <summary>Узел класса в древе: базовый — центр, Т2 — нижний веер
-        /// (180° = вниз), Т3 — за своим родителем Т2.</summary>
         private static Vector2 ClassCenter(List<ClassData.Def> ladder, ClassData.Def def)
         {
+            int n = Tier2Count(ladder);
+            if (def.Tier <= 1) return _hubStatic;
             var t2 = ladder.Where(c => c.Tier == 2).ToList();
-            if (def.Tier <= 1) return TreeHub;
-            if (def.Tier == 2)
-                return TreeHub + Pol(ClassAngle(t2.IndexOf(def), t2.Count), ClassT2R);
-            var parent = t2.FirstOrDefault(c => Array.IndexOf(c.Next, def.Key) >= 0);
-            if (parent == null) return TreeHub + Pol(180f, ClassT3R);
-            int n = parent.Next.Length;
-            int i = Array.IndexOf(parent.Next, def.Key);
-            return TreeHub + Pol(ClassAngle(t2.IndexOf(parent), t2.Count) + (i - (n - 1) / 2f) * 46f,
-                ClassT3R);
+            int si = t2.FindIndex(c => c.Key == def.Key);
+            if (def.Tier == 2 && si >= 0) return _hubStatic + Pol(SectorAngle(si, n), RE);
+            int pi = t2.FindIndex(c => Array.IndexOf(c.Next, def.Key) >= 0);
+            if (pi < 0) return _hubStatic;
+            int j = Array.IndexOf(t2[pi].Next, def.Key);
+            return _hubStatic + Pol(T3Angle(pi, j, t2[pi].Next.Length, n), RT);
         }
 
-        private static float ClassAngle(int index, int count) =>
-            count <= 1 ? 180f : 180f - ClassArc + index / (count - 1f) * ClassArc * 2f;
+        private static Vector2 _hubStatic;    // центр карты (ставится в BuildPlan)
 
         /// <summary>Класс, из которого переходят в def (Т1 → Т2 → Т3).</summary>
         private static ClassData.Def? FromClass(List<ClassData.Def> ladder, ClassData.Def def)
@@ -283,13 +257,127 @@ using Aethelgard.Render;
         }
 
         private static int ClassDiameter(ClassData.Def def) =>
-            def.Tier <= 1 ? 100 : def.Tier == 2 ? 86 : 74;
+            def.Tier <= 1 ? 104 : def.Tier == 2 ? 92 : 80;
 
-        /// <summary>Диаметр узла: чем ближе к корню — тем крупнее (иерархия).</summary>
-        private static int NodeDiameter(int position)
+        /// <summary>План раскладки 18 узлов навыков под конкретную лестницу
+        /// классов: опорные навыки и общие характеристики — ближние кольца,
+        /// остальные узлы — цепочками за классами Т3 (чем дальше, тем выше уровень).</summary>
+        private void BuildPlan(List<ClassData.Def> ladder)
         {
-            var (row, _, _, _) = LayoutOf(position);
-            return row == 0 ? 66 : row <= 2 ? 62 : row == 3 ? 56 : 50;
+            string key = string.Join(",", ladder.Where(c => c.Tier == 2).Select(c => c.Next.Length));
+            if (key == _planKey) return;
+            _planKey = key;
+            for (int i = 0; i < _plan.Length; i++) _plan[i] = Vector2.zero;
+
+            var stats = new Queue<int>(Enumerable.Range(12, 6));
+            var skills = new Queue<int>(Enumerable.Range(0, 12));
+            var t2 = ladder.Where(c => c.Tier == 2).ToList();
+            int n = t2.Count;
+            float maxR = RA;
+            if (n == 0)
+            {
+                // нет лестницы классов: узлы тремя кольцами по уровню
+                for (int i = 0; i < 18; i++)
+                {
+                    float r = 170f + i / 6 * 150f;
+                    _plan[i] = Pol(360f * (i % 6) / 6f + (i / 6) * 30f, r);
+                    maxR = Mathf.Max(maxR, r);
+                }
+            }
+            else
+            {
+                for (int i = 0; i < n && skills.Count > 0; i++)
+                    _plan[skills.Dequeue()] = Pol(SectorAngle(i, n), RA);
+                // общая характеристика — на «ребре» между соседними секторами
+                int edges = n >= 2 ? n : 0;
+                var edgeStat = new int[n];
+                for (int i = 0; i < edges; i++)
+                {
+                    int pos = stats.Count > 0 ? stats.Dequeue() : skills.Dequeue();
+                    edgeStat[i] = pos;
+                    _plan[pos] = Pol(EdgeAngle(i, n), RE);
+                }
+                maxR = Mathf.Max(RA, edges > 0 ? RE : RA);
+                // цепочки за каждым Т3
+                var slots = new List<(int Sector, int Index, int Count)>();
+                foreach (var (c, si) in t2.Select((c, i) => (c, i)))
+                    for (int j = 0; j < c.Next.Length; j++) slots.Add((si, j, c.Next.Length));
+                var rest = new Queue<int>(Enumerable.Range(0, 18).Where(i => _plan[i] == Vector2.zero));
+                for (int ring = 0; ring < ChainR.Length && rest.Count > 0; ring++)
+                    foreach (var (si, j, cnt) in slots)
+                    {
+                        if (rest.Count == 0) break;
+                        _plan[rest.Dequeue()] = Pol(T3Angle(si, j, cnt, n), ChainR[ring]);
+                        maxR = Mathf.Max(maxR, ChainR[ring]);
+                    }
+            }
+            _extent = maxR + 110f;
+            BuildActives(ladder);
+        }
+
+        /// <summary>Слоты активных навыков: у КАЖДОГО класса ветки — своя
+        /// ветка (Т1 — между секторами, Т2 — внутрь к центру, Т3 — параллельно
+        /// цепочке навыков). Если навык ещё не описан в данных, слот остаётся
+        /// зарезервированным и займётся, когда навык добавят.</summary>
+        private const int ActivesPerClass = 2;
+        private const float ActiveD = 48f;
+        private readonly List<(ClassData.Def Def, int Index, Vector2 Pos)> _actives = new();
+        private string? _activesKey;
+
+        private void BuildActives(List<ClassData.Def> ladder)
+        {
+            string key = string.Join(",", ladder.Select(c => c.Key + ":" + c.ActiveSkills.Count));
+            if (key == _activesKey) return;
+            _activesKey = key;
+            _actives.Clear();
+            var t2 = ladder.Where(c => c.Tier == 2).ToList();
+            int n = t2.Count;
+            if (ladder.Count > 0)
+            {
+                int rootSlots = Mathf.Max(ActivesPerClass, n);
+                for (int i = 0; i < rootSlots; i++)
+                    _actives.Add((ladder[0], i, Pol(n >= 2 ? EdgeAngle(i, n) : (i - (rootSlots - 1) / 2f) * 40f, RA)));
+            }
+            foreach (var c in ladder)
+            {
+                if (c.Tier == 2)
+                {
+                    int si = t2.IndexOf(c);
+                    for (int k = 0; k < ActivesPerClass; k++)
+                        _actives.Add((c, k, Pol(SectorAngle(si, n) + (k == 0 ? 22f : -22f), 215f)));
+                }
+                else if (c.Tier >= 3)
+                {
+                    var par = t2.FirstOrDefault(x => Array.IndexOf(x.Next, c.Key) >= 0);
+                    if (par == null) continue;
+                    float ang = T3Angle(t2.IndexOf(par), Array.IndexOf(par.Next, c.Key), par.Next.Length, n) + 9f;
+                    for (int k = 0; k < ActivesPerClass; k++)
+                        _actives.Add((c, k, Pol(ang, RT + 120f + 90f * k)));
+                }
+            }
+            foreach (var a in _actives)
+                _extent = Mathf.Max(_extent, a.Pos.magnitude + 110f);
+        }
+
+        private Vector2 ActivePos(ClassData.Def def, int index)
+        {
+            foreach (var a in _actives)
+                if (a.Def == def && a.Index == index) return _hub + a.Pos;
+            return ClassCenter(Ladder(_game.Player), def);
+        }
+
+        private float _extent = 800f;
+
+        private Vector2 NodeCenter(int position) => _hub + _plan[position];
+        private int NodeDiameter(int position) => position < 12 &&
+            _plan[position].magnitude <= RA + 1f ? 62 : 54;
+
+        private int EdgeStat(int i, int n)
+        {
+            // позиция узла-характеристики на ребре i (между секторами i и i+1)
+            for (int pos = 12; pos < 18; pos++)
+                if (_plan[pos] == Pol(EdgeAngle(i, n), RE)) return pos;
+            return -1;
         }
 
         /// <summary>Лестница классов ветки: Т1, его наследники (Т2), их наследники (Т3).</summary>
@@ -349,26 +437,34 @@ using Aethelgard.Render;
             UiKit.Img(area, _t.PanelDark);
             area.AddComponent<RectMask2D>();
 
+            // План раскладки и размер карты зависят от лестницы классов
+            BuildPlan(Ladder(p));
+            _size = new Vector2(_extent * 2f, _extent * 2f);
+            _hub = new Vector2(_extent, _extent);
+            _hubStatic = _hub;
             var content = UiKit.Node("TreeContent", area.transform);
-            UiKit.RegisterSize(content.transform, new Vector2(ContentW, ContentH));
-            var map = UiKit.Solid(content.transform, 0, 0, ContentW, ContentH,
+            UiKit.RegisterSize(content.transform, _size);
+            var map = UiKit.Solid(content.transform, 0, 0, (int)_size.x, (int)_size.y,
                 UITheme.Shade(_t.PanelDark, 1.3f), "MapBg");
             map.GetComponent<Image>().raycastTarget = false;
 
             var vp = area.AddComponent<TreeViewport>();
             vp.Setup((RectTransform)content.transform, new Vector2(TreeW, TreeH),
-                new Vector2(ContentW, ContentH));
+                _size);
             _vp = vp;
             _zoomPct = -1;
             if (_zoom <= 0f)
                 // первый показ: верх карты (дерево навыков) в читаемом масштабе;
                 // вся карта целиком — кнопка «ВСЯ КАРТА»
-                vp.SetView(0.8f, new Vector2(0f, -10000f));
+                // первый показ: вся карта, если она читаема, иначе центр крупнее
+                if (Mathf.Min(TreeW / _size.x, TreeH / _size.y) >= 0.55f) vp.FitAll();
+                else vp.SetView(0.8f, new Vector2(0f, -10000f));
             else vp.SetView(_zoom, _pan);
 
             // Выбранный узел по умолчанию — первый доступный
             if (_selNodeKey != null && !nodes.Any(n => n.Key == _selNodeKey)
-                && !_selNodeKey.StartsWith(ClassSel)) _selNodeKey = null;
+                && !_selNodeKey.StartsWith(ClassSel) && !_selNodeKey.StartsWith(ActiveSel))
+                _selNodeKey = null;
             if (_selNodeKey != null && _selNodeKey.StartsWith(ClassSel)
                 && ClassData.Get(_selNodeKey.Substring(ClassSel.Length)) == null) _selNodeKey = null;
             if (_selNodeKey == null && nodes.Length > 0)
@@ -381,46 +477,90 @@ using Aethelgard.Render;
                 }
             }
 
-            // Направляющие дуги: ярусы навыков — верхний веер, классы — нижний
-            for (int ring = 1; ring < RowRadius.Length; ring++)
-                GuideArc(content.transform, TreeHub, RowRadius[ring] + 48f,
-                    -SkillArc - 8f, SkillArc + 8f, UITheme.C(92, 84, 140, 0.28f));
-            GuideArc(content.transform, TreeHub, ClassT2R + 58f, 126f, 234f, UITheme.C(92, 84, 140, 0.28f));
-            GuideArc(content.transform, TreeHub, ClassT3R + 52f, 108f, 252f, UITheme.C(92, 84, 140, 0.28f));
-            Ring(content.transform, TreeHub, RowRadius[1] - 52f, UITheme.C(120, 220, 210, 0.35f), 2);
-
-            foreach (var node in nodes)
-                DrawNode(content.transform, p, node, NodeCenter(node.Position));
-
-            // Классы — часть того же древа: базовый класс в центре (корень),
-            // Т2 — нижний ярус, Т3 — за ним; связи переходов идут по лучам
+            // ── Связи паутины (рисуются под узлами). Подложка даёт глубину,
+            //    светлый ход — у изученных/пройденных участков ──
             var ladder = Ladder(p);
             var open = ClassData.AvailablePromotions(p);
-            if (ladder.Count > 0)
+            var t2 = ladder.Where(c => c.Tier == 2).ToList();
+            var rootCls = ladder.Count > 0 ? ladder[0] : null;
+            int sectors = t2.Count;
+            bool Has(int position) => SkillTree.HasNode(p, nodes[position].Key);
+            void Tie(Vector2 a, float da, Vector2 b, float db, bool lit)
             {
-                foreach (var def in ladder)
-                {
-                    var from = FromClass(ladder, def);
-                    if (from == null) continue;
-                    Vector2 a = ClassCenter(ladder, from), b = ClassCenter(ladder, def);
-                    var dir = (b - a).normalized;
-                    Vector2 fromPt = a + dir * (ClassDiameter(from) / 2f + 3f);
-                    Vector2 to = b - dir * (ClassDiameter(def) / 2f + 3f);
-                    bool lit = OnPath(p, from.Key);
-                    Link(content.transform, fromPt, to, UITheme.C(10, 9, 20, 0.9f), 9);
-                    Link(content.transform, fromPt, to,
-                        lit ? _t.LinkLearned : UITheme.C(96, 88, 138, 0.75f), lit ? 5 : 3);
-                }
-                // корень → первый узел навыков
-                Vector2 hubTop = TreeHub + Pol(0f, ClassDiameter(ladder[0]) / 2f + 3f);
-                Vector2 first = TreeHub + Pol(0f, RowRadius[0] - NodeDiameter(0) / 2f - 3f);
-                Link(content.transform, hubTop, first, UITheme.C(10, 9, 20, 0.9f), 9);
-                Link(content.transform, hubTop, first,
-                    OnPath(p, ladder[0].Key) ? _t.LinkLearned : _t.LinkLocked, 5);
-                foreach (var def in ladder)
-                    DrawClassNode(content.transform, p, def, ClassCenter(ladder, def),
-                        def.Tier <= 1, open);
+                var dir = (b - a).normalized;
+                Vector2 from = a + dir * (da / 2f + 2f), to = b - dir * (db / 2f + 2f);
+                Link(content.transform, from, to, UITheme.C(10, 9, 20, 0.9f), 9);
+                Link(content.transform, from, to,
+                    lit ? _t.LinkLearned : UITheme.C(96, 88, 138, 0.75f), lit ? 5 : 3);
             }
+            // Центр (Т1) → опорный навык сектора
+            for (int i = 0; i < sectors; i++)
+            {
+                int ap = -1;
+                for (int pos = 0; pos < 18 && ap < 0; pos++)
+                    if (_plan[pos] == Pol(SectorAngle(i, sectors), RA)) ap = pos;
+                if (ap < 0) continue;
+                if (rootCls != null)
+                    Tie(_hub, ClassDiameter(rootCls), NodeCenter(ap), NodeDiameter(ap), OnPath(p, rootCls.Key));
+                // опорный навык → класс Т2 этого сектора
+                if (rootCls != null)
+                    Tie(NodeCenter(ap), NodeDiameter(ap), ClassCenter(ladder, t2[i]), ClassDiameter(t2[i]), Has(ap));
+            }
+            // Т2 → общая характеристика на рёбрах → Т3; за Т3 — цепочки навыков
+            for (int i = 0; i < sectors; i++)
+            {
+                var c2 = t2[i];
+                Vector2 cc = ClassCenter(ladder, c2);
+                int plus = EdgeStat(i, sectors), minus = EdgeStat((i + sectors - 1) % sectors, sectors);
+                if (sectors >= 2)
+                {
+                    Tie(cc, ClassDiameter(c2), NodeCenter(plus), NodeDiameter(plus), OnPath(p, c2.Key));
+                    Tie(cc, ClassDiameter(c2), NodeCenter(minus), NodeDiameter(minus), OnPath(p, c2.Key));
+                }
+                for (int j = 0; j < c2.Next.Length; j++)
+                {
+                    var c3 = ClassData.Get(c2.Next[j]);
+                    if (c3 == null) continue;
+                    Vector2 tc = ClassCenter(ladder, c3);
+                    // сторона веера Т3: ближе к какому ребру — от того и связь
+                    float off = j - (c2.Next.Length - 1) / 2f;
+                    if (sectors >= 2)
+                    {
+                        if (off >= 0f)
+                            Tie(NodeCenter(plus), NodeDiameter(plus), tc, ClassDiameter(c3), Has(plus));
+                        if (off <= 0f)
+                            Tie(NodeCenter(minus), NodeDiameter(minus), tc, ClassDiameter(c3), Has(minus));
+                    }
+                    else
+                        Tie(cc, ClassDiameter(c2), tc, ClassDiameter(c3), OnPath(p, c2.Key));
+                    // цепочка за Т3 по лучу
+                    float ang = T3Angle(i, j, c2.Next.Length, sectors);
+                    Vector2 prev = tc; float prevD = ClassDiameter(c3); bool prevLit = OnPath(p, c3.Key);
+                    foreach (float r in ChainR)
+                    {
+                        int cp = -1;
+                        for (int pos = 0; pos < 18 && cp < 0; pos++)
+                            if (_plan[pos] == Pol(ang, r)) cp = pos;
+                        if (cp < 0) continue;
+                        Tie(prev, prevD, NodeCenter(cp), NodeDiameter(cp), prevLit);
+                        prev = NodeCenter(cp); prevD = NodeDiameter(cp); prevLit = Has(cp);
+                    }
+                }
+            }
+            // Ветки активных навыков: класс → свой навык (у Т3 второй — за первым)
+            foreach (var (def, index, apos) in _actives)
+            {
+                bool chain = def.Tier >= 3 && index > 0;
+                Vector2 from = chain ? ActivePos(def, index - 1) : ClassCenter(ladder, def);
+                Tie(from, chain ? ActiveD : ClassDiameter(def), _hub + apos, ActiveD, OnPath(p, def.Key));
+            }
+            foreach (var node in nodes)
+                DrawNode(content.transform, p, node, NodeCenter(node.Position));
+            foreach (var def in ladder)
+                DrawClassNode(content.transform, p, def, ClassCenter(ladder, def),
+                    def.Tier <= 1, open);
+            foreach (var (def, index, apos) in _actives)
+                DrawActiveNode(content.transform, p, def, index, _hub + apos);
 
             // Рамка фрейма — поверх карты
             UiKit.Frame((RectTransform)area.transform, _t.PanelBorder, 1);
@@ -472,7 +612,7 @@ using Aethelgard.Render;
             var rt = UiKit.Attach(go, parent);
             rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
             var mid = (a + b) / 2f;
-            rt.anchoredPosition = new Vector2(mid.x - ContentW / 2f, ContentH / 2f - mid.y);
+            rt.anchoredPosition = new Vector2(mid.x - _size.x / 2f, _size.y / 2f - mid.y);
             rt.sizeDelta = new Vector2(Vector2.Distance(a, b), thickness);
             rt.localRotation = Quaternion.Euler(0, 0,
                 Mathf.Atan2(-(b.y - a.y), b.x - a.x) * Mathf.Rad2Deg);
@@ -489,19 +629,6 @@ using Aethelgard.Render;
             img.sprite = UiKit.Circle(new Color(0f, 0f, 0f, 0f), border, borderPx, size);
             img.raycastTarget = false;
             return img;
-        }
-
-        /// <summary>Направляющая дуга из отрезков (толщина в точных px).</summary>
-        private void GuideArc(Transform parent, Vector2 c, float r, float a0, float a1, Color color)
-        {
-            int seg = Mathf.Max(6, Mathf.RoundToInt(Mathf.Abs(a1 - a0) / 5f));
-            Vector2 prev = c + Pol(a0, r);
-            for (int i = 1; i <= seg; i++)
-            {
-                Vector2 cur = c + Pol(a0 + (a1 - a0) * i / seg, r);
-                Link(parent, prev, cur, color, 2);
-                prev = cur;
-            }
         }
 
         private void DrawNode(Transform parent, Player p, SkillTree.Node node, Vector2 pos)
@@ -659,6 +786,118 @@ using Aethelgard.Render;
             btn.onClick.AddListener(() => { if (!JustDragged) _selNodeKey = captured; });
         }
 
+        private static string GlyphOfKind(string? kind) => kind switch
+        {
+            "heal" => "✚", "buff" => "▲", "debuff" => "▼", _ => "✦",
+        };
+
+        /// <summary>Узел активного навыка класса (или зарезервированный слот).</summary>
+        private void DrawActiveNode(Transform parent, Player p, ClassData.Def def, int index, Vector2 pos)
+        {
+            bool own = p.ClassKey == def.Key;
+            bool passed = !own && OnPath(p, def.Key);
+            bool has = index < def.ActiveSkills.Count;
+            var skill = has ? def.ActiveSkills[index] : null;
+            bool selected = _selNodeKey == ActiveSel + def.Key + ":" + index;
+            const int d = (int)ActiveD, pad = 12;
+
+            Color border = own ? UITheme.C(216, 252, 246)
+                : passed ? UITheme.C(120, 170, 166) : UITheme.C(78, 72, 106);
+            Color fill = own ? UITheme.C(60, 124, 118) : UITheme.C(27, 25, 42);
+            Color ink = own ? Color.white : UITheme.C(106, 100, 136);
+
+            var holder = UiKit.Node("Active_" + def.Key + "_" + index, null);
+            UiKit.Place(holder, parent, Mathf.RoundToInt(pos.x - d / 2 - pad),
+                Mathf.RoundToInt(pos.y - d / 2 - pad), d + pad * 2, d + pad * 2);
+            var mid = new Vector2(d / 2f + pad, d / 2f + pad);
+            if (selected)
+                Ring(holder.transform, mid, d / 2f + 7f, _t.BtnSelHiLine, 3);
+
+            var shape = UiKit.Node("Shape", null);
+            UiKit.Place(shape, holder.transform, pad, pad, d, d);
+            var img = shape.AddComponent<Image>();
+            img.sprite = UiKit.Circle(fill, def.Color.U(), 3, d);     // обод цвета класса
+            img.raycastTarget = true;
+            Ring(holder.transform, mid, d / 2f + 1f, border, own || passed ? 2 : 1);
+            var glyph = UiKit.Label(shape.transform, 0, 0, d, d, GlyphOfKind(skill?.Kind), _t.H2Size,
+                ink, _t, TextAnchor.MiddleCenter, "Glyph");
+            glyph.raycastTarget = false;
+
+            // бейдж: у навыка — стоимость маны, у слота — «…»
+            const int bd = 20;
+            var badge = UiKit.Node("Badge", null);
+            UiKit.Place(badge, holder.transform, pad + d - bd + 5, pad + d - bd + 5, bd, bd);
+            var bi = badge.AddComponent<Image>();
+            bi.sprite = UiKit.Circle(has ? UITheme.C(74, 112, 206) : UITheme.C(70, 66, 92),
+                UITheme.C(226, 236, 230), 2, bd);
+            bi.raycastTarget = false;
+            UiKit.Label(badge.transform, 0, 0, bd, bd, has ? skill!.Mana.ToString() : "…",
+                _t.TinySize - 1, Color.white, _t, TextAnchor.MiddleCenter, "BadgeT")
+                .raycastTarget = false;
+
+            string name = has ? skill!.Name : "Навык класса";
+            string note = !has ? "появится позже"
+                : own ? "мана " + skill!.Mana + " · кд " + skill.Cooldown + " с"
+                : "класс: " + def.Name;
+            var nameL = UiKit.Label(holder.transform, -76, d + pad * 2 - 6, d + 152, 20, name,
+                _t.TinySize + 1, own ? _t.Text : _t.TextDim, _t, TextAnchor.MiddleCenter, "NodeName");
+            nameL.raycastTarget = false;
+            var noteL = UiKit.Label(holder.transform, -76, d + pad * 2 + 14, d + 152, 18, note,
+                _t.TinySize, own ? _t.HexAvailBorder : _t.TextMuted, _t, TextAnchor.MiddleCenter, "NodeStatus");
+            noteL.raycastTarget = false;
+
+            string captured = ActiveSel + def.Key + ":" + index;
+            var btn = shape.AddComponent<Button>();
+            btn.targetGraphic = img;
+            btn.onClick.AddListener(() => { if (!JustDragged) _selNodeKey = captured; });
+        }
+
+        /// <summary>Панель активного навыка класса (или зарезервированного слота).</summary>
+        private void DrawActivePanel(Transform parent, Player p, ClassData.Def def, int index, int px, int pw)
+        {
+            bool has = index < def.ActiveSkills.Count;
+            var skill = has ? def.ActiveSkills[index] : null;
+            bool own = p.ClassKey == def.Key;
+
+            UiKit.Label(parent, px, TreeTop + 10, pw, 26, "АКТИВНЫЙ НАВЫК", _t.H2Size, _t.Title, _t,
+                TextAnchor.UpperLeft, "NodePanelTitle");
+            var card = UiKit.Panel(parent, px, TreeTop + 46, pw, 330, _t, "ActiveCard");
+            var ct = card.transform;
+            var ig = UiKit.Node("IconImg", null);
+            UiKit.Place(ig, ct, 20, 20, 72, 72);
+            var ii = ig.AddComponent<Image>();
+            ii.sprite = UiKit.Circle(own ? UITheme.C(60, 124, 118) : UITheme.C(27, 25, 42), def.Color.U(), 4, 72);
+            ii.raycastTarget = false;
+            var gl = UiKit.Label(ig.transform, 0, 0, 72, 72, GlyphOfKind(skill?.Kind), _t.H2Size,
+                own ? Color.white : UITheme.C(106, 100, 136), _t, TextAnchor.MiddleCenter, "Glyph");
+            gl.raycastTarget = false;
+            UiKit.Label(ct, 104, 22, pw - 124, 30, has ? skill!.Name : "Зарезервированный слот",
+                _t.H2Size, _t.Title, _t, TextAnchor.UpperLeft, "NodeName");
+            UiKit.Label(ct, 104, 56, pw - 124, 22, $"Класс: {def.Name} · Т{def.Tier}", _t.SmallSize,
+                _t.TextDim, _t, TextAnchor.UpperLeft, "NodeBranch");
+            UiKit.Separator(ct, 20, 100, pw - 40, _t);
+            UiKit.Label(ct, 20, 110, pw - 40, 70, has ? skill!.Desc ?? "" : def.Perk ?? "", _t.SmallSize,
+                _t.Text, _t, TextAnchor.UpperLeft, "NodeDesc");
+            UiKit.Label(ct, 20, 186, pw - 40, 22,
+                has ? $"Мана: {skill!.Mana}   Перезарядка: {skill.Cooldown:0.#} с   Вид: {skill.Kind}"
+                    : "Навык этого класса ещё не добавлен.", _t.SmallSize, _t.Text, _t,
+                TextAnchor.UpperLeft, "NodeFx");
+            UiKit.Label(ct, 20, 214, pw - 40, 70,
+                has ? "Активный навык прикрепляется на панель предметов (клавиша «skill») и срабатывает по своей клавише."
+                    : "Слот уже занимает место в древе: когда навык добавят, он появится здесь.",
+                _t.SmallSize, _t.TextDim, _t, TextAnchor.UpperLeft, "NodePerk");
+            UiKit.Label(ct, 20, 290, pw - 40, 22, own ? "Это навык вашего класса." : "Доступен с получением класса.",
+                _t.SmallSize, _t.TextDim, _t, TextAnchor.UpperLeft, "NodeCost");
+
+            var state = UiKit.Panel(parent, px, TreeTop + 392, pw, 52, _t, "NodeDone");
+            state.GetComponent<Image>().color = UITheme.Shade(own ? _t.Heal : _t.PanelDark, 0.22f);
+            var fr = state.transform.Find("Frame");
+            for (int i = 0; i < fr.childCount; i++)
+                fr.GetChild(i).GetComponent<Image>().color = own ? _t.Heal : _t.PanelBorderDark;
+            UiKit.Label(state.transform, 0, 0, pw, 52,
+                has ? (own ? "✓ НАВЫК ДОСТУПЕН" : "ДОСТУПЕН С ПОЛУЧЕНИЕМ КЛАССА") : "В РАЗРАБОТКЕ",
+                _t.SmallSize + 1, own ? _t.Heal : _t.TextDim, _t, TextAnchor.MiddleCenter, "DoneT");
+        }
         private static string GlyphOf(SkillTree.Node node)
         {
             string key = node.Effects?.Keys.FirstOrDefault() ?? "";
@@ -692,6 +931,16 @@ using Aethelgard.Render;
         private void DrawNodePanel(Transform parent, Player p, SkillTree.Node[] nodes, string arch)
         {
             const int px = 1010, pw = 490;
+            if (_selNodeKey != null && _selNodeKey.StartsWith(ActiveSel))
+            {
+                var parts = _selNodeKey.Substring(ActiveSel.Length).Split(':');
+                var owner = ClassData.Get(parts[0]);
+                if (owner != null && parts.Length > 1 && int.TryParse(parts[1], out int activeIdx))
+                {
+                    DrawActivePanel(parent, p, owner, activeIdx, px, pw);
+                    return;
+                }
+            }
             if (_selNodeKey != null && _selNodeKey.StartsWith(ClassSel))
             {
                 var picked = ClassData.Get(_selNodeKey.Substring(ClassSel.Length));

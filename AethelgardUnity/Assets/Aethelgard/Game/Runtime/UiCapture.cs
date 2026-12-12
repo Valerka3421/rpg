@@ -233,12 +233,60 @@ namespace Aethelgard.Runtime
             }
             game.ScreenMode = Screens.Game;
 
+            // Ветки с другим числом наследников: маг (4 сектора), ремесленник (2)
+            foreach (var cls in new[] { "mage", "artisan" })
+            {
+                game.Player.ClassKey = cls;          // только для проверки раскладки
+                game.Player.ClassTier = 1; game.SkillTab = 0;
+                game.ScreenMode = Screens.Skills;
+                ui.Show(Screens.Skills);
+                yield return new WaitForSeconds(0.5f);
+                var vp2 = GameObject.Find("TreeArea")?.GetComponent<TreeViewport>();
+                vp2?.FitAll();
+                yield return new WaitForSeconds(0.3f);
+                yield return Shot("cap-skills_" + cls);
+                game.ScreenMode = Screens.Game;
+            }
+
             // Локация шахты (стены/пол/руда)
             game.GotoLocation("mine");
             game.ScreenMode = Screens.Game;
             ui.Show(Screens.Game);
             yield return new WaitForSeconds(1f);
             yield return Shot("cap-mine");
+
+            // Правило «Т3 только после Т2» на живом объекте игрока
+            {
+                var ppv = game.Player;
+                ppv.ClassKey = "warrior"; ppv.ClassTier = 1; ppv.ClassChanges = 0; ppv.Level = 60;
+                Debug.Log($"[PROMOTE] T1->T3 knight={ClassData.Promote(pl, "knight")} " +
+                          $"T1->T3 barbarian={ClassData.Promote(pl, "barbarian")}");
+                Debug.Log($"[PROMOTE] T1->T2 squire={ClassData.Promote(pl, "squire")} " +
+                          $"T2->чужой T3 merc_captain={ClassData.Promote(pl, "merc_captain")} " +
+                          $"T2->свой T3 paladin={ClassData.Promote(pl, "paladin")} class={ppv.ClassKey}");
+                // узел активного навыка: выбор → панель
+                game.ScreenMode = Screens.Skills;
+                ui.Show(Screens.Skills);
+                yield return new WaitForSeconds(0.5f);
+                var act = GameObject.Find("Active_paladin_0/Shape");
+                if (act != null)
+                {
+                    var es2 = EventSystem.current;
+                    var art = (RectTransform)act.transform;
+                    var click2 = new PointerEventData(es2)
+                    {
+                        position = RectTransformUtility.WorldToScreenPoint(null, art.TransformPoint(art.rect.center)),
+                        button = PointerEventData.InputButton.Left,
+                    };
+                    // панель перестраивается по клику: фрейм берём заранее
+                    var vp3 = act.GetComponentInParent<TreeViewport>();
+                    ExecuteEvents.ExecuteHierarchy(act, click2, ExecuteEvents.pointerClickHandler);
+                    yield return new WaitForSeconds(0.4f);
+                    if (vp3 != null) { vp3.SetView(1f, new Vector2(0f, -10000f)); yield return new WaitForSeconds(0.3f); }
+                    yield return Shot("cap-skills_active");
+                }
+                game.ScreenMode = Screens.Game;
+            }
 
             yield return null;
             Application.Quit();
