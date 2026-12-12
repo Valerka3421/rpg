@@ -96,6 +96,10 @@ namespace Aethelgard.Runtime
             pl.AssignQuickbar(1, "wood");
             yield return new WaitForSeconds(0.3f);
             yield return Shot("cap-game");
+            // Пара кадров с интервалом: неподвижные предметы (доска заданий)
+            // должны совпасть пиксель в пиксель
+            yield return new WaitForSeconds(0.3f);
+            yield return Shot("cap-game_b");
 
             // ── Бой: крыса рядом, атака пробелом (как с клавиатуры) ──
             var rat = MonsterData.CreateEntity("rat", 1);

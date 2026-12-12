@@ -469,7 +469,10 @@ using System.Collections.Generic;
                     AnimationSystem.Update(e, Time.deltaTime);
                     var (lungeX, lungeY) = AnimationSystem.LungeOffset(e);
                     // Idle-покачивание (ANIM_IDLE_AMP 2.5px, sin(t·4)) — python
-                    float bob = Mathf.Sin(Time.time * 4f + (e.X + e.Y) * 0.7f) * 2.5f;
+                    float bob = 0f;
+                    // Доска заданий — неподвижный предмет, «дышать» не должна
+                    if (!ReferenceEquals(e, game.QuestBoard))
+                        bob = Mathf.Sin(Time.time * 4f + (e.X + e.Y) * 0.7f) * 2.5f;
                     // В мире ось Y инвертирована относительно карты.
                     var target = TileWorld(e.X, e.Y, mapH);
                     if (!_visual.TryGetValue(e, out var cur)) cur = target;
