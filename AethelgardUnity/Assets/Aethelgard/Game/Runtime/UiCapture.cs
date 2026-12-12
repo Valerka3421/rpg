@@ -167,6 +167,58 @@ namespace Aethelgard.Runtime
                 yield return Shot("cap-" + m);
             }
 
+            // ── Древо навыков: события ввода uGUI как от мыши — колесо над
+            //    фреймом (зум), перетаскивание (сдвиг карты), клик по карточке
+            //    класса Т3 (выбор → панель справа) ──
+            game.ScreenMode = Screens.Skills;
+            ui.Show(Screens.Skills);
+            yield return new WaitForSeconds(0.5f);
+            var area = GameObject.Find("TreeArea");
+            if (area != null)
+            {
+                var es = EventSystem.current;
+                var frame = (RectTransform)area.transform;
+                Vector2 screen = RectTransformUtility.WorldToScreenPoint(
+                    null, frame.TransformPoint(frame.rect.center));
+                var wheel = new PointerEventData(es) { position = screen, scrollDelta = Vector2.up };
+                for (int i = 0; i < 3; i++)
+                    ExecuteEvents.Execute(area, wheel, ExecuteEvents.scrollHandler);
+                yield return new WaitForSeconds(0.3f);
+                yield return Shot("cap-skills_zoom");
+
+                Vector2 from = RectTransformUtility.WorldToScreenPoint(null,
+                    frame.TransformPoint(frame.rect.min + new Vector2(40f, 40f)));
+                var drag = new PointerEventData(es)
+                { position = from, button = PointerEventData.InputButton.Left };
+                ExecuteEvents.Execute(area, drag, ExecuteEvents.beginDragHandler);
+                for (int i = 1; i <= 6; i++)
+                {
+                    drag.position = from + new Vector2(60f * i, 45f * i);
+                    drag.delta = new Vector2(60f, 45f);
+                    ExecuteEvents.Execute(area, drag, ExecuteEvents.dragHandler);
+                }
+                ExecuteEvents.Execute(area, drag, ExecuteEvents.endDragHandler);
+                yield return new WaitForSeconds(0.3f);
+                yield return Shot("cap-skills_drag");
+
+                // кнопка — на дочерней карточке (ExecuteHierarchy идёт только вверх)
+                var card = GameObject.Find("Class_knight/Card");
+                if (card != null)
+                {
+                    var crt = (RectTransform)card.transform;
+                    var click = new PointerEventData(es)
+                    {
+                        position = RectTransformUtility.WorldToScreenPoint(
+                            null, crt.TransformPoint(crt.rect.center)),
+                        button = PointerEventData.InputButton.Left,
+                    };
+                    ExecuteEvents.ExecuteHierarchy(card, click, ExecuteEvents.pointerClickHandler);
+                    yield return new WaitForSeconds(0.4f);
+                    yield return Shot("cap-skills_class");
+                }
+            }
+            game.ScreenMode = Screens.Game;
+
             // Локация шахты (стены/пол/руда)
             game.GotoLocation("mine");
             game.ScreenMode = Screens.Game;
