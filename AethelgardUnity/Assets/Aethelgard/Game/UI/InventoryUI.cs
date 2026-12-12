@@ -119,7 +119,9 @@ using Aethelgard.Runtime;
                         slotSize - 8, slotSize - 8, rarity: ItemData.AffixRarityOf(key));
                     if (count > 1)
                     {
-                        var badge = UiKit.Label(slot.transform, 4, 4, slotSize - 8, 14,
+                        // Бейдж у нижнего края слота (у верхнего — налезал
+                        // на иконку и читался как «артефакт» соседней строки)
+                        var badge = UiKit.Label(slot.transform, 4, slotSize - 20, slotSize - 8, 14,
                             "x" + count, _t.TinySize, _t.Gold, _t,
                             TextAnchor.LowerRight, "Stack");
                         badge.raycastTarget = false;
@@ -224,15 +226,22 @@ using Aethelgard.Runtime;
                 "\nЦена: " + ItemData.SellPrice(itemKey) + " ◆" + affixText +
                 "\n" + def.Desc + hint;
 
+            // Панель кладём НЕ внутрь слота: как ребёнок слота она рисовалась
+            // под следующими слотами сетки и её не было видно. Держим её на
+            // уровне сетки, поверх всех слотов, рядом со слотом предмета.
+            // Именно через Place: он регистрирует размер панели, иначе
+            // подпись внутри неё раскладывается по размеру всей сетки.
             var tip = UiKit.Node("HoverTip", null);
-            var rt = (RectTransform)tip.transform;
-            rt.SetParent(slot.transform, false);
-            rt.anchorMin = rt.anchorMax = new Vector2(0f, 1f);
-            rt.pivot = new Vector2(0f, 0f);
-            float slotLeft = slot.transform.GetComponent<RectTransform>().anchoredPosition.x;
-            bool flip = slotLeft < -600; // у левого края — раскрываем вправо
-            rt.anchoredPosition = new Vector2(flip ? 68 : -320, -296);
-            rt.sizeDelta = new Vector2(316, 292);
+            var grid = slot.transform.parent;
+            const int tw = 316, th = 292;
+            var (pw, ph) = UiKit.ParentSize(grid);
+            var sp = ((RectTransform)slot.transform).anchoredPosition;
+            int slotLeft = Mathf.RoundToInt(sp.x + pw / 2f - 32f);
+            bool flip = slotLeft + 32 + tw > pw; // у правого края — влево
+            int x = slotLeft + (flip ? -(32 + tw) : 32);
+            int y = Mathf.RoundToInt(ph / 2f - sp.y - 32f);
+            UiKit.Place(tip, grid,
+                Mathf.Clamp(x, 0, (int)pw - tw), Mathf.Clamp(y, 0, (int)ph - th), tw, th);
             UiKit.Img(tip, UITheme.C(16, 14, 26, 246f / 255f));
             UiKit.Frame((RectTransform)tip.transform, t.PanelBorder, 1);
             var desc = UiKit.Label(tip.transform, 12, 10, 292, 272, text,
@@ -243,7 +252,7 @@ using Aethelgard.Runtime;
             var trigger = slot.AddComponent<UnityEngine.EventSystems.EventTrigger>();
             var entry = new UnityEngine.EventSystems.EventTrigger.Entry
             { eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter };
-            entry.callback.AddListener(_ => { tip.transform.SetAsLastSibling(); tip.SetActive(true); });
+            entry.callback.AddListener(_ => { tip.SetActive(true); tip.transform.SetAsLastSibling(); });
             trigger.triggers.Add(entry);
             var exit = new UnityEngine.EventSystems.EventTrigger.Entry
             { eventID = UnityEngine.EventSystems.EventTriggerType.PointerExit };

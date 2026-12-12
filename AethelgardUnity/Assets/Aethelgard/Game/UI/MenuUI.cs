@@ -217,7 +217,7 @@ using Aethelgard.Runtime;
             ["Attack"] = "Атака (по ближайшему врагу)",
             ["Harvest"] = "Собрать ресурс рядом",
             ["Talk"] = "Говорить с NPC / магазин / доска",
-            ["Interact"] = "Лестница / ворота (F по умолчанию)",
+            ["Interact"] = "Лестница / ворота",
             ["QuickPotion"] = "Быстрое зелье лечения",
             ["Inventory"] = "Инвентарь", ["Stats"] = "Характеристики",
             ["Craft"] = "Крафт", ["Skills"] = "Древо навыков", ["Quests"] = "Квесты",
@@ -755,9 +755,10 @@ using Aethelgard.Runtime;
                 }
                 x += 620;
             }
-            UiKit.Keycap(pt, 700, 1022, 40, 26, "Esc", _t.SmallSize, _t);
-            UiKit.Label(pt, 748, 1022, 100, 26, "— назад", _t.SmallSize, _t.TextDim, _t, TextAnchor.MiddleLeft, "CH1");
-            UiKit.Label(pt, 848, 1022, 380, 26, "клик по клавише — переназначить",
+            UiKit.Keycap(pt, 700, 1050, 40, 26, "Esc", _t.SmallSize, _t);
+            UiKit.Label(pt, 748, 1050, 100, 26, "— назад", _t.SmallSize, _t.TextDim, _t, TextAnchor.MiddleLeft, "CH1");
+            // Ниже панелей колонок: на 1022 строка налезала на среднюю колонку
+            UiKit.Label(pt, 848, 1050, 380, 26, "клик по клавише — переназначить",
                 _t.SmallSize, _t.TextDim, _t, TextAnchor.MiddleLeft, "CH2");
         }
 

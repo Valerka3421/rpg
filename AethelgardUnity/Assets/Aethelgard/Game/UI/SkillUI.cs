@@ -42,6 +42,7 @@ using Aethelgard.Render;
         private string? _learnCmd;
         private string? _promoteCmd;
         private bool _close;
+        private string? _selNodeKey;   // выбранный узел (панель справа)
         private static Sprite? _dotSprite;
 
         public SkillUI(UIManager ui)
@@ -61,13 +62,25 @@ using Aethelgard.Render;
             var p = _game.Player;
             if (p == null) return;
             string sig = $"{_game.SkillTab}|{p.SkillPoints}|{p.Level}|{p.LearnedNodes.Count}|" +
-                         $"{CraftBranchLevel(p)}";
+                         $"{CraftBranchLevel(p)}|{_selNodeKey}";
             if (sig != _sig)
             {
                 _sig = sig;
                 Rebuild(p);
             }
 
+            // Enter — изучить выбранный узел (если доступен)
+            if (_game.SkillTab == 0 && Runtime.InputState.Keys.IsKeyDown(Microsoft.Xna.Framework.Input.Keys.Enter)
+                && !Runtime.InputState.PrevKeys.IsKeyDown(Microsoft.Xna.Framework.Input.Keys.Enter)
+                && _learnCmd == null && _selNodeKey != null)
+            {
+                var sel = SkillTree.GetNodes(p).FirstOrDefault(n => n.Key == _selNodeKey);
+                if (sel != null)
+                {
+                    NodeState(p, sel, out bool ok, out _);
+                    if (ok) _learnCmd = "learn:" + sel.Key;
+                }
+            }
             if (_learnCmd != null)
             {
                 string cmd = _learnCmd; _learnCmd = null;
@@ -135,38 +148,44 @@ using Aethelgard.Render;
 
             if (_game.SkillTab == 0) DrawClassTree(parent, p);
             else DrawCraftBranch(parent, p, _game.SkillTab - 1);
-
-            // Промоушен класса: уровень берём из ClassData.ClassChangeLevels
-            // по индексу ClassChanges — та же лестница, что в Promote/
-            // AvailablePromotions (5 → тир 2, 15 → тир 3, 30/45 — резерв).
-            var cls = ClassData.Get(p.ClassKey);
-            if (cls != null && cls.Next is { Length: > 0 } nexts)
-            {
-                int tierLevel = ClassData.ClassChangeLevels[
-                    Math.Min(p.ClassChanges, ClassData.ClassChangeLevels.Length - 1)];
-                int py = 880;
-                UiKit.Label(parent, 60, py, 1000, 24,
-                    $"ПЕРЕХОД НА НОВЫЙ КЛАСС (ур. {tierLevel}):",
-                    _t.SmallSize, _t.GoldSoft, _t, TextAnchor.UpperLeft, "PromoTitle");
-                int nx = 80;
-                foreach (var nk in nexts)
-                {
-                    var nd = ClassData.Get(nk);
-                    if (nd == null) continue;
-                    var btn = UiKit.WidgetButton(parent, nx, py + 30, 400, 48,
-                        $"{nd.Name} — {nd.Perk}", _t.TinySize, _t);
-
-                    string captured = nk;
-                    btn.onClick.AddListener(() =>
-                        _promoteCmd = $"promote:{captured}");
-                    btn.interactable = p.Level >= tierLevel;
-                    nx += 420;
-                }
-            }
-
         }
 
-        // ── Общее древо архетипа: центральный узел + 17 вокруг, линии-связи ──
+        // ── Общее древо архетипа (макет 06): слева дерево «корнем вверх»,
+        //    линии родитель → ребёнок, справа — панель выбранного узла ──
+
+        // Первый узел ряда: [0], [1-2], [3-6], [7-11] — класс; [12-17] — статы
+        private static readonly int[] RowFirst = { 0, 1, 3, 7, 12, 18 };
+        private static readonly int[] RowCount = { 1, 2, 4, 5, 6 };
+        private static readonly int[] ParentOf =
+        {
+            -1, 0, 0, 1, 1, 2, 2, 3, 4, 4, 5, 6, 7, 8, 9, 9, 10, 11,
+        };
+
+        /// <summary>Слот узла в раскладке: ряд, позиция в ряду, родитель (-1 — корень).</summary>
+        private static (int Row, int Index, int Count, int Parent) LayoutOf(int position)
+        {
+            int row = 0;
+            while (row < RowCount.Length - 1 && position >= RowFirst[row + 1]) row++;
+            int parent = position >= 0 && position < ParentOf.Length ? ParentOf[position] : -1;
+            return (row, position - RowFirst[row], RowCount[row], parent);
+        }
+
+        private const int TreeLeft = 60, TreeTop = 132, TreeW = 920, TreeH = 672;
+
+        private static Vector2 NodeCenter(int position)
+        {
+            var (row, index, count, _) = LayoutOf(position);
+            float x = TreeLeft + 30 + (index + 0.5f) * (TreeW - 60) / count;
+            return new Vector2(x, TreeTop + 84 + row * 108);
+        }
+
+        private static bool NodeState(Player p, SkillTree.Node node, out bool canLearn, out bool blocked)
+        {
+            bool learned = SkillTree.HasNode(p, node.Key);
+            blocked = !learned && p.Level < node.Level;
+            canLearn = !learned && !blocked && p.SkillPoints > 0;
+            return learned;
+        }
 
         private void DrawClassTree(Transform parent, Player p)
         {
@@ -175,138 +194,258 @@ using Aethelgard.Render;
             var cls = ClassData.Get(arch);
             Color accent = cls?.Color.U() ?? _t.GoldSoft;
 
-            // Заголовок дерева: общее для всей ветки архетипа
-            UiKit.Label(parent, 80, 150, 900, 26,
+            // Тёмная вставка-подложка дерева
+            var area = UiKit.Node("TreeArea", null);
+            UiKit.Place(area, parent, TreeLeft, TreeTop, TreeW, TreeH);
+            UiKit.Img(area, _t.PanelDark);
+            UiKit.Frame((RectTransform)area.transform, _t.PanelBorderDark, 1);
+            area.GetComponent<Image>().raycastTarget = false;
+            UiKit.Label(parent, TreeLeft + 20, TreeTop + 10, 700, 26,
                 $"ОБЩЕЕ ДРЕВО {ArchNameGenitive(arch).ToUpperInvariant()}",
                 _t.H2Size, accent, _t, TextAnchor.UpperLeft, "TreeTitle");
 
-            // Центр дерева
-            const int cx = 760, cy = 470;
-
-            // Линии-связи: узлы идут в порядке позиций 0..17 (0..11 — класс,
-            // 12..17 — статы) — соединяем последовательно лёгкими линиями
-            var positions = new (SkillTree.Node node, Vector2 pos)[nodes.Length];
-            for (int i = 0; i < nodes.Length; i++)
+            // Выбранный узел по умолчанию — первый доступный
+            if (_selNodeKey != null && !nodes.Any(n => n.Key == _selNodeKey)) _selNodeKey = null;
+            if (_selNodeKey == null && nodes.Length > 0)
             {
-                var n = nodes[i];
-                double angle = (n.Position % 6) / 6f * 360f;
-                float rad = (float)(angle * Mathf.Deg2Rad);
-                // Три кольца по 6: 0-5 ближнее, 6-11 дальнее, 12-17 статы;
-                // внешнее кольцо сплюснуто, чтобы не задавать промо-блок
-                (int rx, int ry) ring = n.Position < 6 ? (150, 150)
-                    : n.Position < 12 ? (260, 260) : (400, 250);
-                positions[i] = (n, new Vector2(
-                    cx + Mathf.Cos(rad) * ring.rx,
-                    cy + Mathf.Sin(rad) * ring.ry));
-            }
-            // Линии между соседними узлами по уровням:
-            // изучено — сплошное золото (198,162,74) w3, иначе пунктир-цвет (92,79,56)
-            for (int i = 1; i < positions.Length; i++)
-            {
-                var a = positions[i - 1].pos;
-                var b = positions[i].pos;
-                bool learnedLink = p.LearnedNodes.Contains(nodes[i].Key);
-                DrawLine(parent, a, b,
-                    learnedLink ? _t.LinkLearned : _t.LinkLocked,
-                    learnedLink ? 3 : 2);
+                _selNodeKey = nodes[0].Key;
+                foreach (var n in nodes)
+                {
+                    NodeState(p, n, out bool candidate, out _);
+                    if (candidate) { _selNodeKey = n.Key; break; }
+                }
             }
 
-            // Узлы
-            foreach (var (node, pos) in positions)
+            // Линии: родитель → ребёнок (изучено/доступно — светлые)
+            foreach (var n in nodes)
             {
-                DrawNode(parent, p, node, pos, accent);
+                int par = ParentOf[n.Position];
+                if (par < 0) continue;
+                var parentNode = nodes.FirstOrDefault(x => x.Position == par);
+                if (parentNode == null) continue;
+                bool lit = SkillTree.HasNode(p, parentNode.Key);
+                Link(parent, NodeCenter(par) + new Vector2(0, 34),
+                    NodeCenter(n.Position) + new Vector2(0, -34),
+                    lit ? _t.LinkLearned : _t.LinkLocked);
             }
+
+            foreach (var node in nodes)
+                DrawNode(parent, p, node, NodeCenter(node.Position));
+
+            // Легенда
+            int lx = TreeLeft + 20;
+            foreach (var (text, color) in new[]
+            {
+                ("изучено", _t.HexLearnedBorder), ("доступно", _t.HexAvailBorder),
+                ("заблокировано", _t.HexLockedBorder),
+            })
+            {
+                UiKit.Solid(parent, lx, TreeTop + TreeH - 20, 8, 8, color, "LegendDot");
+                UiKit.Label(parent, lx + 14, TreeTop + TreeH - 26, 150, 20, text,
+                    _t.TinySize + 1, _t.TextDim, _t, TextAnchor.UpperLeft, "Legend" + lx);
+                lx += 170;
+            }
+            UiKit.Label(parent, TreeLeft + 560, TreeTop + TreeH - 26, 340, 20,
+                "ЛКМ — выбрать узел · Enter — изучить", _t.TinySize + 1, _t.TextMuted, _t,
+                TextAnchor.UpperRight, "TreeHint");
+
+            DrawNodePanel(parent, p, nodes, arch);
         }
 
-        private void DrawNode(Transform parent, Player p, SkillTree.Node node,
-            Vector2 pos, Color accent)
+        /// <summary>Линия между точками (координаты панели, Y вниз).</summary>
+        private void Link(Transform parent, Vector2 a, Vector2 b, Color c)
         {
-            bool learned = SkillTree.HasNode(p, node.Key);
-            bool canLearn = !learned && p.Level >= node.Level && p.SkillPoints > 0;
-            bool blocked = !learned && p.Level < node.Level;
+            var go = UiKit.Node("Link", null);
+            var rt = UiKit.Attach(go, parent);
+            rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+            var mid = (a + b) / 2f;
+            rt.anchoredPosition = new Vector2(mid.x - 780, 500 - mid.y); // панель 1560×1000
+            rt.sizeDelta = new Vector2(Vector2.Distance(a, b), 3);
+            rt.localRotation = Quaternion.Euler(0, 0,
+                Mathf.Atan2(-(b.y - a.y), b.x - a.x) * Mathf.Rad2Deg);
+            UiKit.Img(go, c).raycastTarget = false;
+        }
 
-            // Гексагон python-final (_skills.py): внешняя тень, фаска, рамка
-            const float r = 46;
-            Color fill = learned ? _t.HexLearnedFill
-                : canLearn ? _t.HexAvailFill : _t.HexLockedFill;
-            Color border = learned ? _t.HexLearnedBorder
-                : canLearn ? _t.HexAvailBorder : _t.HexLockedBorder;
-            Color glyph = learned ? _t.HexLearnedGlyph
-                : canLearn ? _t.HexAvailGlyph : _t.HexLockedGlyph;
+        private void DrawNode(Transform parent, Player p, SkillTree.Node node, Vector2 pos)
+        {
+            bool learned = NodeState(p, node, out bool canLearn, out bool blocked);
+            bool open = !learned && !blocked;
+            const int w = 58, h = 68;
 
-            const int size = 128; // r+pad
+            Color fill = learned ? UITheme.C(90, 220, 210)
+                : open ? UITheme.C(30, 96, 90) : UITheme.C(30, 28, 46);
+            Color border = learned ? UITheme.C(200, 250, 245)
+                : open ? UITheme.C(120, 230, 220) : _t.PanelBorderDark;
+            Color glyph = learned ? UITheme.C(16, 64, 60)
+                : open ? UITheme.C(210, 252, 248) : UITheme.C(110, 104, 140);
+
             var holder = UiKit.Node("Node_" + node.Key, null);
-            UiKit.Place(holder, parent, (int)(pos.x - size / 2),
-                (int)(1000 - pos.y - size / 2), size, size);
-            var hexImg = holder.AddComponent<Image>();
-            hexImg.sprite = UiKit.Hex(r, 3, fill, border, outer: _t.HexOuter);
-            hexImg.type = Image.Type.Simple;
-            hexImg.raycastTarget = true;
-            if (canLearn)
+            UiKit.Place(holder, parent, (int)(pos.x - w / 2 - 6), (int)(pos.y - h / 2 - 6),
+                w + 12, h + 12);
+            if (_selNodeKey == node.Key)
             {
-                // Доступный — светящееся кольцо-выделение не нужно постоянно,
-                // но рамка золотая уже задана; добавим мягкую пульсацию нельзя —
-                // оставляем статичный вид как в python (selected ring по hover).
+                var ring = UiKit.Solid(holder.transform, 0, 0, w + 12, h + 12,
+                    _t.BtnSelHiLine, "SelRing");
+                ring.GetComponent<Image>().raycastTarget = false;
+                var inset = UiKit.Solid(holder.transform, 3, 3, w + 6, h + 6,
+                    _t.PanelDark, "SelInset");
+                inset.GetComponent<Image>().raycastTarget = false;
             }
+            var shape = UiKit.Node("Shape", null);
+            UiKit.Place(shape, holder.transform, 6, 6, w, h);
+            var img = shape.AddComponent<Image>();
+            img.sprite = UiKit.NodeArrow(fill, border);
+            img.raycastTarget = true;
 
-            // Иконка из Resources (parity: assets/skills/class/<архетип>_<idx>.png —
-            // древо общее, иконки всегда берутся по базовому архетипу)
             var icon = LoadSkillIcon(SkillTree.ArchetypeOf(p.ClassKey), node.Position);
             if (icon != null)
             {
-                var imgGo = UiKit.Node("Icon", null);
-                var irt = UiKit.Place(imgGo, holder.transform, 34, 34, 60, 60);
-                var img = imgGo.AddComponent<Image>();
-                img.sprite = icon;
-                img.preserveAspect = true;
-                img.color = blocked ? _t.HexLockedGlyph : glyph;
-                img.raycastTarget = false;
+                var iconGo = UiKit.Node("Icon", null);
+                UiKit.Place(iconGo, shape.transform, 10, 14, 38, 38);
+                var ii = iconGo.AddComponent<Image>();
+                ii.sprite = icon;
+                ii.preserveAspect = true;
+                ii.color = glyph;
+                ii.raycastTarget = false;
             }
             else
             {
-                UiKit.Label(holder.transform, 0, 0, size, size,
-                    node.Level.ToString(), _t.H2Size, glyph, _t,
-                    TextAnchor.MiddleCenter, "Lvl");
+                UiKit.Label(shape.transform, 0, 0, w - 14, h, GlyphOf(node), _t.H2Size,
+                    glyph, _t, TextAnchor.MiddleCenter, "Glyph");
             }
 
-            // Имя под узлом
-            UiKit.Label(holder.transform, -60, size, 220, 20,
-                learned ? node.Name : $"{node.Name} (ур.{node.Level})",
-                _t.TinySize, learned ? _t.Text : _t.TextDim, _t,
+            // Подпись под узлом: изучено/открыто — суть эффекта, закрыто — ???
+            string label = blocked ? "???" : ShortLabel(node);
+            UiKit.Label(holder.transform, -32, h + 14, w + 76, 20, label, _t.TinySize + 1,
+                learned ? _t.Text : open ? _t.TextDim : _t.TextMuted, _t,
                 TextAnchor.MiddleCenter, "NodeName");
+            if (blocked)
+                UiKit.Label(holder.transform, -32, h + 32, w + 76, 18, $"ур. {node.Level}",
+                    _t.TinySize, _t.TextMuted, _t, TextAnchor.MiddleCenter, "NodeLvl");
 
-            // Клик — изучить
-            var btn = holder.AddComponent<Button>();
-            btn.onClick.AddListener(() =>
-            {
-                if (canLearn) _learnCmd = $"learn:{node.Key}";
-            });
-
-            // Тултип с эффектами
-            string effects = node.Effects != null && node.Effects.Count > 0
-                ? string.Join("\n", node.Effects.Select(e =>
-                    $"• {EffectName(e.Key)}: {(e.Value >= 0.5 ? "+" : "")}" +
-                    (e.Value < 0.5
-                        ? $"{Mathf.RoundToInt((float)(e.Value * 100))}%"
-                        : $"+{e.Value}")))
-                : node.Perk ?? "";
-            var tip = UiKit.Label(holder.transform, -80, -110, 260, 100,
-                $"<b>{node.Name}</b>\nУр. {node.Level}\n{effects}\n" +
-                (learned ? "<i>Изучено</i>" : canLearn ? "<i>Нажмите, чтобы изучить</i>"
-                    : "<i>Недоступно</i>"),
-                _t.TinySize, _t.Ink, _t, TextAnchor.UpperLeft, "Tooltip");
-            tip.gameObject.SetActive(false);
-            tip.supportRichText = true;
-            var trigger = holder.AddComponent<UnityEngine.EventSystems.EventTrigger>();
-            var entry = new UnityEngine.EventSystems.EventTrigger.Entry
-            { eventID = UnityEngine.EventSystems.EventTriggerType.PointerEnter };
-            entry.callback.AddListener(_ => tip.gameObject.SetActive(true));
-            trigger.triggers.Add(entry);
-            var exit = new UnityEngine.EventSystems.EventTrigger.Entry
-            { eventID = UnityEngine.EventSystems.EventTriggerType.PointerExit };
-            exit.callback.AddListener(_ => tip.gameObject.SetActive(false));
-            trigger.triggers.Add(exit);
+            string captured = node.Key;
+            shape.AddComponent<Button>().onClick.AddListener(() => _selNodeKey = captured);
         }
+
+        private static string GlyphOf(SkillTree.Node node)
+        {
+            string key = node.Effects?.Keys.FirstOrDefault() ?? "";
+            return key switch
+            {
+                "hp" or "vit" or "str" => "+", "atk" => "✦", "df" => "◈",
+                "crit" => "✕", "dodge" => "≈", "lifesteal" or "vampire" => "♥",
+                "xp_pct" => "%", "gold_pct" => "◆", _ => "★",
+            };
+        }
+
+        /// <summary>Короткая подпись эффекта узла («HP+10», «КРИТ. УДАР»).</summary>
+        private static string ShortLabel(SkillTree.Node node)
+        {
+            if (node.Effects == null || node.Effects.Count == 0)
+                return node.Name.ToUpperInvariant();
+            var e = node.Effects.First();
+            string v = e.Value < 0.5 ? $"{Mathf.RoundToInt((float)(e.Value * 100))}%" : $"{e.Value:0.#}";
+            return e.Key switch
+            {
+                "hp" => $"HP+{e.Value:0.#}", "atk" => $"ATK+{e.Value:0.#}", "df" => $"DEF+{e.Value:0.#}",
+                "mana" => $"MP+{e.Value:0.#}", "crit" => "КРИТ. УДАР", "dodge" => "УКЛОНЕНИЕ",
+                "lifesteal" => "ВАМПИРИЗМ", "attack_speed" => "СКОР. АТАКИ", "move_speed" => "СКОР. ДВИЖ.",
+                "gold_pct" => "ЗОЛОТО", "xp_pct" => "ОПЫТ", "thorns" => "ШИПЫ",
+                "str" => "STR+1", "vit" => "VIT+1", "agi" => "AGI+1", "luk" => "LUK+1", "int" => "INT+1",
+                _ => node.Name.ToUpperInvariant(),
+            };
+        }
+
+        /// <summary>Правая колонка: карточка выбранного узла, «Изучить», переход класса.</summary>
+        private void DrawNodePanel(Transform parent, Player p, SkillTree.Node[] nodes, string arch)
+        {
+            const int px = 1010, pw = 490;
+            UiKit.Label(parent, px, TreeTop + 10, pw, 26, "УЗЕЛ ДЕРЕВА", _t.H2Size, _t.Title, _t,
+                TextAnchor.UpperLeft, "NodePanelTitle");
+
+            var node = nodes.FirstOrDefault(n => n.Key == _selNodeKey) ?? nodes[0];
+            bool learned = NodeState(p, node, out bool canLearn, out bool blocked);
+            var card = UiKit.Panel(parent, px, TreeTop + 46, pw, 232, _t, "NodeCard");
+            var ct = card.transform;
+            var icon = UiKit.Slot(ct, 20, 20, 84, _t, "Icon");
+            var sp = LoadSkillIcon(SkillTree.ArchetypeOf(p.ClassKey), node.Position);
+            var ig = UiKit.Node("IconImg", null);
+            UiKit.Place(ig, ct, 30, 30, 64, 64);
+            var ii = ig.AddComponent<Image>();
+            ii.sprite = sp != null ? sp : UiKit.NodeArrow(
+                learned ? UITheme.C(90, 220, 210) : UITheme.C(30, 96, 90), _t.PanelBorderDark);
+            ii.preserveAspect = true;
+            ii.raycastTarget = false;
+            ii.color = sp != null ? (blocked ? _t.TextMuted : _t.Text) : Color.white;
+            UiKit.Label(ct, 124, 22, pw - 144, 30, node.Name, _t.H2Size, _t.Title, _t,
+                TextAnchor.UpperLeft, "NodeName");
+            UiKit.Label(ct, 124, 56, pw - 144, 22,
+                $"Ветка: {ArchNameNominative(arch)} · уровень {node.Level}", _t.SmallSize,
+                _t.TextDim, _t, TextAnchor.UpperLeft, "NodeBranch");
+            UiKit.Separator(ct, 20, 92, pw - 40, _t);
+            UiKit.Label(ct, 20, 102, pw - 40, 44, node.Desc ?? "", _t.SmallSize, _t.Text, _t,
+                TextAnchor.UpperLeft, "NodeDesc");
+            string effects = node.Effects != null && node.Effects.Count > 0
+                ? string.Join("   ", node.Effects.Select(e => $"{EffectName(e.Key)} +" +
+                    (e.Value < 0.5 ? $"{Mathf.RoundToInt((float)(e.Value * 100))}%" : e.Value)))
+                : node.Perk ?? "";
+            UiKit.Label(ct, 20, 150, pw - 40, 22, "Эффект: " + effects, _t.SmallSize, _t.Text, _t,
+                TextAnchor.UpperLeft, "NodeFx");
+            UiKit.Label(ct, 20, 180, pw - 40, 22,
+                learned ? "Изучено" : blocked
+                    ? $"Требование: уровень персонажа {node.Level}"
+                    : "Цена: 1 очко навыка", _t.SmallSize, _t.TextDim, _t,
+                TextAnchor.UpperLeft, "NodeCost");
+
+            if (learned)
+            {
+                var done = UiKit.Panel(parent, px, TreeTop + 294, pw, 52, _t, "NodeDone");
+                done.GetComponent<Image>().color = UITheme.Shade(_t.Heal, 0.22f);
+                var fr = done.transform.Find("Frame");
+                for (int i = 0; i < fr.childCount; i++) fr.GetChild(i).GetComponent<Image>().color = _t.Heal;
+                UiKit.Label(done.transform, 0, 0, pw, 52, "✓ ИЗУЧЕНО", _t.H2Size, _t.Heal, _t,
+                    TextAnchor.MiddleCenter, "DoneT");
+            }
+            else
+            {
+                var learn = UiKit.WidgetButton(parent, px, TreeTop + 294, pw, 52,
+                    blocked ? "ЗАКРЫТО" : canLearn ? "ИЗУЧИТЬ (ENTER)" : "НЕТ ОЧКОВ НАВЫКА",
+                    _t.H2Size, _t);
+                learn.interactable = canLearn;
+                string captured = node.Key;
+                learn.onClick.AddListener(() => _learnCmd = "learn:" + captured);
+            }
+
+            // ── Переход на новый класс (та же лестница уровней, что в Promote) ──
+            var cls = ClassData.Get(p.ClassKey);
+            int py = TreeTop + 380;
+            if (cls != null && cls.Next is { Length: > 0 } nexts)
+            {
+                int tierLevel = ClassData.ClassChangeLevels[
+                    Math.Min(p.ClassChanges, ClassData.ClassChangeLevels.Length - 1)];
+                UiKit.Label(parent, px, py, pw, 24,
+                    $"ПЕРЕХОД НА НОВЫЙ КЛАСС (УР. {tierLevel})", _t.SmallSize, _t.Title, _t,
+                    TextAnchor.UpperLeft, "PromoTitle");
+                int by = py + 36;
+                foreach (var nk in nexts.Take(4))
+                {
+                    var nd = ClassData.Get(nk);
+                    if (nd == null) continue;
+                    var btn = UiKit.WidgetButton(parent, px, by, pw, 52,
+                        $"{nd.Name} — {nd.Perk}", _t.SmallSize, _t);
+                    string captured = nk;
+                    btn.onClick.AddListener(() => _promoteCmd = "promote:" + captured);
+                    btn.interactable = p.Level >= tierLevel;
+                    by += 62;
+                }
+            }
+        }
+
+        private static string ArchNameNominative(string archKey) => archKey switch
+        {
+            "warrior" => "воин", "mage" => "маг", "rogue" => "разбойник",
+            "artisan" => "ремесленник", _ => archKey,
+        };
 
         private void DrawLine(Transform parent, Vector2 a, Vector2 b, Color c, int thickness)
         {

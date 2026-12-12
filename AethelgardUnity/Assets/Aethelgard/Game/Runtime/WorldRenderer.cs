@@ -28,6 +28,7 @@ using System.Collections.Generic;
     public class WorldRenderer
     {
         private const int Tile = Config.TileSize;
+        private const float DarkQuad = 1400f;      // сторона квадрата тьмы, юниты
 
         private readonly GameObject _root;
         private readonly Camera _camera;
@@ -39,6 +40,23 @@ using System.Collections.Generic;
         private readonly HashSet<Entity> _aliveBuffer = new();
         private readonly List<Entity> _deadBuffer = new();
         private readonly List<Entity> _drawList = new(); // без аллокации в кадре
+
+        // ── Визуальное сглаживание движения: логика шагает по клеткам
+        //    мгновенно, спрайты доезжают плавно (иначе прыжок на клетку
+        //    выглядит как «остаточный след впереди персонажа»). ──
+        private const float MoveSmooth = 16f;      // скорость догона, 1/с
+        private readonly Dictionary<Entity, Vector3> _visual = new();
+        private Vector3 _playerVisual;
+        private bool _playerVisualValid;
+        private object? _visualMap;                 // карта, для которой считали
+
+        /// <summary>Плавно вести current к target; телепорт (>2 клеток) — сразу.</summary>
+        private static Vector3 Approach(Vector3 current, Vector3 target, float dt)
+        {
+            float dist = Vector3.Distance(current, target);
+            if (dist > 2f * Tile) return target;
+            return Vector3.Lerp(current, target, 1f - Mathf.Exp(-MoveSmooth * dt));
+        }
         private SpriteRenderer? _playerSr;
         private Transform? _playerT;
         private SpriteRenderer? _companionSr;
@@ -79,6 +97,18 @@ using System.Collections.Generic;
             // Камера на игроке + кламп к границам карты (иначе у края карты
             // «просто чёрное» — камера показывает пустоту за пределами мира)
             var ppos = TileWorld(game.Player.X, game.Player.Y, mapH);
+            // Смена карты (локация/этаж) — без плавного «перелёта»
+            if (!ReferenceEquals(_visualMap, map))
+            {
+                _visualMap = map;
+                _visual.Clear();
+                _playerVisualValid = false;
+            }
+            float frameDt = Time.deltaTime;
+            _playerVisual = _playerVisualValid
+                ? Approach(_playerVisual, ppos, frameDt) : ppos;
+            _playerVisualValid = true;
+            ppos = _playerVisual;
             _playerT = _root.transform.Find("Player");
             if (_playerT != null)
             {
@@ -290,15 +320,18 @@ using System.Collections.Generic;
                 dgo.transform.SetParent(_root.transform, false);
                 _darkness = dgo.AddComponent<SpriteRenderer>();
                 _darkness.sortingOrder = 6;
-                _darkness.sprite = UiKit.RadialGradient(256, 1.7f);
+                _darkness.sprite = UiKit.Darkness(0.5f);
             }
             float darkAlpha = Config.IsNight() ? 200f / 255f : 135f / 255f;
             _darkness.color = new Color(5f / 255f, 7f / 255f, 12f / 255f, darkAlpha);
             float darkDiameter = 2f * Math.Max(2,
                 Config.FovRadius + 1 + Rules.ViewRadiusMod + game.Player.VisionBonus) * Tile;
+            // Квадрат накрывает весь экран (видно ~910×512 юнитов), а дыра
+            // света — того же радиуса, что раньше (darkDiameter/2).
+            _darkness.sprite = UiKit.Darkness(darkDiameter / 2f / DarkQuad);
             var dbounds = _darkness.sprite.bounds;
             _darkness.transform.localScale = new Vector3(
-                darkDiameter / dbounds.size.x, darkDiameter / dbounds.size.y, 1f);
+                DarkQuad / dbounds.size.x, DarkQuad / dbounds.size.y, 1f);
             _darkness.transform.position = ppos;
 
             // ── Погода: дождь (96 полос 2×12, два слоя 600/900 px/с) и туман
@@ -438,8 +471,11 @@ using System.Collections.Generic;
                     // Idle-покачивание (ANIM_IDLE_AMP 2.5px, sin(t·4)) — python
                     float bob = Mathf.Sin(Time.time * 4f + (e.X + e.Y) * 0.7f) * 2.5f;
                     // В мире ось Y инвертирована относительно карты.
-                    sr.transform.position = TileWorld(e.X, e.Y, mapH) +
-                        new Vector3(lungeX, bob - lungeY, 0);
+                    var target = TileWorld(e.X, e.Y, mapH);
+                    if (!_visual.TryGetValue(e, out var cur)) cur = target;
+                    cur = Approach(cur, target, Time.deltaTime);
+                    _visual[e] = cur;
+                    sr.transform.position = cur + new Vector3(lungeX, bob - lungeY, 0);
                     float hurt = AnimationSystem.HurtFlash(e);
                     sr.color = Color.Lerp(Color.white,
                         new Color(1f, 0.35f, 0.30f, 1f), hurt);
@@ -472,6 +508,7 @@ using System.Collections.Generic;
                 _entityPool.Remove(e);
                 _championRings.Remove(e);
                 _spriteCache.Remove(e);
+                _visual.Remove(e);
             }
         }
 

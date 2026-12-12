@@ -1885,9 +1885,18 @@ namespace Aethelgard.Systems
                 _locationCache[key] = map;
             }
             _currentLocation = map;
-            var (entryX, entryY) = (1, map.H / 2);
-            if (CurrentMap.Tiles[entryY][entryX] == Tile.Wall)
-                CurrentMap.Tiles[entryY][entryX] = Tile.Floor;
+            // Точка входа — у врат локации: универсальная (1, H/2) в шахте
+            // оказывалась в толще породы (игрок «исчезал» в стене).
+            var (entryX, entryY) = (-1, -1);
+            for (int y = 0; y < map.H && entryX < 0; y++)
+                for (int x = 0; x < map.W; x++)
+                    if (map.Tiles[y][x] == Tile.Gate) { entryX = x; entryY = y; break; }
+            if (entryX < 0)
+            {
+                (entryX, entryY) = (1, map.H / 2);
+                if (CurrentMap.Tiles[entryY][entryX] == Tile.Wall)
+                    CurrentMap.Tiles[entryY][entryX] = Tile.Floor;
+            }
             Player.X = entryX;
             Player.Y = entryY;
             ShowMessage($"Вы вошли в: {Locations.All[key].Name}.");

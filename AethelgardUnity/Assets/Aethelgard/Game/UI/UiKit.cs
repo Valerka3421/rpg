@@ -148,6 +148,85 @@ using UnityEngine;
             return s;
         }
 
+        /// <summary>
+        /// Слой тьмы на ВЕСЬ экран: непрозрачный по краям, прозрачный круг
+        /// радиуса inner (доля половины стороны) в центре. Раньше тьма была
+        /// квадратом 1280px с дырой — на экране 1920 он читался как «чёрный
+        /// квадрат по центру».
+        /// </summary>
+        public static Sprite Darkness(float inner)
+        {
+            inner = Mathf.Clamp(inner, 0.05f, 0.9f);
+            string key = $"dark{Mathf.RoundToInt(inner * 100)}";
+            if (_sprites.TryGetValue(key, out var s) && s != null) return s;
+            const int size = 256;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Bilinear;
+            tex.wrapMode = TextureWrapMode.Clamp;
+            var px = new Color32[size * size];
+            float half = size / 2f;
+            for (int y = 0; y < size; y++)
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x + 0.5f - half) / half, dy = (y + 0.5f - half) / half;
+                    float t = Mathf.Clamp01((Mathf.Sqrt(dx * dx + dy * dy) - inner)
+                        / Mathf.Max(0.05f, 0.96f - inner));
+                    t = t * t * (3f - 2f * t); // smoothstep
+                    px[y * size + x] = new Color32(255, 255, 255, (byte)Mathf.RoundToInt(t * 255f));
+                }
+            tex.SetPixels32(px);
+            tex.Apply();
+            s = Sprite.Create(tex, new Rect(0, 0, size, size), Vector2.one * 0.5f, 100,
+                0, SpriteMeshType.FullRect, Vector4.zero);
+            _sprites[key] = s;
+            return s;
+        }
+
+        /// <summary>Узел дерева навыков — «стрелка»-пентагон (макет 06):
+        /// прямоугольник с остриём вправо, рамка 4px. Цветы запекаются.</summary>
+        public static Sprite NodeArrow(Color fill, Color border)
+        {
+            string key = $"arrow{(int)(fill.r * 255)}{(int)(fill.g * 255)}{(int)(fill.b * 255)}_" +
+                $"{(int)(border.r * 255)}{(int)(border.g * 255)}{(int)(border.b * 255)}";
+            if (_sprites.TryGetValue(key, out var s) && s != null) return s;
+            const int w = 64, h = 76;
+            var pts = new Vector2[] { new(8, 8), new(42, 8), new(60, 38), new(42, 68), new(8, 68) };
+            var center = new Vector2(32, 38);
+            var inner = new Vector2[pts.Length];
+            for (int i = 0; i < pts.Length; i++) inner[i] = center + (pts[i] - center) * 0.82f;
+            var tex = new Texture2D(w, h, TextureFormat.RGBA32, false);
+            tex.filterMode = FilterMode.Point;
+            var px = new Color32[w * h];
+            var f = (Color32)fill; var b = (Color32)border; var none = new Color32(0, 0, 0, 0);
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                {
+                    var p = new Vector2(x + 0.5f, y + 0.5f);
+                    px[(h - 1 - y) * w + x] = !Inside(p, pts) ? none
+                        : Inside(p, inner) ? f : b;
+                }
+            tex.SetPixels32(px);
+            tex.Apply();
+            s = Sprite.Create(tex, new Rect(0, 0, w, h), Vector2.one * 0.5f, 100,
+                0, SpriteMeshType.FullRect, Vector4.zero);
+            _sprites[key] = s;
+            return s;
+        }
+
+        private static bool Inside(Vector2 p, Vector2[] poly)
+        {
+            bool sign = false;
+            for (int i = 0; i < poly.Length; i++)
+            {
+                var a = poly[i];
+                var b = poly[(i + 1) % poly.Length];
+                float cross = (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+                if (i == 0) sign = cross > 0f;
+                else if ((cross > 0f) != sign) return false;
+            }
+            return true;
+        }
+
         /// <summary>Гексагон (pointy-top) с рамкой — узел дерева навыков.</summary>
         public static Sprite Hex(float radius, int border, Color fill, Color borderColor,
             Color? outer = null)
@@ -273,7 +352,7 @@ using UnityEngine;
         /// </summary>
         public static void RegisterSize(Transform t, Vector2 size) => _sizes[t] = size;
 
-        private static (float, float) ParentSize(Transform p)
+        internal static (float, float) ParentSize(Transform p)
         {
             // 1) размер, заданный через Place/RegisterSize;
             // 2) ближайший зарегистрированный предок (edit-mode канвас);

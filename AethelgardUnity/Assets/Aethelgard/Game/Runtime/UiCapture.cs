@@ -1,24 +1,34 @@
 using System.Collections;
+using System.Collections.Generic;
 using System.IO;
+using System.Reflection;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using Aethelgard.Data;
+using Aethelgard.UI;
+using Aethelgard.Entities;
+using Aethelgard.Systems;
 using Screens = Aethelgard.Systems.ScreenMode;
+using XnaKeys = Microsoft.Xna.Framework.Input.Keys;
 
 namespace Aethelgard.Runtime
 {
-    // Временный helper для скриншотов (только при -uicapture). Не входит в игру.
+    // Служебный helper автопроверки (только по аргументу запуска). В игру не входит:
+    //   -uicapture — снять экраны и сценарии с вводом (hover, чат, бой, клавиши);
+    //   -uperf    — 60 секунд игры с движением, затем средний FPS в лог и выход.
     public class UiCapture : MonoBehaviour
     {
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Boot()
         {
-            foreach (var a in System.Environment.GetCommandLineArgs())
-                if (a == "-uicapture")
-                {
-                    var go = new GameObject("UiCapture");
-                    go.AddComponent<UiCapture>();
-                    return;
-                }
+            var args = System.Environment.GetCommandLineArgs();
+            if (System.Array.IndexOf(args, "-uicapture") < 0 &&
+                System.Array.IndexOf(args, "-uperf") < 0) return;
+            new GameObject("UiCapture").AddComponent<UiCapture>();
         }
+
+        private bool _perf => System.Array.IndexOf(
+            System.Environment.GetCommandLineArgs(), "-uperf") >= 0;
 
         private IEnumerator Start()
         {
@@ -26,30 +36,123 @@ namespace Aethelgard.Runtime
             var gl = GameLoop.Instance;
             if (gl == null) yield break;
 
+            if (_perf) { yield return Perf(gl); yield break; }
+            yield return Shots(gl);
+        }
+
+        // ── Нагрузка: ходьба по городу 60 секунд, среднее число кадров ──
+        private IEnumerator Perf(GameLoop gl)
+        {
+            var game = gl.Game;
+            gl.Ui.HandleClassSelection("warrior");
+            yield return new WaitForSeconds(2f);                 // прогрузка
+            int frames = 0;
+            float time = 0f, maxFrame = 0f, slow50 = 0f;
+            var none = new Microsoft.Xna.Framework.Input.KeyboardState(
+                new XnaKeys[0]);
+            var walk = new[] { XnaKeys.D, XnaKeys.S, XnaKeys.A, XnaKeys.W };
+            for (int i = 0; i < 1200; i++)                      // 1200 кадров ≈ 20 с при 60 FPS
+            {
+                var key = walk[(i / 40) % walk.Length];
+                game.HandleInput(new Microsoft.Xna.Framework.Input.KeyboardState(new[] { key }),
+                    none, Time.deltaTime);
+                yield return null;
+                float dt = Time.unscaledDeltaTime;
+                frames++;
+                time += dt;
+                if (dt > maxFrame) maxFrame = dt;
+                if (dt > 0.05f) slow50 += dt;                   // «фризы» длиннее 50 мс
+            }
+            Debug.Log($"[PERF] frames={frames} avgFPS={frames / Mathf.Max(0.001f, time):F1} " +
+                      $"maxFrameMs={maxFrame * 1000f:F1} slowFrameTimeMs={slow50 * 1000f:F0} " +
+                      $"quality={QualitySettings.GetQualityLevel()} vSync={QualitySettings.vSyncCount} " +
+                      $"target={Application.targetFrameRate} screen={Screen.width}x{Screen.height}");
+            yield return Shot("perf-last");
+            Application.Quit();
+        }
+
+        // ── Сценарии с вводом + снимки экранов ──
+        private IEnumerator Shots(GameLoop gl)
+        {
+            var game = gl.Game;
+            var ui = gl.Ui;
             yield return Shot("cap-menu");
 
-            gl.Game.ScreenMode = Screens.ClassSelect;
-            gl.Ui.Show(Screens.ClassSelect);
-            gl.Ui.DrawClassSelect();
+            game.ScreenMode = Screens.ClassSelect;
+            ui.Show(Screens.ClassSelect);
+            ui.DrawClassSelect();
             yield return new WaitForSeconds(0.5f);
             yield return Shot("cap-class_select");
 
-            gl.Ui.HandleClassSelection("warrior");
+            ui.HandleClassSelection("warrior");
             yield return new WaitForSeconds(1f);
+
+            // ── Инвентарь с предметами + панель предметов ──
+            var pl = game.Player;
+            foreach (var (key, n) in new[] { ("potion_s", 5), ("wood", 12), ("ore", 7),
+                         ("sword", 1), ("book_str", 2), ("berry", 9), ("stone", 30) })
+                pl.AddItem(key, n);
+            pl.AssignQuickbar(0, "potion_s");
+            pl.AssignQuickbar(1, "wood");
+            yield return new WaitForSeconds(0.3f);
             yield return Shot("cap-game");
 
-            // Слоты сохранения и подменю настроек (карточки/переназначение)
-            gl.Game.ScreenMode = Screens.MenuSaves;
-            yield return new WaitForSeconds(0.5f);
-            yield return Shot("cap-menu_saves");
+            // ── Бой: крыса рядом, атака пробелом (как с клавиатуры) ──
+            var rat = MonsterData.CreateEntity("rat", 1);
+            rat.X = pl.X + 1; rat.Y = pl.Y;
+            game.CurrentMap.Monsters.Add(rat);
+            var none = new Microsoft.Xna.Framework.Input.KeyboardState(new XnaKeys[0]);
+            for (int i = 0; i < 6; i++)
+                game.HandleInput(new Microsoft.Xna.Framework.Input.KeyboardState(
+                    new[] { XnaKeys.Space }), none, 0.016f);
+            yield return new WaitForSeconds(0.4f);
+            yield return Shot("cap-combat");
 
-            gl.Game.ScreenMode = Screens.MenuSettings;
-            yield return new WaitForSeconds(0.5f);
-            yield return Shot("cap-menu_settings");
+            // ── Чат: строка ввода (Y), затем отправка во вкладку «Общение» ──
+            game.OpenChatInput();
+            game.ChatLogInput = "Привет, Этельгард!";
+            yield return new WaitForSeconds(0.3f);
+            yield return Shot("cap-chat_input");
+            game.Chat.Social("[Воин] Привет, Этельгард!");
+            game.CloseChatInput();
+            game.SetChatTab(3);
+            yield return new WaitForSeconds(0.3f);
+            yield return Shot("cap-chat");
+            game.SetChatTab(0);
 
-            gl.Game.ScreenMode = Screens.MenuControls;
+            // ── Инвентарь: стаки + тултип (наведение на первый слот) ──
+            game.ScreenMode = Screens.Inventory;
+            yield return new WaitForSeconds(0.5f);
+            var slot = GameObject.Find("Slot0");
+            if (slot != null)
+            {
+                var trigger = slot.GetComponent<EventTrigger>();
+                if (trigger != null)
+                    trigger.OnPointerEnter(new PointerEventData(EventSystem.current));
+            }
+            yield return new WaitForSeconds(0.2f);
+            yield return Shot("cap-inventory_hover");
+            game.ScreenMode = Screens.Game;
+
+            // ── Переназначение: Атака = F (как после клика по клавише), затем сброс ──
+            var menuField = typeof(UIManager).GetField("_menu",
+                BindingFlags.NonPublic | BindingFlags.Instance);
+            var menu = menuField?.GetValue(ui);
+            var bind = menu?.GetType().GetMethod("Bind",
+                BindingFlags.NonPublic | BindingFlags.Instance);
+            bind?.Invoke(menu, new object[] { "Attack", XnaKeys.F });
+            game.ScreenMode = Screens.MenuControls;
             yield return new WaitForSeconds(0.5f);
             yield return Shot("cap-menu_controls");
+            bind?.Invoke(menu, new object[] { "Attack", XnaKeys.Space }); // вернуть как было
+            game.ScreenMode = Screens.Game;
+
+            game.ScreenMode = Screens.MenuSaves;
+            yield return new WaitForSeconds(0.5f);
+            yield return Shot("cap-menu_saves");
+            game.ScreenMode = Screens.MenuSettings;
+            yield return new WaitForSeconds(0.5f);
+            yield return Shot("cap-menu_settings");
 
             string[] modes =
             {
@@ -58,16 +161,16 @@ namespace Aethelgard.Runtime
             };
             foreach (var m in modes)
             {
-                gl.Game.ScreenMode = m;
-                gl.Ui.Show(m);
+                game.ScreenMode = m;
+                ui.Show(m);
                 yield return new WaitForSeconds(0.5f);
                 yield return Shot("cap-" + m);
             }
 
-            // Локация шахты (стены/пол/руда) — по пути через кэш локаций
-            gl.Game.GotoLocation("mine");
-            gl.Game.ScreenMode = Screens.Game;
-            gl.Ui.Show(Screens.Game);
+            // Локация шахты (стены/пол/руда)
+            game.GotoLocation("mine");
+            game.ScreenMode = Screens.Game;
+            ui.Show(Screens.Game);
             yield return new WaitForSeconds(1f);
             yield return Shot("cap-mine");
 
