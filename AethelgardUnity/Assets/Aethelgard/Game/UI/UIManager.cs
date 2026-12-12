@@ -145,9 +145,9 @@ using Aethelgard.Runtime;
             bool menu = System.Array.IndexOf(MenuModes, mode) >= 0;
             SetActive(_menu.Root, menu || mode == Screens.Pause);
             SetActive(_classSelect.Root, mode == Screens.ClassSelect);
+            // карта мира — модальное окно (макет 10): HUD под ней скрыт
             SetActive(_hud.Root, mode == Screens.Game || mode == Screens.MpGame ||
-                mode == Screens.Dialogue || mode == Screens.StatsRun ||
-                mode == Screens.Bigmap);
+                mode == Screens.Dialogue || mode == Screens.StatsRun);
             SetActive(_inventory.Root, mode == Screens.Inventory);
             SetActive(_shop.Root, mode == Screens.Shop);
             SetActive(_skills.Root, mode == Screens.Skills);

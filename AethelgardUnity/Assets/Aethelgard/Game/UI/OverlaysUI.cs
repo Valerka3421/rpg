@@ -104,6 +104,8 @@ using System;
         private GameObject? _panel;
         private string _mapKey = "";   // WorldMode|Depth — карта перестраивается при смене локации
         private Texture2D? _mapTex;
+        // поле карты (слева) и колонка легенды (справа) — по макету 10
+        private const int MapX = 40, MapY = 84, MapW = 880, MapH = 800;
 
         public BigmapUI(UIManager ui)
         {
@@ -132,6 +134,7 @@ using System;
             if (_panel != null) return;
             _mapKey = key;
 
+            UiKit.ScrimOnce(Root, _t);
             _panel = UiKit.Panel(Root, 260, 40, 1400, 1000, _t, "BigmapPanel");
             var parent = _panel.transform;
             UiKit.PanelHeader(parent, 0, 0, 1400, "КАРТА МИРА", _t);
@@ -149,7 +152,7 @@ using System;
             tex.SetPixels32(colors);
             tex.Apply();
             var rawGo = new GameObject("MapImage", typeof(RectTransform));
-            UiKit.Place(rawGo, parent, 100, 80, 1200, 800);
+            UiKit.Place(rawGo, parent, MapX, MapY, MapW, MapH);
             var raw = rawGo.AddComponent<RawImage>();
             raw.texture = tex;
             raw.raycastTarget = false;
@@ -174,8 +177,8 @@ using System;
                     Mark(parent, mw, mh, pos.Item1, pos.Item2, 4, MapPalette.Item);
             foreach (var pos in npcs)
                 Mark(parent, mw, mh, pos.Item1, pos.Item2, 8, MapPalette.Npc);
-            int px = 100 + _game.Player!.X * 1200 / mw;
-            int py = 80 + (mh - 1 - _game.Player.Y) * 800 / mh;
+            int px = MapX + _game.Player!.X * MapW / mw;
+            int py = MapY + (mh - 1 - _game.Player.Y) * MapH / mh;
             var dot = UiKit.Solid(parent, px - 7, py - 7, 14, 14, MapPalette.Player, "PlayerDot");
             UiKit.Frame((RectTransform)dot.transform, new Color32(20, 18, 12, 255), 2);
 
@@ -186,16 +189,44 @@ using System;
             UiKit.Label(parent, 0, 42, 1400, 30, title, _t.H2Size, _t.Title, _t,
                 TextAnchor.MiddleCenter, "LocTitle");
 
-            UiKit.Label(parent, 0, 920, 1400, 24, "B/Esc — закрыть", _t.TinySize,
-                _t.TextMuted, _t, TextAnchor.MiddleCenter, "Hint");
+            // ── Легенда ──
+            var legend = UiKit.Panel(parent, MapX + MapW + 24, MapY, 1400 - 48 - MapW - 24, 420, _t, "Legend");
+            var lt = legend.transform;
+            UiKit.Label(lt, 16, 10, 380, 24, "ЛЕГЕНДА", _t.SmallSize, _t.Section, _t,
+                TextAnchor.UpperLeft, "LegendTitle").raycastTarget = false;
+            var entries = new (string Name, Color32 C, int Size)[]
+            {
+                ("Игрок", MapPalette.Player, 10), ("NPC города и поездов", MapPalette.Npc, 8),
+                ("Монстры", MapPalette.Monster, 8), ("Боссы и элиты", MapPalette.Boss, 8),
+                ("Лестницы и врата", MapPalette.Stairs, 8), ("Предметы на земле", MapPalette.Item, 6),
+                ("Ресурсы для сбора", new Color32(110, 204, 90, 255), 6),
+            };
+            for (int i = 0; i < entries.Length; i++)
+            {
+                int ey = 44 + i * 28;
+                var sw = UiKit.Solid(lt, 20, ey + 6, entries[i].Size, entries[i].Size, entries[i].C, "Swatch");
+                sw.raycastTarget = false;
+                UiKit.Label(lt, 44, ey, 340, 24, entries[i].Name, _t.TinySize + 1, _t.TextDim, _t,
+                    TextAnchor.UpperLeft, "LegendN").raycastTarget = false;
+            }
+            UiKit.Label(lt, 16, 262, 1400 - 48 - MapW - 24 - 32, 22,
+                $"{map.W}×{map.H} тайлов · местность видна по мере исследования", _t.TinySize,
+                _t.TextMuted, _t, TextAnchor.UpperLeft, "LegendFoot").raycastTarget = false;
+
+            // ── Строка подсказок ──
+            UiKit.Separator(parent, 24, 1000 - 46, 1400 - 48, _t);
+            UiKit.KeyHints(parent, 24, 1000 - 34, 22, new[]
+            {
+                ("B", "закрыть"), ("Esc", "закрыть"),
+            }, _t);
         }
 
         /// <summary>Маркер точки на карте: цветной квадрат, привязанный к тайлу.</summary>
         private static void Mark(Transform parent, int mw, int mh, int x, int y, int size,
             Color32 c)
         {
-            int mx = 100 + x * 1200 / mw - size / 2;
-            int my = 80 + (mh - 1 - y) * 800 / mh - size / 2;
+            int mx = MapX + x * MapW / mw - size / 2;
+            int my = MapY + (mh - 1 - y) * MapH / mh - size / 2;
             var go = UiKit.Solid(parent, mx, my, size, size, c, "Mark");
             go.GetComponent<Image>().raycastTarget = false;
         }

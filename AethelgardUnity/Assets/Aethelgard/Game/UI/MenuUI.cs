@@ -827,11 +827,16 @@ using Aethelgard.Runtime;
                 y += 72;
             }
 
-            UiKit.Label(w, 0, 512, Pw, 22,
-                "↑ ↓ — выбор · Enter — подтвердить     Esc — продолжить",
-                _t.SmallSize, _t.TextDim, _t, TextAnchor.MiddleCenter, "Hint");
-            UiKit.Label(w, 0, 544, Pw, 22,
-                "Забег: сохранение в любой момент · F9 — загрузить",
+            // Строка подсказок — кейкапами (макет 12)
+            UiKit.KeyHints(w, 120, 508, 18, new[]
+            {
+                ("↑ ↓", "выбор"), ("Enter", "подтвердить"), ("Esc", "продолжить"),
+            }, _t);
+            var run = _game.Player;
+            UiKit.Label(w, 0, 544, Pw, 22, run == null
+                    ? "Сохранение — в любой момент · F9 — загрузить"
+                    : $"Забег: дней {_game.DaysPlayed} · Глубина {_game.Depth} · Уровень {run.Level} · " +
+                      $"Золото {run.Gold} · FPS {Mathf.RoundToInt(_game.Fps)}",
                 _t.TinySize, _t.TextMuted, _t, TextAnchor.MiddleCenter, "Hint2");
             UpdatePauseSelection();
         }

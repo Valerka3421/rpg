@@ -260,6 +260,11 @@ using Aethelgard.Runtime;
 
             var back = UiKit.WidgetButton(parent, 740, 860, 220, 54, "← НАЗАД",
                 _t.H2Size, _t);
+            // Строка подсказок внизу панели — кейкапами (макет 02)
+            UiKit.KeyHints(parent, 300, 922, 22, new[]
+            {
+                ("← →", "выбор класса"), ("Enter", "начать"), ("Esc", "назад"),
+            }, _t);
             back.onClick.AddListener(() => _ui.HandleClassSelection(null));
 
             // Подсказка внизу колонки карточек (кнопка «назад» одна — в панели)

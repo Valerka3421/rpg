@@ -101,6 +101,19 @@ namespace Aethelgard.Runtime
             // должны совпасть пиксель в пиксель
             yield return new WaitForSeconds(0.3f);
             yield return Shot("cap-game_b");
+            // ── Смена разрешения в живой игре: игра, HUD, меню ──
+            foreach (var (w, h) in new[] { (1280, 720), (2560, 1440), (1280, 1024), (1920, 1080) })
+            {
+                ui.OnResolution(w, h);
+                yield return new WaitForSeconds(1.5f);
+                Debug.Log($"[RES] set {w}x{h} got {Screen.width}x{Screen.height}");
+                yield return Shot($"cap-res_game_{w}x{h}");
+                game.ScreenMode = Screens.Menu;
+                yield return new WaitForSeconds(0.5f);
+                yield return Shot($"cap-res_menu_{w}x{h}");
+                game.ScreenMode = Screens.Game;
+            }
+
 
             // ── Бой: крыса рядом, атака пробелом (как с клавиатуры) ──
             var rat = MonsterData.CreateEntity("rat", 1);
@@ -159,6 +172,23 @@ namespace Aethelgard.Runtime
             yield return new WaitForSeconds(0.5f);
             yield return Shot("cap-menu_settings");
 
+            // смена разрешения прямо на странице настроек (как игрок: ←/→)
+            var menu0 = typeof(UIManager).GetField("_menu",
+                BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(ui);
+            var cycle = menu0?.GetType().GetMethod("CycleResolution",
+                BindingFlags.NonPublic | BindingFlags.Instance);
+            if (cycle != null)
+                for (int i = 0; i < 3; i++)
+                {
+                    cycle.Invoke(menu0, new object[] { 1 });
+                    yield return new WaitForSeconds(1.2f);
+                    Debug.Log($"[RES] settings cycle -> {Screen.width}x{Screen.height}");
+                    yield return Shot("cap-res_settings_" + i);
+                }
+            ui.OnResolution(1920, 1080);        // остальные снимки — в дизайн-размере
+            cycle?.Invoke(menu0, new object[] { 1 });
+            yield return new WaitForSeconds(1.0f);
+
             string[] modes =
             {
                 Screens.Inventory, Screens.Stats, Screens.Skills, Screens.Quests,
@@ -167,8 +197,22 @@ namespace Aethelgard.Runtime
             foreach (var m in modes)
             {
                 game.ScreenMode = m;
+                if (m == Screens.Shop) game.ActiveShopNpc = "blacksmith";   // лавка с товаром
                 ui.Show(m);
                 yield return new WaitForSeconds(0.5f);
+                if (m == Screens.Inventory)
+                {
+                    // меч надет (колонка экипировки), карточка — по зелью
+                    pl.EquipItem("sword");
+                    yield return new WaitForSeconds(0.3f);
+                    ClickCenter(GameObject.Find("Slot0"));
+                    yield return new WaitForSeconds(0.3f);
+                }
+                if (m == Screens.Craft || m == Screens.Quests || m == Screens.Shop)
+                {
+                    ClickCenter(GameObject.Find("Row0"));
+                    yield return new WaitForSeconds(0.3f);
+                }
                 yield return Shot("cap-" + m);
             }
 
@@ -230,6 +274,17 @@ namespace Aethelgard.Runtime
                     ExecuteEvents.ExecuteHierarchy(card, click, ExecuteEvents.pointerClickHandler);
                     yield return new WaitForSeconds(0.4f);
                     yield return Shot("cap-skills_class");
+
+                    // hover-подсказка узла навыка
+                    var hovered = GameObject.Find("Node_warrior:0")?.GetComponent<HoverTip>();
+                    if (hovered != null)
+                    {
+                        hovered.OnPointerEnter(new PointerEventData(es));
+                        yield return new WaitForSeconds(0.4f);
+                        Debug.Log($"[HOVER] shown={HoverTip.IsShown} title={hovered.Title} body={hovered.Body.Replace(System.Environment.NewLine, " | ")}");
+                        yield return Shot("cap-skills_hover");
+                        hovered.OnPointerExit(new PointerEventData(es));
+                    }
                 }
             }
             game.ScreenMode = Screens.Game;
@@ -346,6 +401,19 @@ namespace Aethelgard.Runtime
 
             yield return null;
             Application.Quit();
+        }
+
+        /// <summary>Клик ЛКМ по центру объекта (иерархия uGUI).</summary>
+        private static void ClickCenter(GameObject? go)
+        {
+            if (go == null) return;
+            var rt = (RectTransform)go.transform;
+            var e = new PointerEventData(EventSystem.current)
+            {
+                position = RectTransformUtility.WorldToScreenPoint(null, rt.TransformPoint(rt.rect.center)),
+                button = PointerEventData.InputButton.Left,
+            };
+            ExecuteEvents.ExecuteHierarchy(go, e, ExecuteEvents.pointerClickHandler);
         }
 
         private IEnumerator Shot(string name)

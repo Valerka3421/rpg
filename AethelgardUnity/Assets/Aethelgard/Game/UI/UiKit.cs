@@ -562,6 +562,29 @@ using UnityEngine;
             return go;
         }
 
+        /// <summary>Строка подсказок внизу окна (по макетам): кейкап, подпись,
+        /// отступ — и так по всем парам. Возвращает x конца строки.</summary>
+        public static int KeyHints(Transform parent, int x, int y, int gap,
+            (string Key, string Text)[] items, UITheme t)
+        {
+            const int h = 24;
+            foreach (var (key, text) in items)
+            {
+                int kw = Mathf.Max(24, key.Length * (t.TinySize * 5 / 8) + 14);
+                if (key.Length > 0) Keycap(parent, x, y, kw, h, key, t.TinySize, t);
+                else kw = 0;
+                int tw = text.Length * (t.TinySize * 5 / 8) + 6;
+                if (text.Length > 0)
+                {
+                    var l = Label(parent, x + kw + 6, y, tw, h, text, t.TinySize, t.TextMuted, t,
+                        TextAnchor.MiddleLeft, "Hint");
+                    l.raycastTarget = false;
+                }
+                x += kw + (text.Length > 0 ? tw + 6 : 0) + gap;
+            }
+            return x;
+        }
+
         /// <summary>Бейдж (Theme.badge): тёмно-золотой фон, золотой текст.</summary>
         public static GameObject Badge(Transform parent, int x, int y, int w, int h,
             string s, int size, UITheme t)

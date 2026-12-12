@@ -145,10 +145,15 @@ using Aethelgard.Render;
             var p = _game.Player!;
             // Модальное окно python-final (_base.py) + заголовок T.MERCH
             UiKit.ScrimOnce(Root, _t);
-            _panel = UiKit.Panel(Root, 240, 120, 1440, 840, _t, "ShopPanel");
+            _panel = UiKit.Panel(Root, 240, 68, 1440, 952, _t, "ShopPanel");
             // Фирменные угловые «заклёпки» главного модального окна
             UiKit.CornerStuds((RectTransform)_panel.transform, _t);
             var parent = _panel.transform;
+            UiKit.Separator(parent, 24, 952 - 46, 1440 - 48, _t);
+            UiKit.KeyHints(parent, 24, 952 - 34, 22, new[]
+            {
+                ("B", "закрыть"), ("ЛКМ", "купить / продать товар"),
+            }, _t);
 
             // Шапка окна: полоса 40px с золотым титулом + линия снизу
             string npc = _game.ActiveShopNpc ?? "merchant";
@@ -180,62 +185,53 @@ using Aethelgard.Render;
                 _t.SmallSize, _t);
             reroll.onClick.AddListener(() => _pending = (false, -1, -1, false, true, false));
 
-            // Товары: сетка 3×3. Ячейка выше, чтобы редкий/мастерский
-            // предмет показал не только название, но и свои аффиксы.
-            int cellW = 112, cellH = 122, gap = 10;
-            int startX = 60, startY = 140;
+            // Товары: карточки 3×3 (макет 08) — иконка, имя, аффиксы редкости,
+            // цена и кнопка покупки/продажи
+            int cellW = 453, cellH = 96, gap = 16;
+            int startX = 24, startY = 100;
             for (int i = 0; i < 9; i++)
             {
                 int col = i % 3, row = i / 3;
-                var slot = UiKit.Node("Goods" + i, null);
-                UiKit.Place(slot, parent, startX + col * (cellW + gap),
-                    startY + row * (cellH + gap), cellW, cellH);
-                UiKit.Img(slot, _t.SlotFill);
-                UiKit.Frame((RectTransform)slot.transform, _t.PanelBorder, 1);
                 int idx = _game.ShopPage * 9 + i;
-                if (idx < stock.Count)
-                {
-                    var entry = stock[idx];
-                    // Иконка слева (32×32, по центру зоны названия), название
-                    // — правее; клики ловит ячейка (иконка raycastTarget=false).
-                    ItemIcons.Attach(slot.transform, entry.Key, 6, 20, 32, 32,
-                        rarity: ItemData.AffixRarityOf(entry.Key));
-                    UiKit.Label(slot.transform, 40, 0, cellW - 44, 44,
-                        ItemData.DisplayName(entry.Key), _t.TinySize,
-                        ItemData.DisplayColor(entry.Key).U(), _t,
-                        TextAnchor.MiddleCenter, "Item");
+                if (idx >= stock.Count) continue;
+                var entry = stock[idx];
+                var slot = UiKit.Panel(parent, startX + col * (cellW + gap),
+                    startY + row * (cellH + gap), cellW, cellH, _t, "Goods" + i);
+                slot.GetComponent<Image>().color = _t.PanelDark;
+                ItemIcons.Attach(slot.transform, entry.Key, 14, 16, 64, 64,
+                    rarity: ItemData.AffixRarityOf(entry.Key));
+                UiKit.Label(slot.transform, 92, 10, cellW - 210, 26, ItemData.DisplayName(entry.Key), _t.SmallSize,
+                    ItemData.DisplayColor(entry.Key).U(), _t, TextAnchor.UpperLeft, "Item").raycastTarget = false;
 
-                    // Строка аффиксов (редкий/мастерский): что именно даёт
-                    // редкость — урон, скорость атаки, DEF и т.п.
-                    var affixes = ItemData.ParseAffixes(entry.Key);
-                    if (affixes.Count > 0)
-                    {
-                        int rarity = ItemData.AffixRarityOf(entry.Key);
-                        string text = string.Join("\n",
-                            affixes.Select(a => ItemData.FormatAffix(a.Stat, a.Val)));
-                        Color32 dim = _t.TextDim;
-                        var color = ItemData.AffixColors.TryGetValue(rarity, out var ac)
-                            ? ac.U() : dim;
-                        UiKit.Label(slot.transform, 2, 44, cellW - 4, 48,
-                            text, _t.TinySize, color, _t, TextAnchor.UpperCenter, "Affix");
-                    }
-
-                    UiKit.Label(slot.transform, 0, cellH - 26, cellW, 22,
-                        buy ? $"{entry.Price} з." : $"{ItemData.SellPrice(entry.Key)} з.",
-                        _t.TinySize, _t.Gold, _t, TextAnchor.MiddleCenter, "Price");
-                    var btn = slot.AddComponent<Button>();
-                    btn.onClick.AddListener(() => _pending =
-                        (buy, buy ? idx : -1, buy ? -1 : idx, false, false, false));
-                }
+                // Строка аффиксов (редкий/мастерский): что именно даёт
+                // редкость — урон, скорость атаки, DEF и т.п.
+                var affixes = ItemData.ParseAffixes(entry.Key);
+                int rarity = ItemData.AffixRarityOf(entry.Key);
+                string text = affixes.Count > 0
+                    ? string.Join(", ", affixes.Select(a => ItemData.FormatAffix(a.Stat, a.Val)))
+                    : (ItemData.Get(entry.Key)?.Desc ?? "");
+                Color32 dim = _t.TextDim;
+                var color = affixes.Count > 0 && ItemData.AffixColors.TryGetValue(rarity, out var ac)
+                    ? ac.U() : dim;
+                var tl = UiKit.Label(slot.transform, 92, 38, cellW - 210, 50, text, _t.TinySize, color, _t,
+                    TextAnchor.UpperLeft, "Affix");
+                tl.raycastTarget = false;
+                UiKit.Label(slot.transform, 92, cellH - 28, 200, 22,
+                    buy ? $"{entry.Price} з." : $"{ItemData.SellPrice(entry.Key)} з.",
+                    _t.TinySize + 1, _t.Gold, _t, TextAnchor.UpperLeft, "Price").raycastTarget = false;
+                var act = UiKit.WidgetButton(slot.transform, cellW - 128, cellH / 2 - 18, 112, 36,
+                    buy ? "Купить" : "Продать", _t.TinySize + 1, _t);
+                act.onClick.AddListener(() => _pending =
+                    (buy, buy ? idx : -1, buy ? -1 : idx, false, false, false));
             }
 
-            int by = startY + 3 * (cellH + gap) + 24;
-            var prev = UiKit.WidgetButton(parent, 60, by, 38, 28, "‹", _t.BodySize, _t);
+            int by = startY + 3 * (cellH + gap) + 12;
+            var prev = UiKit.WidgetButton(parent, 24, by, 38, 28, "‹", _t.BodySize, _t);
             prev.onClick.AddListener(() => { _game.ShopPage = Mathf.Max(0, _game.ShopPage - 1); _sig = ""; });
-            UiKit.Label(parent, 110, by, 120, 28,
+            UiKit.Label(parent, 74, by, 120, 28,
                 $"{_game.ShopPage + 1}/{_game.ShopPagesCount()}", _t.BodySize, _t.Text, _t,
                 TextAnchor.MiddleCenter, "Page");
-            var next = UiKit.WidgetButton(parent, 240, by, 38, 28, "›", _t.BodySize, _t);
+            var next = UiKit.WidgetButton(parent, 204, by, 38, 28, "›", _t.BodySize, _t);
             next.onClick.AddListener(() => { _game.ShopPage = Mathf.Min(_game.ShopPagesCount() - 1, _game.ShopPage + 1); _sig = ""; });
         }
 

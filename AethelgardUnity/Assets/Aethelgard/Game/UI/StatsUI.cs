@@ -69,29 +69,32 @@ using System.Linq;
         private void Rebuild(Player p)
         {
             if (_panel != null) UnityEngine.Object.Destroy(_panel);
+            // Окно по макету 05: слева атрибуты с полосами и «+», справа —
+            // производные в ячейках, особенность класса и статистика забега
             UiKit.ScrimOnce(Root, _t);
-            _panel = UiKit.Panel(Root, 310, 90, 1300, 900, _t, "StatsPanel");
+            _panel = UiKit.Panel(Root, 240, 68, 1440, 952, _t, "StatsPanel");
             // Фирменные угловые «заклёпки» главного модального окна
             UiKit.CornerStuds((RectTransform)_panel.transform, _t);
             var parent = _panel.transform;
+            const int pw = 1440, ph = 952;
 
-            // Шапка окна: полоса 40px с золотым титулом + линия снизу
-            UiKit.PanelHeader(parent, 0, 0, 1300, "ХАРАКТЕРИСТИКИ", _t);
-            UiKit.CloseButton(parent, 1300 - 6, 3,
+            // Шапка окна: полоса 40px с титулом + крестик
+            UiKit.PanelHeader(parent, 0, 0, pw, "ХАРАКТЕРИСТИКИ", _t);
+            UiKit.CloseButton(parent, pw - 6, 3,
                 () => _game.ScreenMode = Screens.Game, _t);
             // Подзаголовок (класс/уровень) и бейдж свободных очков
-            UiKit.Label(parent, 28, 52, 600, 26,
+            UiKit.Label(parent, 24, 52, 600, 26,
                 $"{p.ClassName} · Ур. {p.Level}",
                 _t.BodySize, _t.TitleLight, _t, TextAnchor.UpperLeft, "Subtitle");
-            UiKit.Badge(parent, 1300 - 28 - 190, 50, 190, 30,
+            UiKit.Badge(parent, pw - 24 - 190, 50, 190, 30,
                 $"Очков: {p.FreePoints}", _t.SmallSize, _t);
-            UiKit.Separator(parent, 28, 86, 1300 - 56, _t);
+            UiKit.Separator(parent, 24, 86, pw - 48, _t);
 
             var stats = Player.ComputeStats(p.Str, p.Agi, p.Vit, p.Luk,
                 p.DfStat, p.IntStat, p.Level, p.Weapon, p.Armor, p.Head,
                 p.Legs, p.Boots, ClassData.Data(p.ClassKey).Effects);
 
-            // Цвета атрибутов — python-final (attr bars)
+            // ── Атрибуты: номер, имя, полоса цвета атрибута, значение, «+» ──
             (string Label, int Value, int Idx, Color C)[] attrs =
             {
                 ("Сила (STR)", p.Str, 0, _t.BarStr),
@@ -101,27 +104,55 @@ using System.Linq;
                 ("Защита (DEF)", p.DfStat, 4, _t.BarDef),
                 ("Интеллект (INT)", p.IntStat, 5, _t.BarInt),
             };
-            int y = 100;
+            const int ax = 40;
+            int y = 108;
             foreach (var (label, value, idx, color) in attrs)
             {
-                var row = UiKit.Panel(parent, 60, y, 560, 52, _t, "Attr_" + idx);
-                UiKit.Label(row.transform, 16, 14, 300, 26, label, _t.BodySize,
-                    _t.Text, _t, TextAnchor.UpperLeft, "L");
-                UiKit.Label(row.transform, 320, 14, 60, 26, value.ToString(),
-                    _t.BodySize, color, _t, TextAnchor.UpperRight, "V");
+                var row = UiKit.Panel(parent, ax, y, 660, 44, _t, "Attr_" + idx);
+                var rt = row.transform;
+                UiKit.Label(rt, 14, 0, 250, 44, $"{idx + 1}. {label}", _t.SmallSize,
+                    _t.Text, _t, TextAnchor.UpperLeft, "L").raycastTarget = false;
+                const int bw = 250;
+                var (bar, fill, overlay) = UiKit.Bar(rt, 268, 14, bw, 18, _t, color);
+                // шкала — до 12 (максимум макета); выше — полоса целиком
+                float frac = Mathf.Clamp01(value / 12f);
+                fill.rectTransform.offsetMax = new Vector2(1 + (bw - 2) * frac, -1);
+                overlay.text = value.ToString();
+                overlay.fontSize = _t.TinySize;
+                overlay.raycastTarget = false;
+                overlay.color = _t.Text;
                 if (p.FreePoints > 0)
                 {
-                    var plus = UiKit.WidgetButton(row.transform, 470, 6, 60, 40, "+",
-                        _t.H2Size, _t);
+                    var plus = UiKit.WidgetButton(rt, 606, 4, 40, 36, "+", _t.H2Size, _t);
+                    plus.GetComponent<Image>().color = UITheme.Shade(_t.BtnSelTop, 1f);
                     int captured = idx;
                     plus.onClick.AddListener(() => _allocate = captured);
                 }
-                y += 62;
+                y += 54;
+            }
+            UiKit.Label(parent, ax, y + 4, 660, 22,
+                "«+» — добавить очко:  STR/VIT — урон и здоровье,  DEF — защита,  LUK — крит и удача",
+                _t.TinySize, _t.TextMuted, _t, TextAnchor.UpperLeft, "AttrNote").raycastTarget = false;
+
+            // ── Ремёсла: уровень и опыт ветки ──
+            int sy = y + 46;
+            UiKit.Section(parent, ax, sy, 660, "РЕМЁСЛА", _t.SmallSize, _t);
+            int cy = sy + 34;
+            foreach (var branch in RecipeData.CraftTabs)
+            {
+                if (branch.Key == "all") continue; // «Все крафты» — не ремесло
+                int lvl = p.CraftLevels.GetValueOrDefault(branch.Key, 1);
+                int xp = p.CraftXp.GetValueOrDefault(branch.Key, 0);
+                UiKit.Label(parent, ax, cy, 400, 22, branch.Name, _t.TinySize + 1,
+                    _t.TextDim, _t, TextAnchor.UpperLeft, "C" + cy).raycastTarget = false;
+                UiKit.Label(parent, ax + 400, cy, 260, 22, $"ур. {lvl}   ·   {xp} XP", _t.TinySize + 1,
+                    _t.Gold, _t, TextAnchor.UpperRight, "Cl" + cy).raycastTarget = false;
+                cy += 28;
             }
 
-            // Производные статы (заголовок-секция с линиями)
-            int dx = 700;
-            UiKit.Section(parent, dx, 92, 520, "ПРОИЗВОДНЫЕ", _t.SmallSize, _t);
+            // ── Производные: ячейки 3×5 ──
+            const int dx = 760;
+            UiKit.Section(parent, dx, 92, 656, "ПРОИЗВОДНЫЕ", _t.SmallSize, _t);
             (string, string)[] derived =
             {
                 ("Здоровье", $"{p.Hp}/{stats.MaxHp}"),
@@ -133,44 +164,51 @@ using System.Linq;
                 ("Золото", p.Gold.ToString()),
                 ("Опыт", $"{p.Xp}/{p.XpNext}"),
                 ("Трофеи", p.Trophies.ToString()), // одной строкой: боссы + рейд + «Эхо руин»
-                ("Убито", _game.KillsTotal.ToString()), // статистика забега (C2 #5)
+            };
+            int cellW = (656 - 16) / 3;
+            for (int i = 0; i < derived.Length; i++)
+            {
+                int cx = dx + i % 3 * (cellW + 8), cyy = 126 + i / 3 * 54;
+                var cell = UiKit.Panel(parent, cx, cyy, cellW, 46, _t, "Cell" + i);
+                UiKit.Label(cell.transform, 12, 0, cellW - 24, 46, derived[i].Item1, _t.TinySize,
+                    _t.TextDim, _t, TextAnchor.MiddleLeft, "N").raycastTarget = false;
+                UiKit.Label(cell.transform, 12, 0, cellW - 24, 46, derived[i].Item2, _t.SmallSize,
+                    _t.Gold, _t, TextAnchor.MiddleRight, "V").raycastTarget = false;
+            }
+
+            // ── Особенность класса ──
+            int ky = 126 + 3 * 54 + 18;
+            UiKit.Section(parent, dx, ky, 656, "ОСОБЕННОСТИ КЛАССА", _t.SmallSize, _t);
+            UiKit.Label(parent, dx, ky + 30, 656, 48, ClassData.Get(p.ClassKey)?.Perk ?? "",
+                _t.SmallSize, _t.Text, _t, TextAnchor.UpperLeft, "Perk").raycastTarget = false;
+
+            // ── Статистика забега ──
+            (string, string)[] run =
+            {
+                ("Убито монстров", _game.KillsTotal.ToString()),
                 ("Смертей", _game.Deaths.ToString()),
+                ("Элит убито", _game.EliteKilled.ToString()),
                 ("Поднято предметов", _game.ItemsLooted.ToString()),
                 ("Дней прожито", _game.DaysPlayed.ToString()),
-                ("Элит убито", _game.EliteKilled.ToString()),
             };
-            int dy = 128;
-            foreach (var (name, val) in derived)
+            int ry = ky + 96;
+            UiKit.Section(parent, dx, ry, 656, "СТАТИСТИКА ЗАБЕГА", _t.SmallSize, _t);
+            ry += 32;
+            for (int i = 0; i < run.Length; i++)
             {
-                UiKit.Label(parent, dx, dy, 300, 22, name, _t.BodySize, _t.InkDim, _t,
-                    TextAnchor.UpperLeft, "D" + dy);
-                UiKit.Label(parent, dx + 300, dy, 200, 22, val, _t.BodySize, _t.Ink, _t,
-                    TextAnchor.UpperRight, "Dv" + dy);
-                dy += 30;
+                int cx = dx + i / 3 * 336, cyy = ry + i % 3 * 28;
+                UiKit.Label(parent, cx, cyy, 220, 24, run[i].Item1, _t.TinySize + 1,
+                    _t.TextDim, _t, TextAnchor.UpperLeft, "R" + i).raycastTarget = false;
+                UiKit.Label(parent, cx + 220, cyy, 100, 24, run[i].Item2, _t.TinySize + 1,
+                    _t.Text, _t, TextAnchor.UpperRight, "Rv" + i).raycastTarget = false;
             }
 
-            // Перки (заголовок-секция с линиями)
-            UiKit.Section(parent, dx, dy + 16, 520, "ОСОБЕННОСТИ КЛАССА",
-                _t.SmallSize, _t);
-            string perk = ClassData.Get(p.ClassKey)?.Perk ?? "";
-            UiKit.Label(parent, dx, dy + 44, 520, 90, perk, _t.SmallSize, _t.Ink, _t,
-                TextAnchor.UpperLeft, "Perk");
-
-            // Навыки ремёсел (заголовок-секция с линиями)
-            UiKit.Section(parent, 60, y + 12, 560, "РЕМЁСЛА", _t.SmallSize, _t);
-            int cy = y + 42;
-            foreach (var branch in RecipeData.CraftTabs)
+            // ── Строка подсказок ──
+            UiKit.Separator(parent, 24, ph - 46, pw - 48, _t);
+            UiKit.KeyHints(parent, 24, ph - 34, 22, new[]
             {
-                if (branch.Key == "all") continue; // «Все крафты» — не ремесло
-                int lvl = p.CraftLevels.GetValueOrDefault(branch.Key, 1);
-                int xp = p.CraftXp.GetValueOrDefault(branch.Key, 0);
-                UiKit.Label(parent, 60, cy, 300, 22, $"{branch.Name} — ур. {lvl}",
-                    _t.SmallSize, _t.Ink, _t, TextAnchor.UpperLeft, "C" + cy);
-                UiKit.Label(parent, 380, cy, 240, 22, $"{xp} XP", _t.SmallSize,
-                    _t.InkDim, _t, TextAnchor.UpperRight, "Cx" + cy);
-                cy += 28;
-            }
-
+                ("C", "закрыть"), ("ЛКМ «+»", "добавить очко атрибута"),
+            }, _t);
         }
     }
 }
