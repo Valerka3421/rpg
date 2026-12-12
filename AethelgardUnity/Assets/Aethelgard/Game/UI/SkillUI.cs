@@ -137,6 +137,7 @@ using Aethelgard.Render;
                 _zoomLabel = null;
                 UnityEngine.Object.Destroy(_panel);
             }
+            HoverTip.Theme = _t;
             _panel = UiKit.Panel(Root, 180, 40, 1560, 1000, _t, "SkillPanel");
             var parent = _panel.transform;
             // Фирменные угловые «заклёпки» главного окна
@@ -652,18 +653,26 @@ using Aethelgard.Render;
             if (_selNodeKey == node.Key)
                 Ring(holder.transform, mid, d / 2f + 7f, _t.BtnSelHiLine, 3);
 
-            var icon = LoadSkillIcon(SkillTree.ArchetypeOf(p.ClassKey), node.Position);
+            var icon = LoadNodeIcon(node);
             var shape = UiKit.Node("Shape", null);
             UiKit.Place(shape, holder.transform, pad, pad, d, d);
             var img = shape.AddComponent<Image>();
-            // Иконка умения — круглая «медаль»: она и есть тело узла, состояние
-            // показывает внешнее кольцо и бейдж. Без иконки — круг с глифом.
-            img.sprite = icon != null ? icon : UiKit.Circle(fill, border, 3, d);
-            img.preserveAspect = true;
+            // Узел навыка — круглая «медаль» с иконкой эффекта; состояние показывают
+            // внешнее кольцо и бейдж. Без иконки — круг с глифом.
+            img.sprite = UiKit.Circle(fill, border, 3, d);
             img.raycastTarget = true;
-            img.color = blocked ? new Color(0.5f, 0.48f, 0.56f) : Color.white;
+            Ring(holder.transform, mid, d / 2f + 1f, border, learned || open ? 3 : 2);
             if (icon != null)
-                Ring(holder.transform, mid, d / 2f + 1f, border, learned || open ? 3 : 2);
+            {
+                int isz = d - 12;
+                var iconGo = UiKit.Node("Icon", null);
+                UiKit.Place(iconGo, shape.transform, 6, 6, isz, isz);
+                var ii = iconGo.AddComponent<Image>();
+                ii.sprite = icon;
+                ii.preserveAspect = true;
+                ii.color = blocked ? new Color(0.5f, 0.48f, 0.56f) : Color.white;
+                ii.raycastTarget = false;
+            }
             else
             {
                 var glyph = UiKit.Label(shape.transform, 0, 0, d, d, GlyphOf(node), _t.H2Size,
@@ -698,7 +707,25 @@ using Aethelgard.Render;
             var btn = shape.AddComponent<Button>();
             btn.targetGraphic = img;
             btn.onClick.AddListener(() => { if (!JustDragged) _selNodeKey = captured; });
+
+            var tip = holder.AddComponent<HoverTip>();
+            tip.Title = blocked ? new string('?', 3) : node.Name;
+            tip.Accent = learned ? _t.HexLearnedBorder : open ? _t.HexAvailBorder : _t.TextMuted;
+            tip.Body = blocked ? $"Требуется уровень персонажа {node.Level}"
+                : Lines(node.Desc, EffectLine(node),
+                  learned ? "Изучено" : canLearn ? "Цена: 1 очко навыка" : "Нужно очко навыка");
         }
+
+        /// <summary>Строки подсказки: пустые (нет описания у узла) пропускаются.</summary>
+        private static string Lines(params string?[] parts) =>
+            string.Join("\n", parts.Where(x => !string.IsNullOrEmpty(x)));
+
+        /// <summary>Строка эффектов узла для карточки и подсказки.</summary>
+        private static string EffectLine(SkillTree.Node node) =>
+            node.Effects != null && node.Effects.Count > 0
+                ? string.Join("   ", node.Effects.Select(e => $"{EffectName(e.Key)} +" +
+                    (e.Value < 0.5 ? $"{Mathf.RoundToInt((float)(e.Value * 100))}%" : e.Value)))
+                : node.Perk ?? "";
 
         /// <summary>Один класс на тир: тир уже пройден (или его класс выбран
         /// другим путём) — аналоги этого тира закрыты навсегда.</summary>
@@ -796,6 +823,11 @@ using Aethelgard.Render;
             var btn = shape.AddComponent<Button>();
             btn.targetGraphic = img;
             btn.onClick.AddListener(() => { if (!JustDragged) _selNodeKey = captured; });
+
+            var tip = holder.AddComponent<HoverTip>();
+            tip.Title = def.Name;
+            tip.Accent = current || passed ? _t.HexLearnedBorder : isOpen ? _t.HexAvailBorder : _t.TextMuted;
+            tip.Body = Lines(status, def.Desc);
         }
 
         private static string GlyphOfKind(string? kind) => kind switch
@@ -831,9 +863,23 @@ using Aethelgard.Render;
             img.sprite = UiKit.Circle(fill, def.Color.U(), 3, d);     // обод цвета класса
             img.raycastTarget = true;
             Ring(holder.transform, mid, d / 2f + 1f, border, own || passed ? 2 : 1);
-            var glyph = UiKit.Label(shape.transform, 0, 0, d, d, GlyphOfKind(skill?.Kind), _t.H2Size,
-                ink, _t, TextAnchor.MiddleCenter, "Glyph");
-            glyph.raycastTarget = false;
+            var aicon = LoadActiveIcon(skill);
+            if (aicon != null)
+            {
+                int isz = d - 10;
+                var iconGo = UiKit.Node("Icon", null);
+                UiKit.Place(iconGo, shape.transform, 5, 5, isz, isz);
+                var ii = iconGo.AddComponent<Image>();
+                ii.sprite = aicon;
+                ii.preserveAspect = true;
+                ii.raycastTarget = false;
+            }
+            if (aicon == null)
+            {
+                var glyph = UiKit.Label(shape.transform, 0, 0, d, d, GlyphOfKind(skill?.Kind), _t.H2Size,
+                    ink, _t, TextAnchor.MiddleCenter, "Glyph");
+                glyph.raycastTarget = false;
+            }
 
             // бейдж: у навыка — стоимость маны, у слота — «…»
             const int bd = 20;
@@ -862,6 +908,14 @@ using Aethelgard.Render;
             var btn = shape.AddComponent<Button>();
             btn.targetGraphic = img;
             btn.onClick.AddListener(() => { if (!JustDragged) _selNodeKey = captured; });
+
+            var tip = holder.AddComponent<HoverTip>();
+            tip.Title = name;
+            tip.Accent = own ? _t.HexAvailBorder : _t.TextMuted;
+            tip.Body = has
+                ? Lines(skill!.Desc, "Мана: " + skill.Mana + " · Перезарядка: " + skill.Cooldown.ToString("0.#") + " с",
+                  own ? "Навык вашего класса" : "Доступен с получением класса «" + def.Name + "»")
+                : "Активный навык класса «" + def.Name + "» появится позже.";
         }
 
         /// <summary>Панель активного навыка класса (или зарезервированного слота).</summary>
@@ -880,9 +934,22 @@ using Aethelgard.Render;
             var ii = ig.AddComponent<Image>();
             ii.sprite = UiKit.Circle(own ? UITheme.C(60, 124, 118) : UITheme.C(27, 25, 42), def.Color.U(), 4, 72);
             ii.raycastTarget = false;
-            var gl = UiKit.Label(ig.transform, 0, 0, 72, 72, GlyphOfKind(skill?.Kind), _t.H2Size,
-                own ? Color.white : UITheme.C(106, 100, 136), _t, TextAnchor.MiddleCenter, "Glyph");
-            gl.raycastTarget = false;
+            var picon = LoadActiveIcon(skill);
+            if (picon != null)
+            {
+                var pic = UiKit.Node("IconImg", null);
+                UiKit.Place(pic, ig.transform, 6, 6, 60, 60);
+                var pi = pic.AddComponent<Image>();
+                pi.sprite = picon;
+                pi.preserveAspect = true;
+                pi.raycastTarget = false;
+            }
+            else
+            {
+                var gl = UiKit.Label(ig.transform, 0, 0, 72, 72, GlyphOfKind(skill?.Kind), _t.H2Size,
+                    own ? Color.white : UITheme.C(106, 100, 136), _t, TextAnchor.MiddleCenter, "Glyph");
+                gl.raycastTarget = false;
+            }
             UiKit.Label(ct, 104, 22, pw - 124, 30, has ? skill!.Name : "Зарезервированный слот",
                 _t.H2Size, _t.Title, _t, TextAnchor.UpperLeft, "NodeName");
             UiKit.Label(ct, 104, 56, pw - 124, 22, $"Класс: {def.Name} · Т{def.Tier}", _t.SmallSize,
@@ -966,15 +1033,15 @@ using Aethelgard.Render;
             var card = UiKit.Panel(parent, px, TreeTop + 46, pw, 232, _t, "NodeCard");
             var ct = card.transform;
             var icon = UiKit.Slot(ct, 20, 20, 84, _t, "Icon");
-            var sp = LoadSkillIcon(SkillTree.ArchetypeOf(p.ClassKey), node.Position);
+            var sp = LoadNodeIcon(node);
             var ig = UiKit.Node("IconImg", null);
-            UiKit.Place(ig, ct, 30, 30, 64, 64);
+            UiKit.Place(ig, ct, 20, 20, 84, 84);
             var ii = ig.AddComponent<Image>();
             ii.sprite = sp != null ? sp : UiKit.NodeArrow(
                 learned ? UITheme.C(90, 220, 210) : UITheme.C(30, 96, 90), _t.PanelBorderDark);
             ii.preserveAspect = true;
             ii.raycastTarget = false;
-            ii.color = sp != null ? (blocked ? _t.TextMuted : _t.Text) : Color.white;
+            ii.color = blocked ? new Color(0.5f, 0.48f, 0.56f) : Color.white;
             UiKit.Label(ct, 124, 22, pw - 144, 30, node.Name, _t.H2Size, _t.Title, _t,
                 TextAnchor.UpperLeft, "NodeName");
             UiKit.Label(ct, 124, 56, pw - 144, 22,
@@ -983,10 +1050,7 @@ using Aethelgard.Render;
             UiKit.Separator(ct, 20, 92, pw - 40, _t);
             UiKit.Label(ct, 20, 102, pw - 40, 44, node.Desc ?? "", _t.SmallSize, _t.Text, _t,
                 TextAnchor.UpperLeft, "NodeDesc");
-            string effects = node.Effects != null && node.Effects.Count > 0
-                ? string.Join("   ", node.Effects.Select(e => $"{EffectName(e.Key)} +" +
-                    (e.Value < 0.5 ? $"{Mathf.RoundToInt((float)(e.Value * 100))}%" : e.Value)))
-                : node.Perk ?? "";
+            string effects = EffectLine(node);
             UiKit.Label(ct, 20, 150, pw - 40, 22, "Эффект: " + effects, _t.SmallSize, _t.Text, _t,
                 TextAnchor.UpperLeft, "NodeFx");
             UiKit.Label(ct, 20, 180, pw - 40, 22,
@@ -1115,16 +1179,14 @@ using Aethelgard.Render;
         private static readonly System.Collections.Generic.Dictionary<string, Sprite?> _iconCache = new();
         private static readonly System.Collections.Generic.Dictionary<string, Sprite?> _classSpriteCache = new();
 
-        /// <summary>Спрайт класса из StreamingAssets/Sprites (тот же, что в мире):
-        /// иконки умений — тёмные кружки, на карточке класса они не читаются.</summary>
-        private static Sprite? LoadClassSprite(string classKey)
+        private static Sprite? LoadStreamingSprite(string dir, string name,
+            System.Collections.Generic.Dictionary<string, Sprite?> cache)
         {
-            if (_classSpriteCache.TryGetValue(classKey, out var cached)) return cached;
+            if (cache.TryGetValue(name, out var cached)) return cached;
             Sprite? sp = null;
             try
             {
-                string path = System.IO.Path.Combine(Application.streamingAssetsPath,
-                    "Sprites", classKey + ".png");
+                string path = System.IO.Path.Combine(Application.streamingAssetsPath, dir, name + ".png");
                 if (System.IO.File.Exists(path))
                 {
                     var tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);
@@ -1136,26 +1198,47 @@ using Aethelgard.Render;
                 }
             }
             catch (System.Exception) { sp = null; }
-            _classSpriteCache[classKey] = sp;
+            cache[name] = sp;
             return sp;
         }
 
-        private static Sprite? LoadSkillIcon(string classKey, int idx)
+        /// <summary>Спрайт класса из StreamingAssets/Sprites (тот же, что в мире):
+        /// иконки умений — тёмные кружки, на карточке класса они не читаются.</summary>
+        private static Sprite? LoadClassSprite(string classKey) =>
+            LoadStreamingSprite("Sprites", classKey, _classSpriteCache);
+
+        /// <summary>Ключ иконки узла навыков: по главному эффекту
+        /// (StreamingAssets/SkillIcons/fx_&lt;эффект&gt;.png); без иконки — null.</summary>
+        private static string? IconKey(SkillTree.Node node)
         {
-            string name = $"{classKey}_{idx}";
-            if (_iconCache.TryGetValue(name, out var cached) && cached != null)
-                return cached;
-            var sp = Resources.Load<Sprite>($"SkillIcons/Class/{name}");
-            if (sp == null)
+            string key = node.Effects?.Keys.FirstOrDefault() ?? "";
+            key = key switch
             {
-                var tex = Resources.Load<Texture2D>($"SkillIcons/Class/{name}");
-                if (tex != null)
-                    sp = Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height),
-                        new Vector2(0.5f, 0.5f), 64f);
-            }
-            _iconCache[name] = sp;
-            return sp;
+                "df_stat" => "df", "quest_gold" => "gold_pct", "quest_xp" => "xp_pct",
+                "alchemy_xp" or "smithing_xp" or "engineering_xp" or "artisan" => "craft_xp",
+                "plain_weapons" or "warrior" => "atk", "mage" => "mana", "rogue" => "dodge",
+                _ => key,
+            };
+            return System.Array.IndexOf(IconEffects, key) >= 0 ? "fx_" + key : null;
         }
+
+        private static readonly string[] IconEffects =
+        {
+            "atk", "df", "hp", "mana", "crit", "dodge", "lifesteal", "attack_speed", "move_speed",
+            "gold_pct", "xp_pct", "craft_xp", "craft_quality", "str", "vit", "agi", "luk", "int",
+            "thorns", "summon", "slow_hit", "frenzy", "fov", "extra_stats",
+            "alchemy", "blacksmith", "magic_engineering",
+        };
+
+        private static Sprite? LoadNodeIcon(SkillTree.Node node)
+        {
+            string? key = IconKey(node);
+            return key == null ? null : LoadStreamingSprite("SkillIcons", key, _iconCache);
+        }
+
+        /// <summary>Иконка активного навыка класса (StreamingAssets/SkillIcons/sk_&lt;ключ&gt;.png).</summary>
+        private static Sprite? LoadActiveIcon(ClassData.ActiveSkill? skill) =>
+            skill == null ? null : LoadStreamingSprite("SkillIcons", "sk_" + skill.Key, _iconCache);
 
         private static string EffectName(string key) => key switch
         {
