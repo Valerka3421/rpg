@@ -216,7 +216,7 @@ namespace Aethelgard.Runtime
                 yield return Shot("cap-skills_drag");
 
                 // кнопка — на дочерней карточке (ExecuteHierarchy идёт только вверх)
-                var card = GameObject.Find("Class_knight/Card");
+                var card = GameObject.Find("Class_knight/Shape");
                 if (card != null)
                 {
                     var crt = (RectTransform)card.transform;
