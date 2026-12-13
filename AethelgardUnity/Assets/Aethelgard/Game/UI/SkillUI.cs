@@ -1214,7 +1214,7 @@ using Aethelgard.Render;
             string key = node.Effects?.Keys.FirstOrDefault() ?? "";
             key = key switch
             {
-                "df_stat" => "df", "quest_gold" => "gold_pct", "quest_xp" => "xp_pct",
+                "df_stat" => "df", "rage" => "frenzy", "quest_gold" => "gold_pct", "quest_xp" => "xp_pct",
                 "alchemy_xp" or "smithing_xp" or "engineering_xp" or "artisan" => "craft_xp",
                 "plain_weapons" or "warrior" => "atk", "mage" => "mana", "rogue" => "dodge",
                 _ => key,
