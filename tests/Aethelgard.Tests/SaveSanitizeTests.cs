@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Aethelgard.Data;
 using Aethelgard.Entities;
 using Aethelgard.Systems;
 using Aethelgard.World;
@@ -62,5 +63,56 @@ public class SaveSanitizeTests
         Assert.InRange(p.Y, 1, game.CurrentMap.H - 2);
         Assert.False(p.Inventory.ContainsKey("totally_unknown_item"));
         Assert.Equal(3, p.Inventory.GetValueOrDefault("potion_s"));
+    }
+
+    /// <summary>
+    /// Путь классов (навыки предшественников) переживает сохранение и
+    /// загрузку; путь, не заканчивающийся текущим классом, и null —
+    /// восстанавливаются из класса, а не дают чужие навыки.
+    /// </summary>
+    [Theory]
+    [InlineData("ok")]          // честный путь Т3 — сохраняется как есть
+    [InlineData("stale")]       // путь от другого класса — пересобирается
+    [InlineData("empty")]       // старый сейв без пути
+    [InlineData("null")]
+    [InlineData("unknown")]     // неизвестный класс → воин, путь чужой
+    public void ApplyLoad_ClassPath_IsRestoredFromCurrentClass(string mode)
+    {
+        var game = new GameController();
+        game.NewGame("paladin");
+        var expected = ClassData.DefaultClassPath("paladin");   // воин → щитоносец → паладин
+        Assert.Equal(3, expected.Count);
+        Assert.Equal("paladin", expected[^1]);
+
+        var player = new SaveSystem.PlayerData { ClassKey = "paladin", ClassTier = 3 };
+        var path = new List<string>(expected);
+        switch (mode)
+        {
+            case "stale": path = new List<string> { "mage", "elements", "fire_mage" }; break;
+            case "empty": path = new List<string>(); break;
+            case "null": path = null!; break;
+            case "unknown":
+                player.ClassKey = "no_such_class"; player.ClassTier = 3;
+                expected = ClassData.DefaultClassPath("warrior");
+                path = new List<string>(expected);
+                break;
+        }
+        player.ClassPath = path;
+
+        var loaded = SaveSystem.Deserialize(SaveSystem.Serialize(new SaveSystem.SaveData
+        {
+            Player = player,
+            World = new SaveSystem.WorldData { Mode = "overworld" },
+            Quests = new SaveSystem.QuestDataSave(),
+        }));
+        Assert.NotNull(loaded);
+        Assert.True(SaveSystem.ApplyLoad(game, loaded!));
+
+        var p = game.Player;
+        Assert.Equal(expected, p.ClassPath);
+        Assert.Equal(expected[^1], p.ClassKey);
+        // навыки всех классов пути — и никаких чужих
+        Assert.Equal(expected.SelectMany(k => ClassData.Get(k)!.ActiveSkills).Select(s => s.Key),
+            p.ActiveSkills().Select(s => s.Key));
     }
 }

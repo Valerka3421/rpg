@@ -35,6 +35,14 @@ using Aethelgard.Runtime;
         public bool ClassBackRequested;
 
         private RectTransform _root = null!;
+        private CanvasScaler _scaler = null!;
+
+        /// <summary>Доля «высоты» в масштабе канваса. На экранах уже 16:9
+        /// (4:3) масштаб берётся по ширине целиком: иначе канвас 1920×1080
+        /// обрезается по бокам и HUD срезается. GameLoop считает мышь по той же
+        /// формуле — менять только парой.</summary>
+        public static float MatchFor(int w, int h) =>
+            h > 0 && (float)w / h < 16f / 9f - 0.01f ? 0f : 0.5f;
         private MenuUI _menu = null!;
         private ClassSelectUI _classSelect = null!;
         private HudUI _hud = null!;
@@ -66,10 +74,10 @@ using Aethelgard.Runtime;
             var canvasGo = gameObject;
             var canvas = canvasGo.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            var scaler = canvasGo.AddComponent<CanvasScaler>();
+            var scaler = _scaler = canvasGo.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.matchWidthOrHeight = MatchFor(Screen.width, Screen.height);
             canvasGo.AddComponent<GraphicRaycaster>();
 
             // EventSystem — без него кнопки не реагируют на мышь
@@ -174,6 +182,10 @@ using Aethelgard.Runtime;
         /// </summary>
         public bool Tick(XnaMouse mouse, XnaMouse prevMouse, float dt)
         {
+            // разрешение могли сменить в настройках
+            float match = MatchFor(Screen.width, Screen.height);
+            if (_scaler != null && !Mathf.Approximately(_scaler.matchWidthOrHeight, match))
+                _scaler.matchWidthOrHeight = match;
             bool consumed = TickInner(mouse, prevMouse, dt);
             // Слой редактируемости применяется в любом режиме, в конце кадра
             ApplyScreenPrefabs();

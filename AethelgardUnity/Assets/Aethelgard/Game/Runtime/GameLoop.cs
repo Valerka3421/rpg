@@ -103,10 +103,10 @@ using Aethelgard.Systems;
             if (Game.ChatInputOpen)
                 foreach (char c in UnityEngine.Input.inputString)
                     Game.TextInput.Enqueue(c);
-            // Тот же масштаб, что даёт CanvasScaler (matchWidthOrHeight = 0.5):
+            // Тот же масштаб, что даёт CanvasScaler (доля высоты — UIManager.MatchFor):
             // иначе мышь расходится с UI на не-16:9 разрешениях
             float sfW = Screen.width / 1920f, sfH = Screen.height / 1080f;
-            float scaleFactor = Mathf.Lerp(sfW, sfH, 0.5f);
+            float scaleFactor = Mathf.Lerp(sfW, sfH, UIManager.MatchFor(Screen.width, Screen.height));
             var mouse = UnityInput.ReadMouse(scaleFactor);
             var prevMouse = _prevMouse;
             _prevMouse = mouse;

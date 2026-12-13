@@ -1897,6 +1897,14 @@ namespace Aethelgard.Systems
                 if (CurrentMap.Tiles[entryY][entryX] == Tile.Wall)
                     CurrentMap.Tiles[entryY][entryX] = Tile.Floor;
             }
+            // встать РЯДОМ с воротами, в сторону центра карты: стоя на самих
+            // воротах, игрок уходил обратно при первом же нажатии F
+            int dx = Math.Sign(map.W / 2 - entryX), dy = Math.Sign(map.H / 2 - entryY);
+            foreach (var (nx, ny) in new[] { (entryX + dx, entryY), (entryX, entryY + dy), (entryX + dx, entryY + dy) })
+            {
+                if (nx < 0 || ny < 0 || nx >= map.W || ny >= map.H) continue;
+                if (map.Tiles[ny][nx] != Tile.Gate && map.Tiles[ny][nx] != Tile.Wall) { entryX = nx; entryY = ny; break; }
+            }
             Player.X = entryX;
             Player.Y = entryY;
             ShowMessage($"Вы вошли в: {Locations.All[key].Name}.");

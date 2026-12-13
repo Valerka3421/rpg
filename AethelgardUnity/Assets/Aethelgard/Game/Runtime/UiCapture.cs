@@ -379,6 +379,39 @@ namespace Aethelgard.Runtime
                 }
             }
 
+            // ── Путь классов через сохранение/загрузку (тесты на этой машине не
+            //    запускаются — та же проверка, что ApplyLoad_ClassPath_...) ──
+            foreach (var mode in new[] { "ok", "stale", "empty", "null", "unknown" })
+            {
+                var g2 = new GameController();
+                g2.NewGame("paladin");
+                var expected = ClassData.DefaultClassPath("paladin");
+                var pd0 = new SaveSystem.PlayerData { ClassKey = "paladin", ClassTier = 3,
+                    ClassPath = new List<string>(expected) };
+                switch (mode)
+                {
+                    case "stale": pd0.ClassPath = new List<string> { "mage", "elements", "fire_mage" }; break;
+                    case "empty": pd0.ClassPath = new List<string>(); break;
+                    case "null": pd0.ClassPath = null!; break;
+                    case "unknown":
+                        pd0.ClassKey = "no_such_class"; expected = ClassData.DefaultClassPath("warrior");
+                        break;
+                }
+                var loaded = SaveSystem.Deserialize(SaveSystem.Serialize(new SaveSystem.SaveData
+                {
+                    Player = pd0,
+                    World = new SaveSystem.WorldData { Mode = "overworld" },
+                    Quests = new SaveSystem.QuestDataSave(),
+                }));
+                bool ok = loaded != null && SaveSystem.ApplyLoad(g2, loaded);
+                var pp = g2.Player;
+                bool pathOk = ok && pp.ClassPath.SequenceEqual(expected) && pp.ClassKey == expected[^1];
+                bool skillsOk = pathOk && pp.ActiveSkills().Select(x => x.Key).SequenceEqual(
+                    expected.SelectMany(k => ClassData.Get(k).ActiveSkills).Select(x => x.Key));
+                Debug.Log($"[SAVEPATH] {mode}: path={pathOk} skills={skillsOk} " +
+                          $"got={string.Join(">", pp.ClassPath)} key={pp.ClassKey}");
+            }
+
             // закрытые аналоги: после Паладина (Т3) соседние Т2/Т3 — «выбор сделан»
             game.ScreenMode = Screens.Skills;
             ui.Show(Screens.Skills);
