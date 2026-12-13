@@ -3,6 +3,7 @@
 .vscode/
 *.swp
 *.swo
+.zcode/
 
 # Локальные сейвы (данные игрока, не исходники)
 savegame*.json
@@ -47,4 +48,8 @@ AethelgardUnity/.vsconfig/
 AethelgardUnity/.opencode/
 *.pdb
 *.mdb
-.zcode/
+
+
+
+
+CONVENTIONS.md
