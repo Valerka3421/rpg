@@ -76,7 +76,7 @@ using System.Linq;
         /// просто показывает квест в панели «КВЕСТ».</summary>
         private void DrawQuest(Transform parent, int y, string name, string desc,
             string reward, string action, System.Action? onClick, bool selected,
-            Color stateColor)
+            Color stateColor, string id)
         {
             const int x = 24, w = 700;
             var row = UiKit.Panel(parent, x, y, w, 54, _t, "QuestRow");
@@ -114,11 +114,11 @@ using System.Linq;
             // Клик по карточке: берёт/сдаёт квест и показывает его справа
             var btn = row.AddComponent<Button>();
             btn.targetGraphic = card;
-            btn.onClick.AddListener(() => { _sel = name; _sig = ""; onClick?.Invoke(); });
+            btn.onClick.AddListener(() => { _sel = id; _sig = ""; onClick?.Invoke(); });
         }
 
-        private (string Desc, string Reward, string Prog, string Action,
-            System.Action? Click, Color C) _detail;
+        private (string Name, string Desc, string Reward, string Prog, string Action,
+            System.Action? Click, Color C)? _detail;
 
         private void Rebuild(QuestLog quests)
         {
@@ -135,7 +135,10 @@ using System.Linq;
             UiKit.PanelHeader(parent, 0, 0, pw, "ДОСКА ЗАДАНИЙ", _t);
             UiKit.CloseButton(parent, pw - 6, 3, () => _close = true, _t);
 
-            _detail = ("Выберите квест в списке.", "", "", "", null, _t.TextMuted);
+            _detail = null;
+            // изначально выбран первый доступный квест
+            var first = quests.Available.ToList();
+            if (_sel == "" && first.Count > 0) _sel = "avail:0";
             int y = 100;
             const int lw = 700;
             void Section(string title)
@@ -143,13 +146,13 @@ using System.Linq;
                 UiKit.Section(parent, 24, y, lw, title, _t.SmallSize, _t);
                 y += 32;
             }
-            void Pick(string name, string desc, string reward, string prog, string action,
+            void Pick(string id, string name, string desc, string reward, string prog, string action,
                 System.Action? click, Color c)
             {
-                if (_sel == name) _detail = (desc, reward, prog, action, click, c);
+                if (_sel == id) _detail = (name, desc, reward, prog, action, click, c);
             }
 
-            var available = quests.Available.ToList();
+            var available = first;
             if (available.Count > 0)
             {
                 Section("ДОСТУПНЫЕ");
@@ -159,9 +162,8 @@ using System.Linq;
                     if (state == null) continue;
                     string reward = $"{state.RewardGold} з.  +{state.RewardXp} XP";
                     DrawQuest(parent, y, state.Name, state.Desc, reward, "[ВЗЯТЬ]",
-                        () => _accept = i, available[i] == QuestSelectedName(), _t.QuestStateTake);
-                    if (_sel == "") _sel = state.Name;
-                    Pick(state.Name, state.Desc, reward, "", "ВЗЯТЬ КВЕСТ", () => _accept = i, _t.QuestStateTake);
+                        () => _accept = i, available[i] == QuestSelectedName(), _t.QuestStateTake, "avail:" + i);
+                    Pick("avail:" + i, state.Name, state.Desc, reward, "", "ВЗЯТЬ КВЕСТ", () => _accept = i, _t.QuestStateTake);
                     y += 60;
                 }
             }
@@ -171,12 +173,14 @@ using System.Linq;
                 Section("АКТИВНЫЕ");
                 foreach (var kv in quests.Active)
                 {
-                    if (y > 560) break;
+                    if (y > 600) break;
                     var def = QuestData.Get(kv.Key);
                     if (def == null) continue;
                     string prog = $"{kv.Value.Progress}/{kv.Value.Count}";
-                    DrawQuest(parent, y, def.Name, def.Desc, "", "[" + prog + "]", null, false, _t.QuestStateActive);
-                    Pick(def.Name, def.Desc, $"{def.RewardGold} з.  +{def.RewardXp} XP", prog, "", null, _t.QuestStateActive);
+                    DrawQuest(parent, y, def.Name, def.Desc, "", "[" + prog + "]", null, false, _t.QuestStateActive,
+                        "active:" + kv.Key);
+                    Pick("active:" + kv.Key, def.Name, def.Desc, $"{def.RewardGold} з.  +{def.RewardXp} XP", prog, "",
+                        null, _t.QuestStateActive);
                     y += 60;
                 }
             }
@@ -192,8 +196,8 @@ using System.Linq;
                     int idx = available.Count + i;
                     string reward = $"{def.RewardGold} з.  +{def.RewardXp} XP";
                     DrawQuest(parent, y, def.Name, def.Desc, reward, "[СДАТЬ]",
-                        () => _turnIn = idx, idx == _game.QuestSelected, _t.QuestStateDone);
-                    Pick(def.Name, def.Desc, reward, "", "СДАТЬ КВЕСТ", () => _turnIn = idx, _t.QuestStateDone);
+                        () => _turnIn = idx, idx == _game.QuestSelected, _t.QuestStateDone, "done:" + i);
+                    Pick("done:" + i, def.Name, def.Desc, reward, "", "СДАТЬ КВЕСТ", () => _turnIn = idx, _t.QuestStateDone);
                     y += 60;
                 }
             }
@@ -207,10 +211,10 @@ using System.Linq;
                 TextAnchor.UpperLeft, "QuestTitle");
             var card = UiKit.Panel(parent, qx, 100, qw, 330, _t, "QuestCard");
             var ct = card.transform;
-            var d = _detail;
+            var d = _detail ?? ("Квест не выбран", "Выберите квест в списке слева.", "", "", "", null, _t.TextMuted);
             var head = UiKit.Panel(ct, 16, 16, qw - 32, 44, _t, "Head");
             head.GetComponent<Image>().color = UITheme.Shade(_t.PanelDark, 0.4f);
-            UiKit.Label(head.transform, 14, 0, qw - 32 - 120, 44, _sel, _t.BodySize,
+            UiKit.Label(head.transform, 14, 0, qw - 32 - 120, 44, d.Name, _t.BodySize,
                 _t.Text, _t, TextAnchor.MiddleLeft, "Name").raycastTarget = false;
             if (d.Reward != "")
             {
@@ -289,10 +293,10 @@ using System.Linq;
         /// <summary>Секция контрактов ремесленника (C2 #9): офферы и принятые
         /// с дедлайном в абсолютных игровых днях (срок — 2 дня).</summary>
         private void DrawContracts(QuestLog quests, Transform parent, ref int y,
-            System.Action<string, string, string, string, string, System.Action?, Color> pick)
+            System.Action<string, string, string, string, string, string, System.Action?, Color> pick)
         {
             var contracts = quests.Contracts;
-            if (contracts.Count == 0 || y > 820) return; // защита от переполнения колонки
+            if (contracts.Count == 0 || y > 760) return; // защита от переполнения колонки
             UiKit.Section(parent, 24, y, 700, "КОНТРАКТЫ РЕМЕСЛЕННИКА", _t.SmallSize, _t);
             y += 32;
             var offers = contracts.Where(c => !c.Accepted).ToList();
@@ -326,8 +330,8 @@ using System.Linq;
                         desc = $"Осталось дней: {Math.Max(0, c.DaysLeft(_game.DaysPlayed))}. {desc}";
                     }
                     string reward = $"+{c.Gold} з. +{c.Xp} XP";
-                    DrawQuest(parent, y, c.Name, desc, reward, action, onClick, false, stateColor);
-                    pick(c.Name, desc, reward, "", doLabel, onClick, stateColor);
+                    DrawQuest(parent, y, c.Name, desc, reward, action, onClick, false, stateColor, "contract:" + idx);
+                    pick("contract:" + idx, c.Name, desc, reward, "", doLabel, onClick, stateColor);
                     y += 60;
                 }
             }

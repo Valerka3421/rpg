@@ -70,6 +70,8 @@ namespace Aethelgard.UI
                 if (_tip != null) Hide();
                 return;
             }
+            // компонентов столько же, сколько узлов; обновляет только показанный
+            if (_shown != this) return;
             var theme = Theme;
             var owner = (RectTransform)transform;
             while (owner.parent != null && owner.parent.parent != null) owner = (RectTransform)owner.parent;

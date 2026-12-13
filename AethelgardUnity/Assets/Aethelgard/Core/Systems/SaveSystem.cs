@@ -589,9 +589,8 @@ namespace Aethelgard.Systems
                 p.ClassTier = pd.ClassTier;
                 p.ClassBase = string.IsNullOrEmpty(pd.ClassBase) ? pd.ClassKey : pd.ClassBase;
                 p.ClassChanges = pd.ClassChanges;
-                // старый сейв без пути: восстанавливаем из класса
-                p.ClassPath = pd.ClassPath.Count > 0
-                    ? new List<string>(pd.ClassPath) : ClassData.DefaultClassPath(p.ClassKey);
+                // путь классов сверен с текущим классом в SanitizePlayerData
+                p.ClassPath = new List<string>(pd.ClassPath);
                 p.Weapon = pd.Weapon; p.Armor = pd.Armor;
                 p.Head = pd.Head ?? pd.Helmet; p.Legs = pd.Legs ?? pd.Leggings;
                 p.Boots = pd.Boots;
@@ -750,7 +749,14 @@ namespace Aethelgard.Systems
             {
                 pd.ClassKey = "warrior";
                 pd.ClassName = ClassData.Data("warrior").Name;
+                // путь классов неизвестного класса не подходит к «воину»
+                pd.ClassPath = new List<string>();
             }
+            if (pd.ClassPath == null) pd.ClassPath = new List<string>();
+            // путь должен заканчиваться текущим классом, иначе навыки
+            // «предшественников» достались бы чужому классу
+            if (pd.ClassPath.Count == 0 || pd.ClassPath[^1] != pd.ClassKey)
+                pd.ClassPath = ClassData.DefaultClassPath(pd.ClassKey);
             if (pd.Inventory == null) pd.Inventory = new Dictionary<string, int>();
             if (pd.Hotbar == null) pd.Hotbar = new List<string?>();
             if (pd.LearnedNodes == null) pd.LearnedNodes = new List<string>();

@@ -103,6 +103,11 @@ using Aethelgard.Runtime;
             //    индексы совпадают с Player.InventoryStacks() для хоткеев 1–8 ──
             var stacks = p.InventoryStacks();
             const int slotSize = 48, gap = 6, cols = 10;
+            // выбранного предмета больше нет (израсходован) — карточка закрывается
+            if (_selKey != null && !stacks.Any(s => s.Key == _selKey) &&
+                _selKey != p.Weapon && _selKey != p.Armor && _selKey != p.Head &&
+                _selKey != p.Legs && _selKey != p.Boots)
+                _selKey = null;
             const int startX = 24, startY = 104;
             for (int i = 0; i < 100; i++)
             {
@@ -193,7 +198,7 @@ using Aethelgard.Runtime;
             UiKit.Separator(parent, 24, ph - 46, pw - 48, _t);
             UiKit.KeyHints(parent, 24, ph - 34, 22, new[]
             {
-                ("I", "закрыть"), ("‹ ›", "страницы"), ("ЛКМ", "выбрать предмет"),
+                ("I", "закрыть"), ("ЛКМ", "выбрать предмет"), ("ЛКМ ‹ ›", "страницы"),
             }, _t);
         }
 
@@ -305,10 +310,11 @@ using Aethelgard.Runtime;
             const int tw = 316;
             var (pw, ph) = UiKit.ParentSize(grid);
             var sp = ((RectTransform)slot.transform).anchoredPosition;
-            int slotLeft = Mathf.RoundToInt(sp.x + pw / 2f - 32f);
-            bool flip = slotLeft + 32 + tw > pw; // у правого края — влево
-            int x = slotLeft + (flip ? -(32 + tw) : 32);
-            int y = Mathf.RoundToInt(ph / 2f - sp.y - 32f);
+            const int half = 24;                       // половина слота 48
+            int slotLeft = Mathf.RoundToInt(sp.x + pw / 2f - half);
+            bool flip = slotLeft + half * 2 + tw > pw; // у правого края — влево
+            int x = slotLeft + (flip ? -(half + tw) : half + half);
+            int y = Mathf.RoundToInt(ph / 2f - sp.y - half);
             UiKit.Place(tip, grid, Mathf.Clamp(x, 0, (int)pw - tw), Mathf.Max(0, y), tw, 64);
             UiKit.Img(tip, UITheme.C(16, 14, 26, 246f / 255f));
             UiKit.Frame((RectTransform)tip.transform, t.PanelBorder, 1);

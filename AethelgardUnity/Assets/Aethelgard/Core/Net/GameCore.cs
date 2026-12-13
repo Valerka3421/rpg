@@ -1518,6 +1518,7 @@ namespace Aethelgard.Net
                 players[pid.ToString()] = new Dictionary<string, object?>
                 {
                     ["class_key"] = p.ClassKey, ["class_name"] = p.ClassName, ["class_tier"] = p.ClassTier,
+                    ["class_changes"] = p.ClassChanges,
                     ["level"] = p.Level, ["xp"] = p.Xp, ["gold"] = p.Gold,
                     ["hp"] = p.Hp, ["mana"] = p.Mana,
                     ["str"] = p.Str, ["agi"] = p.Agi, ["vit"] = p.Vit,
@@ -2125,6 +2126,10 @@ namespace Aethelgard.Net
                 player.ClassName = s.TryGetValue("class_name", out var cn) ? cn?.ToString() ?? player.ClassName : player.ClassName;
                 player.ClassTier = s.TryGetValue("class_tier", out var ct) ? int.Parse(ct?.ToString() ?? "1") : player.ClassTier;
                 player.ClassPath = ClassData.DefaultClassPath(player.ClassKey);
+                // без сохранённого счётчика повышений (старый сейв) — по тиру:
+                // иначе Т2 повышался бы дальше с ур. 5 вместо 15
+                player.ClassChanges = s.TryGetValue("class_changes", out var cch)
+                    ? int.Parse(cch?.ToString() ?? "0") : Math.Max(0, player.ClassTier - 1);
                 player.Level = s.TryGetValue("level", out var lv) ? int.Parse(lv?.ToString() ?? "1") : player.Level;
                 player.Xp = s.TryGetValue("xp", out var xp) ? int.Parse(xp?.ToString() ?? "0") : player.Xp;
                 player.Gold = s.TryGetValue("gold", out var gd) ? int.Parse(gd?.ToString() ?? "0") : player.Gold;
