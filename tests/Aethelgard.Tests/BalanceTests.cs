@@ -213,4 +213,67 @@ public class BalanceTests
         // расхождение между EffectiveLevel и наградой.
         Assert.True(overLeveled.Atk > normal.Atk);
     }
+
+    // ── Доска квестов в «Глубинах» ──
+
+    [Fact]
+    public void QuestDepthBonus_KicksInOnlyBeyondStory()
+    {
+        Assert.Equal(0, QuestData.DepthXpBonus(0));
+        Assert.Equal(0, QuestData.DepthXpBonus(Config.MaxDepth));
+        Assert.Equal(Config.DeepQuestXpPerFloor, QuestData.DepthXpBonus(Config.MaxDepth + 1));
+        Assert.Equal((45 - Config.MaxDepth) * Config.DeepQuestXpPerFloor,
+            QuestData.DepthXpBonus(45));
+    }
+
+    [Fact]
+    public void BoardQuests_SupportDepthsBeyondStory()
+    {
+        var quests = QuestData.GenerateBoardQuests(25, 29, 3, baseSeed: 424242);
+
+        Assert.Equal(3, quests.Count);
+        Assert.All(quests, q => Assert.Equal(25, q.DepthMin));
+        Assert.All(quests, q => Assert.Equal(29, q.DepthMax));
+        // Старый кламп dmax=20 вернул бы DepthMax=20 (и диапазон dmin>dmax).
+        Assert.All(quests, q => Assert.True(q.DepthMax > Config.MaxDepth));
+        Assert.Equal(quests.Count, quests.Select(q => q.Key).Distinct().Count());
+    }
+
+    [Fact]
+    public void BoardQuests_RegularKillsExcludeBosses()
+    {
+        var bossGlyphs = MonsterData.All.Values.Where(m => m.Boss)
+            .Select(m => m.Ch).ToHashSet();
+
+        foreach (int seed in Enumerable.Range(1, 100))
+            foreach (var q in QuestData.GenerateBoardQuests(25, 29, 3, seed))
+            {
+                if (q.Type != "kill" || q.Name.StartsWith("Охота:")) continue;
+                Assert.DoesNotContain(q.Target, bossGlyphs);
+            }
+    }
+
+    [Fact]
+    public void BoardQuests_OfferDepthsBossHunts()
+    {
+        var bossGlyphs = MonsterData.All.Values.Where(m => m.Boss)
+            .Select(m => m.Ch).ToHashSet();
+
+        foreach (int seed in Enumerable.Range(1, 300))
+        {
+            var boss = QuestData.GenerateBoardQuests(25, 29, 3, seed)
+                .FirstOrDefault(q => q.Name.StartsWith("Охота:"));
+
+            if (boss == null) continue;
+
+            Assert.Contains(boss.Target, bossGlyphs);
+            Assert.Equal(25, boss.DepthMin);
+            Assert.Contains("глубина 25", boss.Desc);
+            // 100 + 25*10 + бонус за 5 этажей глубже сюжетки.
+            Assert.Equal(100 + 25 * 10 + QuestData.DepthXpBonus(25), boss.RewardXp);
+            return;
+        }
+
+        Assert.Fail("доска на 25-м этаже должна уметь выдавать охоту на босса Глубин");
+    }
 }

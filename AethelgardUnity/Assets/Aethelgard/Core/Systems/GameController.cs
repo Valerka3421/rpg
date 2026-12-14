@@ -2692,13 +2692,13 @@ namespace Aethelgard.Systems
                 // + контракты ремесленника (3 оффера, ротация при сдаче/просрочке)
                 Quests.PopulateBoard();
                 Quests.EnsureContracts(Math.Max(0, Depth));
-                // Глубины (#13): на этажах 21+ доска остаётся в сюжетном
-                // диапазоне 0..20 (QuestData всё равно клампит dmax=20) —
-                // инвертированный dmin>dmax дал бы битые квесты.
-                int qdmin = Math.Min(Config.MaxDepth, Math.Max(0, Depth));
+                // Глубины (#13): доска работает на любой глубине. Раньше
+                // диапазон клампился к MaxDepth=20, и на 21+ этажах контракты
+                // вырождались в dmin=dmax=20, не предлагая охоту на боссов
+                // Глубин (25/30/35…). Теперь берём окно [Depth; Depth+4].
+                int qdmin = Math.Max(0, Depth);
                 Quests.GeneratedBoard = QuestData.GenerateBoardQuests(
-                    qdmin, Math.Min(Config.MaxDepth, qdmin + 4), 3,
-                    Environment.TickCount);
+                    qdmin, qdmin + 4, 3, Environment.TickCount);
                 ScreenMode = Screens.Quests;
                 return;
             }

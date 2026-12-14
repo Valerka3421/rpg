@@ -100,12 +100,17 @@ namespace Aethelgard.Data
     
         private static List<string> BoardMonstersFor(int dmin, int dmax)
         {
+            // Боссы — только через ветку «Охота» (своя награда). Иначе на
+            // глубоких этажах fallback-пул возвращал боссов как обычных
+            // мобов и доска предлагала «убить лича» за копейки.
             var res = MonsterData.All
-                .Where(kv => kv.Value.MinDepth >= dmin && kv.Value.MinDepth <= dmax && !kv.Value.OverworldOnly)
+                .Where(kv => !kv.Value.Boss && !kv.Value.OverworldOnly
+                             && kv.Value.MinDepth >= dmin && kv.Value.MinDepth <= dmax)
                 .Select(kv => kv.Key).ToList();
             if (res.Count == 0 && dmax > 0)
                 res = MonsterData.All
-                    .Where(kv => kv.Value.MinDepth <= dmax && !kv.Value.OverworldOnly)
+                    .Where(kv => !kv.Value.Boss && !kv.Value.OverworldOnly
+                                 && kv.Value.MinDepth <= dmax)
                     .Select(kv => kv.Key).ToList();
             return res;
         }
@@ -129,25 +134,50 @@ namespace Aethelgard.Data
             return targets.OrderBy(x => x, StringComparer.Ordinal).ToList();
         }
     
+        /// <summary>Первый этаж-босс ≥ depth (5, 10, 15, 20, 25…).</summary>
+        private static int BossFloorAtOrAfter(int depth)
+        {
+            int bd = ((Math.Max(0, depth) + 4) / 5) * 5;
+            return Math.Max(5, bd);
+        }
+
+        /// <summary>
+        /// Доплата XP за контракты глубже сюжетного подземелья. Базовая
+        /// формула растёт линейно от dmin и к 30–45 этажу давала лишь
+        /// несколько процентов уровня; +60 XP за этаж держит награду
+        /// осмысленной. Этажи 1..20 не меняются (бонус = 0).
+        /// </summary>
+        public static int DepthXpBonus(int depth)
+        {
+            int d = Math.Max(0, depth);
+            return d <= Config.MaxDepth ? 0 : (d - Config.MaxDepth) * Config.DeepQuestXpPerFloor;
+        }
+
         private static Def MakeBoardQuest(int dmin, int dmax, int seed)
         {
             var r = new Random(seed);
     
-            foreach (var (bd, bch) in BoardBossFloors)
+            // Боссы на 5/10/15/20 и дальше по ротации «Глубин» (25/30/35…).
+            // BossKeyForDepth сам знает сюжетные этажи и ротацию, поэтому
+            // доска не привязана к жёсткому списку 5/10/15/20.
+            for (int bd = BossFloorAtOrAfter(dmin); bd <= dmax; bd += 5)
             {
-                if (dmin <= bd && bd <= dmax && r.NextDouble() < 0.30)
+                var bossKey = MonsterData.BossKeyForDepth(bd);
+                if (bossKey == null) continue;
+                if (r.NextDouble() >= 0.30) continue;
+
+                var boss = MonsterData.Get(bossKey);
+                string bossName = boss?.Name ?? "Босс";
+                string bossCh = boss?.Ch ?? "?";
+                return new Def
                 {
-                    var boss = MonsterData.All.Values.FirstOrDefault(m => m.Ch == bch);
-                    string bossName = boss?.Name ?? "Босс";
-                    return new Def
-                    {
-                        Key = $"gen_boss_{bch}_{bd}_{seed}", Type = "kill", Target = bch, Count = 1,
-                        DepthMin = dmin, DepthMax = dmax,
-                        Name = $"Охота: {bossName}",
-                        Desc = $"Победить {bossName} (глубина {bd}).",
-                        RewardGold = 150 + bd * 12, RewardXp = 100 + bd * 10, Generated = true,
-                    };
-                }
+                    Key = $"gen_boss_{bossCh}_{bd}_{seed}", Type = "kill", Target = bossCh, Count = 1,
+                    DepthMin = dmin, DepthMax = dmax,
+                    Name = $"Охота: {bossName}",
+                    Desc = $"Победить {bossName} (глубина {bd}).",
+                    RewardGold = 150 + bd * 12,
+                    RewardXp = 100 + bd * 10 + DepthXpBonus(bd), Generated = true,
+                };
             }
     
             var monsters = BoardMonstersFor(dmin, dmax);
@@ -165,7 +195,7 @@ namespace Aethelgard.Data
                     Name = $"Уничтожить: {m.Name}",
                     Desc = $"Убить {count} × {m.Name}.",
                     RewardGold = 25 + count * 6 + dmin * 3,
-                    RewardXp = 15 + count * 4 + dmin * 2, Generated = true,
+                    RewardXp = 15 + count * 4 + dmin * 2 + DepthXpBonus(dmin), Generated = true,
                 };
             }
     
@@ -185,7 +215,7 @@ namespace Aethelgard.Data
                         Name = $"Принести: {itemName}",
                         Desc = $"Собрать {count} × {itemName}.",
                         RewardGold = 30 + count * 8 + dmin * 3,
-                        RewardXp = 20 + count * 5 + dmin * 2, Generated = true,
+                        RewardXp = 20 + count * 5 + dmin * 2 + DepthXpBonus(dmin), Generated = true,
                     };
                 }
             }
@@ -199,14 +229,15 @@ namespace Aethelgard.Data
                 Name = "Спуститься в глубину",
                 Desc = $"Достичь глубины {targetDepth}.",
                 RewardGold = 40 + targetDepth * 6,
-                RewardXp = 30 + targetDepth * 5, Generated = true,
+                RewardXp = 30 + targetDepth * 5 + DepthXpBonus(targetDepth), Generated = true,
             };
         }
     
         public static List<Def> GenerateBoardQuests(int dmin, int dmax, int count = 3, int baseSeed = 0)
         {
             dmin = Math.Max(0, dmin);
-            dmax = Math.Min(20, dmax);
+            // Потолок 20 снят: доска работает и в «Глубинах» (21+).
+            dmax = Math.Max(dmin, dmax);
             var output = new List<Def>();
             var seen = new HashSet<string>();
             for (int i = 0; i < count * 4; i++)

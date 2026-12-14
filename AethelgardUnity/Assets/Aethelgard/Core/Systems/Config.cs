@@ -196,6 +196,12 @@ namespace Aethelgard.Systems
         // Этажи 1..20 не меняются — текущая кривая (L5 на d5, L15 на d14,
         // L21 на d20) сохраняется.
         public const double XpDepthGrowthPerFloor = 0.12;
+
+        // ── Доска квестов в «Глубинах» ──
+        // Базовая формула награды растёт линейно от dmin и к 30–45 этажу
+        // давала лишь несколько процентов уровня. +60 XP за этаж глубже
+        // MaxDepth держит контракты осмысленными, не меняя квесты 1..20.
+        public const int DeepQuestXpPerFloor = 60;
     
         // ── MP scaling: +20% HP / +10% ATK за каждого игрока сверх первого ──
         public const float MpHpScalePerPlayer = 0.20f;
