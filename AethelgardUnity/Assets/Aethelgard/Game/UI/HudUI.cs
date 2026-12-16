@@ -164,7 +164,8 @@ using Aethelgard.Runtime;
             {
                 ("Инвентарь", "I", XnaKeys.I), ("Навыки", "N", XnaKeys.N),
                 ("Крафт", "K", XnaKeys.K), ("Статы", "C", XnaKeys.C),
-                ("Карта", "M", XnaKeys.M), ("Пауза", "Esc", XnaKeys.Escape),
+                ("Карта", "M", XnaKeys.M), ("Бестиарий", "J", XnaKeys.J),
+                ("Пауза", "Esc", XnaKeys.Escape),
             };
             for (int i = 0; i < items.Length; i++)
             {

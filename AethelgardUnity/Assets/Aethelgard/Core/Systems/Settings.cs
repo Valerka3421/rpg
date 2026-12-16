@@ -51,6 +51,7 @@ namespace Aethelgard.Systems
             ["Quests"] = "L",
             ["Talk"] = "T",
             ["Bigmap"] = "B",
+            ["Bestiary"] = "J",
             ["Pause"] = "Escape",
         };
 

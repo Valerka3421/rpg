@@ -501,6 +501,14 @@ namespace Aethelgard.Systems
                 return;
             }
 
+            // Bestiary (J) — открывается где угодно, вид открывается убийством
+            if (keys.IsKeyDown(KeyForAction("Bestiary", Keys.J))
+                && !prevKeys.IsKeyDown(KeyForAction("Bestiary", Keys.J)))
+            {
+                ScreenMode = ScreenMode == Screens.Bestiary ? Screens.Game : Screens.Bestiary;
+                return;
+            }
+
             // Quests screen (L) — только рядом с доской поручений, старейшиной
             // или торговцем (раньше открывалась «стоя на воздухе» где угодно)
             if (keys.IsKeyDown(KeyForAction("Quests", Keys.L))
@@ -2070,6 +2078,11 @@ namespace Aethelgard.Systems
             if (target.Elite) EliteKilled++;
             if (target.Champion != 0) ChampionKilled++;
             KillsByCh[target.Name] = KillsByCh.GetValueOrDefault(target.Name) + 1;
+            // Бестиарий: счётчик по ВИДУ (не по имени особи — у элиты
+            // префикс «Элитный»), сохраняется в сейве (Player.BestiaryKills).
+            string species = !string.IsNullOrEmpty(target.MonsterKey)
+                ? target.MonsterKey : target.Ch.ToString();
+            Player.BestiaryKills[species] = Player.BestiaryKills.GetValueOrDefault(species) + 1;
         }
 
         private void FinishKill(Entity target)

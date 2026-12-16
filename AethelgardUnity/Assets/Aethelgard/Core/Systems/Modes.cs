@@ -35,6 +35,7 @@ namespace Aethelgard.Systems
         public const string Trade = "trade";
         public const string Dialogue = "dialogue";
         public const string Bigmap = "bigmap";
+        public const string Bestiary = "bestiary";
         public const string DevConsole = "dev_console";
         public const string Pause = "pause";
         public const string MpGame = "mp_game";
@@ -45,7 +46,7 @@ namespace Aethelgard.Systems
             Menu, MenuSaves, MenuSettings, MenuControls, MenuCredits,
             MenuMultiplayer, MenuMpJoin, ClassSelect, Game, Inventory, Stats,
             StatsRun, Craft, Skills, Quests, Shop, Trade, Dialogue, Bigmap,
-            DevConsole, Pause, MpGame, Exit,
+            Bestiary, DevConsole, Pause, MpGame, Exit,
         };
     
         public static bool IsValid(string value) => All.Contains(value);

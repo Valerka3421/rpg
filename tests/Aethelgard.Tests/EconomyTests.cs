@@ -129,4 +129,61 @@ public class EconomyTests
         Assert.True(bad.Count == 0,
             $"лавка d{depth}, слишком дешёвые предметы ({bad.Count}): " + string.Join("; ", bad));
     }
+
+    // ── Книги перков: нельзя купить/прочитать повторно ──
+
+    [Fact]
+    public void PerkBooks_CannotBeBoughtOrReadTwice()
+    {
+        foreach (string key in new[] { "book_double", "book_regen", "book_vampire", "book_thorns", "book_greedy" })
+        {
+            var p = Rich();
+            var stock = new List<RecipeData.ShopEntry> { Entry(key, 120) };
+            // Покупка второй копии при уже лежащей в инвентаре запрещена
+            Assert.True(ShopSystem.Buy(p, stock, 0, out _));
+            Assert.False(ShopSystem.Buy(p, stock, 0, out _), $"{key}: куплена вторая копия в инвентарь");
+            // Чтение первой срабатывает, повторное — нет и не тратит предмет
+            Assert.True(p.UseItem(key));
+            Assert.True(p.HasPerkBook(key));
+            p.AddItem(key, 1);
+            Assert.False(p.UseItem(key), $"{key}: повторное чтение должно вернуть false");
+            Assert.Equal(1, p.ItemCount(key));
+            // Покупка после изучения запрещена
+            Assert.False(ShopSystem.Buy(p, stock, 0, out _), $"{key}: куплена уже изученная книга");
+        }
+    }
+
+    // ── Арбитраж крафта из городских материалов ──
+
+    [Fact]
+    public void Craft_NoCityBuySellArbitrage()
+    {
+        var minBuy = new Dictionary<string, int>();
+        foreach (var (key, price) in CityData.CityShopStock.Values.SelectMany(v => v))
+            if (!minBuy.TryGetValue(key, out int cur) || price < cur)
+                minBuy[key] = price;
+
+        var bad = new List<string>();
+        foreach (var def in ItemData.All.Values)
+        {
+            if (def.Recipe == null || def.Recipe.Count == 0 || def.Sell <= 0) continue;
+            // Только если все ингредиенты рецепта (или базовый материал) можно купить в городе
+            int buyCost = 0;
+            bool allBuyable = true;
+            foreach (var (mat, cnt) in def.Recipe)
+            {
+                int unitPrice = minBuy.TryGetValue(mat, out int p) ? p
+                    : (mat == "wood" || mat == "stone" || mat == "ore" || mat == "hide"
+                       || mat == "bone" || mat == "berry" || mat == "mushroom"
+                       || mat == "iron_ingot" || mat == "steel_ingot" || mat == "mithril_ingot"
+                       || mat == "magic_powder" ? minBuy.GetValueOrDefault(mat, 0) : 0);
+                if (unitPrice <= 0) { allBuyable = false; break; }
+                buyCost += unitPrice * cnt;
+            }
+            if (!allBuyable) continue;
+            if (def.Sell >= buyCost)
+                bad.Add($"'{def.Key}': крафт из покупки {buyCost} -> продажа {def.Sell}");
+        }
+        Assert.True(bad.Count == 0, "арбитраж крафта: " + string.Join("; ", bad));
+    }
 }

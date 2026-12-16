@@ -81,6 +81,12 @@ namespace Aethelgard.Entities
         // её «str»-полю не считается.
         public Dictionary<string, int> BookStatsRead = new();
 
+        // Бестиарий: ключ вида → сколько особей убито за всё время.
+        // Вид открывается в бестиарии после первой добычи; счётчик и
+        // сохраняется в сейве (BestiaryKills), в отличие от рантаймной
+        // KillsByCh, которая живёт один забег.
+        public Dictionary<string, int> BestiaryKills = new();
+
         // ── Трофеи, титулы и репутация ──
         // Trophies: за первого босса каждого вида +1, за рейд-босса гоблинов +3,
         // за квест «Эхо руин» +1. BossTrophies — ключи уже «съеденных» боссов
@@ -659,7 +665,13 @@ namespace Aethelgard.Entities
             // Книга атрибута, чья польза уже исчерпана (график +5,+5,+4,+3,+2,+1
             // кончился), не читается: предмет не тратится — до RemoveItem ниже.
             if (def.Kind == ItemData.ItemType.Book && !string.IsNullOrEmpty(def.Stat)
+                && ItemData.IsStatBook(baseKey)
                 && ItemData.BookStatGain(BookStatsRead.GetValueOrDefault(def.Stat)) <= 0)
+                return false;
+
+            // Уже изученная книга перка не тратится повторно.
+            if (def.Kind == ItemData.ItemType.Book && ItemData.IsPerkBook(baseKey)
+                && HasPerkBook(baseKey))
                 return false;
 
             if (!RemoveItem(fullKey, 1) && !RemoveItem(baseKey ?? fullKey, 1)) return false;
@@ -684,16 +696,16 @@ namespace Aethelgard.Entities
                 }
     
                 case ItemData.ItemType.Book:
-                    // Книга повышает характеристику из def.Stat на убывающий
-                    // прирост графика (кап проверен до расхода предмета).
-                    if (!string.IsNullOrEmpty(def.Stat))
+                    // Книга атрибута повышает характеристику из def.Stat на
+                    // убывающий прирост графика (кап проверен до расхода).
+                    if (ItemData.IsStatBook(baseKey) && !string.IsNullOrEmpty(def.Stat))
                     {
                         int read = BookStatsRead.GetValueOrDefault(def.Stat);
                         BookStatsRead[def.Stat] = read + 1;
                         ApplyStat(def.Stat, ItemData.BookStatGain(read));
                     }
                     // Книга перка включает флаг (book_double/regen/vampire/thorns/greedy)
-                    else if (!string.IsNullOrEmpty(baseKey))
+                    else if (ItemData.IsPerkBook(baseKey))
                     {
                         switch (baseKey)
                         {
@@ -741,6 +753,17 @@ namespace Aethelgard.Entities
             return true;
         }
     
+        /// <summary>Изучена ли книга перка (book_double/regen/vampire/thorns/greedy).</summary>
+        public bool HasPerkBook(string? key) => key switch
+        {
+            "book_double" => DoubleStrike,
+            "book_regen" => Regen,
+            "book_vampire" => Vampire,
+            "book_thorns" => Thorns,
+            "book_greedy" => Greedy,
+            _ => false,
+        };
+
         private void ApplyStat(string stat, int value)
         {
             switch (stat)

@@ -339,6 +339,9 @@ namespace Aethelgard.Data
         public static bool IsStatBook(string? key) =>
             key != null && StatBooks.Contains(key);
 
+        public static bool IsPerkBook(string? key) =>
+            key != null && Get(key)?.Kind == ItemType.Book && !StatBooks.Contains(key);
+
         public static bool IsStackable(Def def) =>
             !IsEquipment(def) && !(def.Kind == ItemType.Book && !StatBooks.Contains(def.Key));
 

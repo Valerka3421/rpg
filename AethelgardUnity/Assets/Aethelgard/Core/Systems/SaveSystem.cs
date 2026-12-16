@@ -129,6 +129,8 @@ namespace Aethelgard.Systems
             public int GoblinRep { get; set; }
             // Прочитанные книги атрибутов («str»→N): эскалация цены и убывающая польза; дефолт пусто — старые сейвы читаются.
             public Dictionary<string, int>? BookStatsRead { get; set; } = new();
+            // Бестиарий (вид→убито): дефолт пусто — старые сейвы читаются как раньше.
+            public Dictionary<string, int>? BestiaryKills { get; set; } = new();
             // Шрамы (смерть с последствиями): дефолт 0 — старые сейвы
             // без этого поля читаются как раньше.
             public int Scar { get; set; }
@@ -619,6 +621,7 @@ namespace Aethelgard.Systems
                 p.Title = pd.Title ?? "";
                 p.GoblinRep = pd.GoblinRep;
                 p.BookStatsRead = pd.BookStatsRead ?? new Dictionary<string, int>();
+                p.BestiaryKills = pd.BestiaryKills ?? new Dictionary<string, int>();
                 p.Scar = pd.Scar;
                 p.LastDeathUtcTicks = pd.LastDeathUtcTicks;
                 p.GoldGlyph = pd.GoldGlyph;
@@ -945,6 +948,7 @@ namespace Aethelgard.Systems
                 Title = p.Title,
                 GoblinRep = p.GoblinRep,
                 BookStatsRead = new Dictionary<string, int>(p.BookStatsRead),
+                BestiaryKills = new Dictionary<string, int>(p.BestiaryKills),
                 Scar = p.Scar,
                 LastDeathUtcTicks = p.LastDeathUtcTicks,
                 GoldGlyph = p.GoldGlyph,

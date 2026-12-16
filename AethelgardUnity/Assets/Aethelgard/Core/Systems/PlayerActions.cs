@@ -185,16 +185,24 @@ namespace Aethelgard.Systems
             }
             var itemDef = ItemData.Get(ItemData.ParseItemKey(entry.Key).Base);
             if (itemDef == null) return false;
-            if (ItemData.ParseItemKey(entry.Key).Base == "book_double"
-                && player.DoubleStrike)
+            var baseKey = ItemData.ParseItemKey(entry.Key).Base;
+            if (ItemData.IsPerkBook(baseKey) && player.HasPerkBook(baseKey))
             {
-                message = "Двойной удар уже изучен.";
+                message = baseKey == "book_double"
+                    ? "Двойной удар уже изучен."
+                    : $"{itemDef.Name}: перк уже изучен.";
+                return false;
+            }
+            // Нельзя купить вторую копию книги перка, если она уже лежит в инвентаре.
+            if (baseKey != null && ItemData.IsPerkBook(baseKey) && player.ItemCount(baseKey) > 0)
+            {
+                message = $"{itemDef.Name}: уже есть в инвентаре.";
                 return false;
             }
             // Книги атрибутов: цена растёт с каждой прочитанной книгой этой
             // характеристики; после исчерпания графика продажа бессмысленна.
             int price = entry.Price;
-            if (ItemData.IsStatBook(itemDef.Key))
+            if (ItemData.IsStatBook(itemDef.Key) && !string.IsNullOrEmpty(itemDef.Stat))
             {
                 price = ShopSystem.BuyPrice(player, entry);
                 if (ItemData.BookStatGain(StatBooksAffecting(player, itemDef.Stat)) <= 0)

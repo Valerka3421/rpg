@@ -54,6 +54,7 @@ using Aethelgard.Runtime;
         private QuestsUI _quests = null!;
         private DialogueUI _dialogue = null!;
         private BigmapUI _bigmap = null!;
+        private BestiaryUI _bestiary = null!;
         private ConsoleUI _console = null!;
         private MpUI _mp = null!;
         private DeathUI _death = null!;
@@ -104,6 +105,7 @@ using Aethelgard.Runtime;
             _quests = new QuestsUI(this);
             _dialogue = new DialogueUI(this);
             _bigmap = new BigmapUI(this);
+            _bestiary = new BestiaryUI(this);
             _console = new ConsoleUI(this);
             _mp = new MpUI(this);
             _death = new DeathUI(this);
@@ -120,6 +122,7 @@ using Aethelgard.Runtime;
             _quests.Build();
             _dialogue.Build();
             _bigmap.Build();
+            _bestiary.Build();
             _console.Build();
             _mp.Build();
             _death.Build();
@@ -131,7 +134,7 @@ using Aethelgard.Runtime;
             {
                 _menu.Root, _classSelect.Root, _hud.Root, _inventory.Root, _shop.Root,
                 _skills.Root, _craft.Root, _stats.Root, _quests.Root, _dialogue.Root,
-                _bigmap.Root, _console.Root, _mp.Root, _death.Root, _message.Root,
+                _bigmap.Root, _bestiary.Root, _console.Root, _mp.Root, _death.Root, _message.Root,
             })
                 UiKit.RegisterSize(root, new Vector2(1920, 1080));
         }
@@ -164,6 +167,7 @@ using Aethelgard.Runtime;
             SetActive(_quests.Root, mode == Screens.Quests || mode == Screens.StatsRun);
             SetActive(_dialogue.Root, mode == Screens.Dialogue);
             SetActive(_bigmap.Root, mode == Screens.Bigmap);
+            SetActive(_bestiary.Root, mode == Screens.Bestiary);
             SetActive(_mp.Root, mode == Screens.MpGame);
             SetActive(_death.Root, ShouldShowDeath(mode));
         }
@@ -236,7 +240,7 @@ using Aethelgard.Runtime;
                     case Screens.Inventory: case Screens.Skills: case Screens.Shop:
                     case Screens.Quests: case Screens.Dialogue: case Screens.Craft:
                     case Screens.Stats: case Screens.Bigmap: case Screens.StatsRun:
-                    case Screens.Trade:
+                    case Screens.Trade: case Screens.Bestiary:
                         Game.ScreenMode = Screens.Game;
                         return true;
                 }
@@ -280,6 +284,9 @@ using Aethelgard.Runtime;
                     break;
                 case Screens.Bigmap:
                     _bigmap.Draw();
+                    break;
+                case Screens.Bestiary:
+                    _bestiary.Draw();
                     break;
                 case Screens.Pause:
                     _menu.DrawPause(dt);

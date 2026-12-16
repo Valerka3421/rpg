@@ -153,6 +153,10 @@ namespace Aethelgard.Data
 
             foreach (var (key, element) in MonsterElements)
                 if (All.TryGetValue(key, out var def)) def.Element = element;
+
+            // Раса/размер/описание для бестиария (отдельная таблица, чтобы
+            // не дублировать поля в каждом классе вида).
+            BestiaryData.ApplyToAll(All);
         }
     
         /// <summary>
@@ -185,11 +189,16 @@ namespace Aethelgard.Data
             public bool Passive;
             public bool Flees;
             public bool Gold = true;
+            /// <summary>Раса и размер для карточки бестиария (BestiaryData).</summary>
+            public MonsterRace Race = MonsterRace.Beast;
+            public MonsterSize Size = MonsterSize.Medium;
+            /// <summary>Короткое описание вида для бестиария.</summary>
+            public string Desc = "";
         }
     
         private static readonly SafeRandom Rng = new();
     
-        public const double ManaCrystalChance = 0.08;
+        public const double ManaCrystalChance = Config.ManaCrystalChance;
         /// <summary>Элитка — заметно более щедрый источник кристаллов (25%).</summary>
         public const double ManaCrystalEliteChance = 0.25;
         /// <summary>Чемпион делит участь элитки частично (20%).</summary>
