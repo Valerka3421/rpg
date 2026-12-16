@@ -153,6 +153,25 @@ namespace Aethelgard.Systems
             return list;
         }
     
+        /// <summary>Фактическая цена покупки: у книг атрибутов — с учётом
+        /// уже прочитанных книг этой характеристики (эскалация ×2).</summary>
+        public static int BuyPrice(Player player, RecipeData.ShopEntry entry)
+        {
+            var def = ItemData.Get(ItemData.ParseItemKey(entry.Key).Base);
+            if (def == null || !ItemData.IsStatBook(def.Key) || string.IsNullOrEmpty(def.Stat))
+                return entry.Price;
+            return ItemData.BookPriceFor(entry.Price, StatBooksAffecting(player, def.Stat));
+        }
+
+        /// <summary>Прочитанные + лежащие в инвентаре непрочитанные книги
+        /// характеристики: иначе пачку можно закупить по базовой цене до
+        /// чтения и обойти эскалацию.</summary>
+        public static int StatBooksAffecting(Player player, string stat) =>
+            player.BookStatsRead.GetValueOrDefault(stat)
+            + ItemData.StatBookKeys
+                .Where(k => ItemData.Get(k)?.Stat == stat)
+                .Sum(player.ItemCount);
+
         public static bool Buy(Player player, IReadOnlyList<RecipeData.ShopEntry> stock,
             int index, out string message)
         {
@@ -172,16 +191,28 @@ namespace Aethelgard.Systems
                 message = "Двойной удар уже изучен.";
                 return false;
             }
-            if (player.Gold < entry.Price)
+            // Книги атрибутов: цена растёт с каждой прочитанной книгой этой
+            // характеристики; после исчерпания графика продажа бессмысленна.
+            int price = entry.Price;
+            if (ItemData.IsStatBook(itemDef.Key))
+            {
+                price = ShopSystem.BuyPrice(player, entry);
+                if (ItemData.BookStatGain(StatBooksAffecting(player, itemDef.Stat)) <= 0)
+                {
+                    message = $"{itemDef.Name}: характеристики больше не растут от книг.";
+                    return false;
+                }
+            }
+            if (player.Gold < price)
             {
                 message = "Недостаточно золота!";
                 return false;
             }
     
-            player.Gold -= entry.Price;
+            player.Gold -= price;
             player.AddItem(entry.Key, 1);
             if (!entry.Infinite) entry.Sold = true;
-            message = $"Куплено: {ItemData.DisplayName(entry.Key)} за {entry.Price} золота";
+            message = $"Куплено: {ItemData.DisplayName(entry.Key)} за {price} золота";
             return true;
         }
     

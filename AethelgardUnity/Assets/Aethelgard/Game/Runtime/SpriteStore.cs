@@ -35,6 +35,8 @@ using System;
             "goblin", "skeleton", "lich", "vampire", "vampire_lord", "orc",
             "shaman", "wraith", "demon", "goblin_king", "archer", "murloc",
             "troll", "golem", "dragonling",
+            "zombie", "ogre", "dark_knight", "necromancer", "abomination",
+            "frost_giant", "void_wraith",
         };
 
         /// <summary>Спрайт по категории (player/npc/monsters/bosses) и ключу.

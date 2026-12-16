@@ -213,20 +213,30 @@ namespace Aethelgard.Systems
             {
                 int gold = Rng.Next(2, 6 + Math.Max(0, depth));
                 if (monster.Boss) gold += 30 + depth * 10;
+                // Элита вдвое опаснее обычной особи (ApplyElite: HP/ATK ×2),
+                // поэтому и кошелёк толще; чемпион — промежуточный множитель.
+                // Применяется ДО Greedy/GoldPct, чтобы процентные бонусы
+                // считались уже от увеличенной суммы.
+                if (monster.Elite) gold *= 3;
+                else if (monster.Champion != 0) gold = gold * 3 / 2;
                 if (killer.Greedy) gold = (int)(gold * 1.5);
                 if (killer.GoldPct > 0) gold += Math.Max(1, (int)(gold * killer.GoldPct));
                 killer.Gold += gold;
             }
     
-            // Drops (таблица MONSTER_DROPS по глифу + BOSS_DROPS).
-            // drop_pct из узлов/класса повышает шанс каждой строки таблицы.
-            // Снаряжение может выпасть аффиксным (редкий/мастерский,
-            // у босса шанс ×2) — AddLootItem крутит бросок при подборе.
+            // Drops (таблица MONSTER_DROPS по глифу + BOSS_DROPS + шанс
+            // снаряжения). drop_pct из узлов/класса повышает шанс каждой
+            // строки таблицы и шанс предмета. Элита/чемпион передаются в
+            // ролл: у них выше шанс экипировки, а AddLootItem крутит
+            // аффиксную редкость как у босса (редкий/мастерский лут).
             string monsterKey = !string.IsNullOrEmpty(monster.MonsterKey)
                 ? monster.MonsterKey : def?.Key ?? "";
+            bool champion = monster.Champion != 0;
             foreach (var drop in DungeonGen.RollDrops(
-                         monsterKey, monster.Ch, depth, killer.Effect("drop_pct")))
-                killer.AddLootItem(drop, 1, boss: monster.Boss);
+                         monsterKey, monster.Ch, depth, killer.Effect("drop_pct"),
+                         elite: monster.Elite, champion: champion))
+                killer.AddLootItem(drop, 1,
+                    boss: monster.Boss || monster.Elite || champion);
     
             // Mana crystal: шанс 8% с любого моба (размер по max_hp)
             var crystal = MonsterData.RollManaCrystal(monster);

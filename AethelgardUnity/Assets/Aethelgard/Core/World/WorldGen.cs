@@ -37,23 +37,28 @@ namespace Aethelgard.World
 
         // В лесу могут встретиться только эти обитатели. Гоблины и скелеты
         // убраны из лесного спавна: гоблины живут в своей деревне, скелеты —
-        // в подземелье (python FOREST_MONSTERS).
+        // в подземелье (python FOREST_MONSTERS). Список — «белый список»
+        // поверхности: звери, болотная/прибрежная живность и нежить пустошей.
         private static readonly string[] ForestMonsters =
-            { "deer", "wolf", "bear", "slime", "boar", "rat" };
+        {
+            "deer", "wolf", "bear", "slime", "boar", "rat",
+            "fox", "hare", "badger", "frog", "snake", "spider", "raven",
+            "hedgehog", "lynx", "crab", "murloc", "turtle", "zombie",
+        };
 
         // Кто водится в каждом лесном краю (python BIOME_MONSTERS).
         private static readonly Dictionary<string, string[]> BiomeMonsters = new()
         {
-            ["pine"] = new[] { "deer", "wolf", "rat" },
-            ["birch"] = new[] { "deer", "slime", "rat" },
-            ["rock"] = new[] { "wolf", "bear" },
-            ["autumn"] = new[] { "deer", "boar", "wolf" },
-            ["swamp"] = new[] { "slime", "rat", "boar" },
-            ["dark"] = new[] { "wolf", "bear", "slime" },
-            ["meadow"] = new[] { "deer", "boar", "rat" },
-            ["dead"] = new[] { "wolf", "bear", "rat" },
-            // Пляж: водяные крысы, слизни, кабаны приходят из леса.
-            ["beach"] = new[] { "rat", "slime", "boar" },
+            ["pine"] = new[] { "deer", "wolf", "rat", "fox", "spider", "lynx", "hedgehog" },
+            ["birch"] = new[] { "deer", "slime", "rat", "fox", "hare", "badger", "hedgehog" },
+            ["rock"] = new[] { "wolf", "bear", "badger", "lynx", "spider" },
+            ["autumn"] = new[] { "deer", "boar", "wolf", "fox", "badger", "hare" },
+            ["swamp"] = new[] { "slime", "rat", "boar", "frog", "snake" },
+            ["dark"] = new[] { "wolf", "bear", "slime", "raven", "spider" },
+            ["meadow"] = new[] { "deer", "boar", "rat", "hare", "fox", "snake", "hedgehog" },
+            ["dead"] = new[] { "wolf", "bear", "rat", "raven", "zombie" },
+            // Пляж: водяная живность и болотные гости.
+            ["beach"] = new[] { "crab", "murloc", "turtle", "frog", "snake" },
         };
 
         // Спавн в Деревне гоблинов: все виды гоблинов, кабаны и волки

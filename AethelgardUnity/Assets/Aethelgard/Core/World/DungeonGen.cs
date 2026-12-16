@@ -494,39 +494,80 @@ namespace Aethelgard.World
 
         /// <summary>
         /// Roll loot drops when a monster is killed.
-        /// Таблица MONSTER_DROPS по глифу; у босса — BOSS_DROPS + boss_key.
+        /// Таблица MONSTER_DROPS по глифу; у босса — BOSS_DROPS + boss_key
+        /// + гарантированный предмет снаряжения. Обычные «разумные» виды
+        /// (Def.Gold) могут уронить снаряжение с шансом от глубины
+        /// (<see cref="MonsterData.GearDropChance"/>); элита/чемпион
+        /// повышают этот шанс. Хотя бы один материал падает всегда — сухой
+        /// ролл по таблице больше не оставляет игрока без добычи.
         /// </summary>
         public static List<string> RollDrops(string monsterKey, char monsterCh, int depth,
-            double dropBonus = 0)
+            double dropBonus = 0, bool elite = false, bool champion = false)
         {
             var drops = new List<string>();
             dropBonus = Math.Max(0, dropBonus);
+            int safeDepth = Math.Max(1, depth);
     
             var def = MonsterData.Get(monsterKey) ?? MonsterData.ByCh(monsterCh.ToString());
             if (def != null)
             {
                 if (def.Boss && MonsterData.BossDrops.TryGetValue(def.Ch, out var bossTable))
                 {
-                    // BOSS_DROPS — гарантированные списки с количеством
-                    foreach (var item in bossTable)
-                        drops.Add(item);
+                    // BOSS_DROPS — гарантированные списки с количеством.
+                    drops.AddRange(bossTable);
                     drops.Add("boss_key"); // ключ — 100% дроп с босса
+                    // Босс всегда оставляет предмет экипировки (качество +1):
+                    // до этого с боссов падали только материалы, и «награда
+                    // за этаж» уступала нескольким сундукам.
+                    if (MonsterData.RollGear(safeDepth, boss: true) is { } bossGear)
+                        drops.Add(bossGear);
                     return drops;
                 }
+
                 if (MonsterData.MonsterDrops.TryGetValue(def.Ch, out var table))
                 {
+                    // Глубже сюжетного подземелья материалы падают чуть чаще:
+                    // +0.5% за этаж (максимум +10%). До d20 поведение прежнее.
+                    double depthBonus = Math.Min(Config.MonsterDepthDropBonusCap,
+                        Math.Max(0, safeDepth - Config.MaxDepth)
+                        * Config.MonsterDepthDropBonusPerFloor);
+                    double chanceBonus = dropBonus + depthBonus;
+
                     foreach (var (item, chance) in table)
-                        if (DropRng.NextDouble() < chance + dropBonus)
+                        if (DropRng.NextDouble() < Math.Min(1.0, chance + chanceBonus))
+                            drops.Add(item);
+
+                    // Гарантированный материал: три строки с шансами 0.2–0.6
+                    // дают «пустое» убийство в ~15–25% случаев. Один самый
+                    // вероятный трофей убирает это раздражение, не раздувая
+                    // экономику (дешёвые hide/bone/venison).
+                    if (drops.Count == 0 && table.Length > 0)
+                        drops.Add(table.OrderByDescending(t => t.Chance).First().Item);
+                }
+                else if (ItemData.DropTable.TryGetValue(monsterKey, out var fallback))
+                {
+                    foreach (var (item, chance) in fallback)
+                        if (DropRng.NextDouble() < Math.Min(1.0, chance + dropBonus))
                             drops.Add(item);
                 }
+
+                // Снаряжение: только виды, которые «носят вещи» (Def.Gold).
+                // Звери, слизь и нежить без сокровищ остаются источником
+                // материалов; люди/гоблины/скелеты могут уронить экипировку.
+                if (def.Gold
+                    && DropRng.NextDouble() < MonsterData.GearDropChance(
+                        safeDepth, elite, champion, dropBonus)
+                    && MonsterData.RollGear(safeDepth, elite: elite) is { } gear)
+                    drops.Add(gear);
+
                 return drops;
             }
     
             // Fallback: старая таблица по ключу
-            if (ItemData.DropTable.TryGetValue(monsterKey, out var fallback))
+            if (ItemData.DropTable.TryGetValue(monsterKey, out var oldTable))
             {
-                foreach (var (item, chance) in fallback)
-                    if (DropRng.NextDouble() < chance + dropBonus)
+                foreach (var (item, chance) in oldTable)
+                    if (DropRng.NextDouble() < Math.Min(1.0, chance + dropBonus))
                         drops.Add(item);
             }
             return drops;

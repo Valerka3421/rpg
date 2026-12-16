@@ -70,10 +70,16 @@ namespace Aethelgard.Entities
     
         // Инвентарь: ключ предмета → количество
         public Dictionary<string, int> Inventory = new();
-    
+
         // Перк-флаги
         public bool DoubleStrike, Regen, Vampire, Thorns, Greedy;
         public bool GodModeStat;
+
+        // Сколько книг каждой характеристики уже прочитано («str»→2) —
+        // определяет убывающую пользу и эскалирующую цену следующей
+        // (анти-перекач, см. ItemData.BookStatGains). Ключ книги не по
+        // её «str»-полю не считается.
+        public Dictionary<string, int> BookStatsRead = new();
 
         // ── Трофеи, титулы и репутация ──
         // Trophies: за первого босса каждого вида +1, за рейд-босса гоблинов +3,
@@ -650,6 +656,12 @@ namespace Aethelgard.Entities
                 return true;
             }
 
+            // Книга атрибута, чья польза уже исчерпана (график +5,+5,+4,+3,+2,+1
+            // кончился), не читается: предмет не тратится — до RemoveItem ниже.
+            if (def.Kind == ItemData.ItemType.Book && !string.IsNullOrEmpty(def.Stat)
+                && ItemData.BookStatGain(BookStatsRead.GetValueOrDefault(def.Stat)) <= 0)
+                return false;
+
             if (!RemoveItem(fullKey, 1) && !RemoveItem(baseKey ?? fullKey, 1)) return false;
     
             switch (def.Kind)
@@ -672,9 +684,14 @@ namespace Aethelgard.Entities
                 }
     
                 case ItemData.ItemType.Book:
-                    // Книга повышает характеристику из def.Stat на def.Value
+                    // Книга повышает характеристику из def.Stat на убывающий
+                    // прирост графика (кап проверен до расхода предмета).
                     if (!string.IsNullOrEmpty(def.Stat))
-                        ApplyStat(def.Stat, Math.Max(1, def.IntValue));
+                    {
+                        int read = BookStatsRead.GetValueOrDefault(def.Stat);
+                        BookStatsRead[def.Stat] = read + 1;
+                        ApplyStat(def.Stat, ItemData.BookStatGain(read));
+                    }
                     // Книга перка включает флаг (book_double/regen/vampire/thorns/greedy)
                     else if (!string.IsNullOrEmpty(baseKey))
                     {

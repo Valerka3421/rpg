@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Aethelgard.Data;
 using Aethelgard.Entities;
+using Aethelgard.World;
 using Xunit;
 
 namespace Aethelgard.Tests;
@@ -283,6 +284,82 @@ public class DataIntegrityTests
                     $"сток глубины {depth}: ключ '{entry.Key}' не разбирается");
                 Assert.True(entry.Price > 0);
             }
+        }
+    }
+
+    // ── Пул монстров ──
+
+    [Fact]
+    public void MonsterGlyphs_AreUnique()
+    {
+        var duplicates = MonsterData.All.Values
+            .GroupBy(m => m.Ch)
+            .Where(g => g.Count() > 1)
+            .Select(g => $"'{g.Key}': {string.Join(", ", g.Select(m => m.Key))}")
+            .ToList();
+        Assert.True(duplicates.Count == 0,
+            "глифы монстров должны быть уникальны (по ним строятся дроп и kill-квесты): "
+            + string.Join("; ", duplicates));
+    }
+
+    [Fact]
+    public void EveryNormalMonster_HasDropTable()
+    {
+        foreach (var def in MonsterData.All.Values.Where(m => !m.Boss))
+            Assert.True(MonsterData.MonsterDrops.ContainsKey(def.Ch),
+                $"у монстра '{def.Key}' (глиф {def.Ch}) нет таблицы дропа");
+    }
+
+    [Fact]
+    public void EveryMonsterDrop_ReferencesExistingItem()
+    {
+        foreach (var (glyph, drops) in MonsterData.MonsterDrops)
+            foreach (var (item, chance) in drops)
+            {
+                Assert.True(Items.ContainsKey(item),
+                    $"дроп монстра-глифа '{glyph}' ссылается на несуществующий предмет '{item}'");
+                Assert.InRange(chance, 0.0, 1.0);
+            }
+
+        foreach (var (glyph, items) in MonsterData.BossDrops)
+            foreach (var item in items)
+                Assert.True(Items.ContainsKey(item),
+                    $"дроп босса-глифа '{glyph}' ссылается на несуществующий предмет '{item}'");
+    }
+
+    [Fact]
+    public void DungeonPool_GrowsWithDepthAndReachesNewSpecies()
+    {
+        // Глубокие этажи должны получать новые виды, а не только старый
+        // пул 1..14: иначе «Глубины» — это те же семь мобов с другими HP.
+        Assert.Contains("giant_spider", MonsterData.PoolForDepth(15));
+        Assert.Contains("ogre", MonsterData.PoolForDepth(16));
+        Assert.Contains("dark_knight", MonsterData.PoolForDepth(17));
+        Assert.Contains("necromancer", MonsterData.PoolForDepth(18));
+        Assert.Contains("wyvern", MonsterData.PoolForDepth(19));
+        Assert.Contains("abomination", MonsterData.PoolForDepth(21));
+        Assert.Contains("frost_giant", MonsterData.PoolForDepth(24));
+        Assert.Contains("hellhound", MonsterData.PoolForDepth(27));
+        Assert.Contains("void_wraith", MonsterData.PoolForDepth(30));
+
+        Assert.True(MonsterData.PoolForDepth(20).Length
+                    > MonsterData.PoolForDepth(14).Length);
+        Assert.True(MonsterData.PoolForDepth(30).Length
+                    >= MonsterData.PoolForDepth(20).Length + 4);
+    }
+
+    [Fact]
+    public void SurfaceBiomes_HaveVariedAndValidPools()
+    {
+        Assert.NotEmpty(Locations.BiomePools);
+        foreach (var (biome, pool) in Locations.BiomePools)
+        {
+            Assert.True(pool.Length >= 4,
+                $"биом '{biome}': слишком однообразный пул ({pool.Length} видов)");
+            Assert.Equal(pool.Length, pool.Distinct().Count());
+            foreach (var key in pool)
+                Assert.True(MonsterData.Get(key) != null,
+                    $"биом '{biome}' ссылается на несуществующего монстра '{key}'");
         }
     }
 }

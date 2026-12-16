@@ -127,6 +127,8 @@ namespace Aethelgard.Systems
             public List<string> BossTrophies { get; set; } = new();
             public string Title { get; set; } = "";
             public int GoblinRep { get; set; }
+            // Прочитанные книги атрибутов («str»→N): эскалация цены и убывающая польза; дефолт пусто — старые сейвы читаются.
+            public Dictionary<string, int>? BookStatsRead { get; set; } = new();
             // Шрамы (смерть с последствиями): дефолт 0 — старые сейвы
             // без этого поля читаются как раньше.
             public int Scar { get; set; }
@@ -616,6 +618,7 @@ namespace Aethelgard.Systems
                 p.BossTrophies = new HashSet<string>(pd.BossTrophies);
                 p.Title = pd.Title ?? "";
                 p.GoblinRep = pd.GoblinRep;
+                p.BookStatsRead = pd.BookStatsRead ?? new Dictionary<string, int>();
                 p.Scar = pd.Scar;
                 p.LastDeathUtcTicks = pd.LastDeathUtcTicks;
                 p.GoldGlyph = pd.GoldGlyph;
@@ -941,6 +944,7 @@ namespace Aethelgard.Systems
                 BossTrophies = p.BossTrophies.ToList(),
                 Title = p.Title,
                 GoblinRep = p.GoblinRep,
+                BookStatsRead = new Dictionary<string, int>(p.BookStatsRead),
                 Scar = p.Scar,
                 LastDeathUtcTicks = p.LastDeathUtcTicks,
                 GoldGlyph = p.GoldGlyph,

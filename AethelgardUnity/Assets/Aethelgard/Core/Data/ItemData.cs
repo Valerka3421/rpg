@@ -291,10 +291,53 @@ namespace Aethelgard.Data
         /// <summary>Книги постоянных характеристик — одинаковые, их можно
         /// хранить пачкой. Особые книги перков (двойной удар, регенерация,
         /// вампиризм…) не стакаются: вторая такая же бесполезна.</summary>
+        private static readonly string[] StatBookKeysArr =
+            { "book_str", "book_agi", "book_vit", "book_luk", "book_def", "book_int" };
+        /// <summary>Ключи всех книг атрибутов (для подсчёта запаса в инвентаре).</summary>
+        public static IReadOnlyList<string> StatBookKeys => StatBookKeysArr;
+
         private static readonly HashSet<string> StatBooks = new()
         {
             "book_str", "book_agi", "book_vit", "book_luk", "book_def", "book_int",
         };
+
+        // ── Баланс книг атрибутов (анти-перекач) ──
+        // Книга за 80 золота давала +5 характеристики без ограничений:
+        // фарм золота на глубоких этажах превращался в покупку характеристик.
+        // Теперь польза убывает (5,5,4,3,2,1 — суммарно +20, сопоставимо с
+        // свободными очками уровней 1..20), а цена удваивается за каждую
+        // ПРОЧИТАННУЮ книгу этой характеристики (80→160→…→2560).
+
+        /// <summary>Сколько книг одной характеристики дают эффект.</summary>
+        public const int BookMaxPerStat = 6;
+
+        /// <summary>
+        /// Прирост характеристики от N-й прочитанной книги (N с нуля).
+        /// Сумма графика = +20 — ровно столько же даёт примерно 4 уровня
+        /// свободных очков, т.е. книги ускоряют развитие, но не заменяют
+        /// уровни. После исчерпания графика книга бесполезна.
+        /// </summary>
+        private static readonly int[] BookStatGains = { 5, 5, 4, 3, 2, 1 };
+
+        public static int BookStatGain(int alreadyRead) =>
+            alreadyRead >= 0 && alreadyRead < BookStatGains.Length
+                ? BookStatGains[alreadyRead] : 0;
+
+        /// <summary>
+        /// Цена книги атрибута после alreadyRead прочитанных: удвоение за
+        /// каждую. Сделка «купил 6 книг за 5040» против +20 характеристики
+        /// заведомо хуже, чем те же деньги в снаряжении высокого тира.
+        /// </summary>
+        public static int BookPriceFor(int basePrice, int alreadyRead)
+        {
+            long price = basePrice;
+            for (int i = 0; i < Math.Min(Math.Max(0, alreadyRead), 8); i++)
+                price *= 2;
+            return (int)Math.Min(price, int.MaxValue);
+        }
+
+        public static bool IsStatBook(string? key) =>
+            key != null && StatBooks.Contains(key);
 
         public static bool IsStackable(Def def) =>
             !IsEquipment(def) && !(def.Kind == ItemType.Book && !StatBooks.Contains(def.Key));

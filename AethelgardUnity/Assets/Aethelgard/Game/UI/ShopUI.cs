@@ -217,7 +217,7 @@ using Aethelgard.Render;
                     TextAnchor.UpperLeft, "Affix");
                 tl.raycastTarget = false;
                 UiKit.Label(slot.transform, 92, cellH - 28, 200, 22,
-                    buy ? $"{entry.Price} з." : $"{ItemData.SellPrice(entry.Key)} з.",
+                    buy ? $"{ShopSystem.BuyPrice(_game.Player!, entry)} з." : $"{ItemData.SellPrice(entry.Key)} з.",
                     _t.TinySize + 1, _t.Gold, _t, TextAnchor.UpperLeft, "Price").raycastTarget = false;
                 var act = UiKit.WidgetButton(slot.transform, cellW - 128, cellH / 2 - 18, 112, 36,
                     buy ? "Купить" : "Продать", _t.TinySize + 1, _t);

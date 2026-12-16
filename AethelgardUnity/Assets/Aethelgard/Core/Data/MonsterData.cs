@@ -67,6 +67,25 @@ namespace Aethelgard.Data
             ["c"] = new[] { ("venison", 0.45), ("hide", 0.3), ("bone", 0.15) },
             ["m"] = new[] { ("slime_gel", 0.5), ("hide", 0.3), ("mushroom", 0.1) },
             ["u"] = new[] { ("bone", 0.55), ("hide", 0.4), ("stone", 0.1) },
+            ["f"] = new[] { ("hide", 0.35), ("venison", 0.35), ("bone", 0.1) },
+            ["h"] = new[] { ("venison", 0.6), ("hide", 0.25), ("bone", 0.05) },
+            ["k"] = new[] { ("hide", 0.55), ("venison", 0.25), ("bone", 0.15) },
+            ["q"] = new[] { ("slime_gel", 0.55), ("mushroom", 0.1) },
+            ["n"] = new[] { ("hide", 0.35), ("slime_gel", 0.2), ("bone", 0.15) },
+            ["x"] = new[] { ("slime_gel", 0.5), ("hide", 0.2) },
+            ["t"] = new[] { ("bone", 0.35), ("hide", 0.2), ("mushroom", 0.05) },
+            ["i"] = new[] { ("hide", 0.45), ("venison", 0.2), ("bone", 0.1) },
+            ["y"] = new[] { ("hide", 0.55), ("venison", 0.35), ("bone", 0.1) },
+            ["z"] = new[] { ("bone", 0.5), ("hide", 0.2), ("stone", 0.05) },
+            ["X"] = new[] { ("spider_chitin", 0.35), ("slime_gel", 0.45), ("hide", 0.2) },
+            ["J"] = new[] { ("ogre_leather", 0.5), ("ogre_tooth", 0.35), ("bone", 0.2), ("stone", 0.15) },
+            ["N"] = new[] { ("dark_steel", 0.35), ("bone", 0.35), ("ore", 0.25) },
+            ["C"] = new[] { ("necrotic_bone", 0.4), ("bone", 0.4), ("wraith_essence", 0.3) },
+            ["I"] = new[] { ("wyvern_wing", 0.3), ("dragon_scale", 0.3), ("demon_scale", 0.2), ("hide", 0.3) },
+            ["Z"] = new[] { ("abomination_ichor", 0.35), ("hide", 0.3), ("bone", 0.35) },
+            ["F"] = new[] { ("frost_core", 0.3), ("ore", 0.35), ("stone", 0.5), ("golem_core", 0.2) },
+            ["Q"] = new[] { ("hellfire_ember", 0.35), ("demon_scale", 0.35), ("hide", 0.3) },
+            ["R"] = new[] { ("void_shard", 0.3), ("wraith_essence", 0.5), ("bone", 0.2) },
         };
     
         // ── Кристаллы маны ──
@@ -103,6 +122,22 @@ namespace Aethelgard.Data
             ["boss_l_10"] = Element.Shadow,
             ["boss_v_15"] = Element.Shadow,
             ["boss_a_20"] = Element.Fire,
+            ["zombie"] = Element.Shadow,
+            ["giant_spider"] = Element.Earth,
+            ["ogre"] = Element.Earth,
+            ["dark_knight"] = Element.Shadow,
+            ["necromancer"] = Element.Shadow,
+            ["wyvern"] = Element.Fire,
+            ["abomination"] = Element.Shadow,
+            ["frost_giant"] = Element.Ice,
+            ["hellhound"] = Element.Fire,
+            ["void_wraith"] = Element.Shadow,
+            ["badger"] = Element.Earth,
+            ["frog"] = Element.Water,
+            ["snake"] = Element.Earth,
+            ["spider"] = Element.Earth,
+            ["raven"] = Element.Shadow,
+            ["hedgehog"] = Element.Earth,
         };
 
         static MonsterData()
@@ -155,6 +190,12 @@ namespace Aethelgard.Data
         private static readonly SafeRandom Rng = new();
     
         public const double ManaCrystalChance = 0.08;
+        /// <summary>Элитка — заметно более щедрый источник кристаллов (25%).</summary>
+        public const double ManaCrystalEliteChance = 0.25;
+        /// <summary>Чемпион делит участь элитки частично (20%).</summary>
+        public const double ManaCrystalChampionChance = 0.20;
+        /// <summary>Босс всегда оставляет большой кристалл: убийство босса — событие.</summary>
+        public const double ManaCrystalBossChance = 1.0;
     
         public static Def? Get(string? key) =>
             string.IsNullOrEmpty(key) ? null : All.GetValueOrDefault(key);
@@ -193,6 +234,12 @@ namespace Aethelgard.Data
         /// к ГЛУБИНЕ, а не к EffectiveLevel (среднему уровню группы) —
         /// иначе перекачанная группа фармила бы мелкие этажи с той же
         /// наградой, что и глубокие.
+        ///
+        /// Базовый XP новых глубоких видов (giant_spider…void_wraith)
+        /// намеренно держится в коридоре 60–100, а не растёт вместе с HP:
+        /// пул этажа выбирается равномерно, и награды в 300–500 XP раздували
+        /// средний XP этажа, из-за чего уровень обгонял глубину на 6+ (ломая
+        /// «d30→L30»). Ценность таких видов — HP, защита и редкий дроп.
         /// </summary>
         public static int ScaleXp(int baseXp, int depth)
         {
@@ -209,7 +256,85 @@ namespace Aethelgard.Data
                     if (Rng.NextDouble() < chance) result.Add(item);
             return result.ToArray();
         }
-    
+
+        // ── Снаряжение с монстров ──
+        // Раньше снаряжение можно было получить только из сундуков/лавки,
+        // поэтому глубже 10-го этажа мобы давали лишь дешёвые материалы.
+        // Теперь каждый «разумный» вид (Def.Gold) может уронить предмет
+        // экипировки; шанс и качество растут с глубиной.
+
+        /// <summary>
+        /// Пул снаряжения для дропа на глубине depth. Ограничения те же,
+        /// что у сундуков: тир ≤ 1 + depth/5 и LevelReq ≤ depth + 3.
+        /// Уникальные/чертёжные предметы (Special, BlueprintRequired) из
+        /// случайного дропа исключены — их надо добывать сюжетно/крафтом.
+        /// </summary>
+        public static List<ItemData.Def> GearPoolForDepth(int depth)
+        {
+            int maxTier = 1 + Math.Max(0, depth) / 5;
+            int maxLevel = Math.Max(1, depth) + 3;
+            return ItemData.All.Values
+                .Where(d => ItemData.IsEquipment(d)
+                            && !d.Special
+                            && string.IsNullOrEmpty(d.BlueprintRequired)
+                            && d.Tier <= maxTier
+                            && d.LevelReq <= maxLevel)
+                .ToList();
+        }
+
+        /// <summary>
+        /// Шанс, что обычный моб уронит снаряжение. Растёт с глубиной до
+        /// Config.MonsterGearChanceCap; элита/чемпион — множители, а
+        /// drop_pct (класс «Вор») добавляется сверху. Босс сюда не входит —
+        /// у него гарантированный предмет.
+        /// </summary>
+        public static double GearDropChance(int depth, bool elite = false,
+            bool champion = false, double dropBonus = 0)
+        {
+            double chance = Config.MonsterGearBaseChance
+                + Math.Min(Config.MonsterGearChanceCap,
+                    Math.Max(0, depth - 1) * Config.MonsterGearChancePerFloor);
+            if (elite) chance *= Config.MonsterGearEliteMultiplier;
+            else if (champion) chance *= Config.MonsterGearChampionMultiplier;
+            chance += Math.Max(0, dropBonus);
+            return Math.Clamp(chance, 0, Config.MonsterGearChanceMax);
+        }
+
+        /// <summary>
+        /// Бросок качества (+0..+3) для дропнутого снаряжения. На d1 почти
+        /// всё обычное, к d20 около 12% предметов с +1, к d40 — до 20%/+1,
+        /// 6%/+2 и 1%/+3. Боссы и элитки получают +1 к качеству (см. RollGear).
+        /// </summary>
+        public static int RollGearQuality(int depth)
+        {
+            double r = Rng.NextDouble();
+            double plus1 = Math.Min(0.20, 0.02 + Math.Max(0, depth) * 0.005);
+            double plus2 = depth >= 10
+                ? Math.Min(0.06, (depth - 9) * 0.003) : 0;
+            double plus3 = depth >= 30 ? 0.01 : 0;
+            if (r < plus3) return 3;
+            if (r < plus3 + plus2) return 2;
+            if (r < plus3 + plus2 + plus1) return 1;
+            return 0;
+        }
+
+        /// <summary>
+        /// Случайный предмет снаряжения с глубины depth (ключ вида «sword+1»).
+        /// Аффиксную редкость докручивает Player.AddLootItem при подборе,
+        /// чтобы редкий/мастерский лут считался в одном месте. boss/elite
+        /// повышают качество на +1; null — пул пуст (бывает только при
+        /// некорректной глубине).
+        /// </summary>
+        public static string? RollGear(int depth, bool boss = false, bool elite = false)
+        {
+            var pool = GearPoolForDepth(depth);
+            if (pool.Count == 0) return null;
+            var def = pool[Rng.Next(pool.Count)];
+            int quality = RollGearQuality(depth);
+            if (boss || elite) quality = Math.Min(3, quality + 1);
+            return ItemData.MakeLootKey(def.Key, quality);
+        }
+
         public static string ManaCrystalFor(Entity monster)
         {
             int hp = Math.Max(1, monster.MaxHp);
@@ -217,10 +342,22 @@ namespace Aethelgard.Data
             if (hp >= 18) return ManaCrystalBySize["normal"];
             return ManaCrystalBySize["small"];
         }
-    
-        public static string? RollManaCrystal(Entity monster, double chance = ManaCrystalChance)
+
+        /// <summary>
+        /// Шанс кристалла маны по рангу особи: обычный 8%, чемпион 20%,
+        /// элита 25%, босс 100%. Раньше босс с 8% кристаллом выглядел
+        /// беднее элитки; теперь убийство босса всегда оставляет кристалл.
+        /// </summary>
+        public static double ManaCrystalChanceFor(Entity monster) =>
+            monster.Boss ? ManaCrystalBossChance
+            : monster.Elite ? ManaCrystalEliteChance
+            : monster.Champion != 0 ? ManaCrystalChampionChance
+            : ManaCrystalChance;
+
+        public static string? RollManaCrystal(Entity monster, double? chance = null)
         {
-            if (Rng.NextDouble() >= chance) return null;
+            double c = chance ?? ManaCrystalChanceFor(monster);
+            if (Rng.NextDouble() >= c) return null;
             return ManaCrystalFor(monster);
         }
     

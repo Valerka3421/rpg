@@ -170,16 +170,16 @@ namespace Aethelgard.World
 
         public static readonly Dictionary<string, string[]> BiomePools = new()
         {
-            ["pine"] = new[] { "deer", "wolf", "rat" },
-            ["birch"] = new[] { "deer", "slime", "rat" },
-            ["rock"] = new[] { "wolf", "bear" },
-            ["autumn"] = new[] { "deer", "boar", "wolf" },
-            ["swamp"] = new[] { "slime", "rat", "boar" },
-            ["beach"] = new[] { "crab", "murloc", "turtle" },
-            ["meadow"] = new[] { "deer", "boar", "rat" },
-            ["dead"] = new[] { "wolf", "bear", "rat" },
-            ["graveyard"] = new[] { "skeleton", "wolf", "rat" },
-            ["ruins"] = new[] { "skeleton", "rat", "slime" },
+            ["pine"] = new[] { "deer", "wolf", "rat", "fox", "spider", "lynx", "hedgehog" },
+            ["birch"] = new[] { "deer", "slime", "rat", "fox", "hare", "badger", "hedgehog" },
+            ["rock"] = new[] { "wolf", "bear", "badger", "lynx", "spider" },
+            ["autumn"] = new[] { "deer", "boar", "wolf", "fox", "badger", "hare" },
+            ["swamp"] = new[] { "slime", "rat", "boar", "frog", "snake" },
+            ["beach"] = new[] { "crab", "murloc", "turtle", "frog", "snake" },
+            ["meadow"] = new[] { "deer", "boar", "rat", "hare", "fox", "snake", "hedgehog" },
+            ["dead"] = new[] { "wolf", "bear", "rat", "raven", "zombie" },
+            ["graveyard"] = new[] { "skeleton", "wolf", "rat", "raven", "zombie" },
+            ["ruins"] = new[] { "skeleton", "rat", "slime", "spider", "zombie" },
         };
 
         public static readonly Dictionary<string, float> BiomeDensity = new()
@@ -550,7 +550,7 @@ namespace Aethelgard.World
                 d.Harvestables[(x, y)] = HarvestSystem.MakeHarvestable("tree");
                 trees++;
             }
-            SpawnMonsters(d, rng, new[] { "deer", "wolf", "boar", "rat", "slime" }, 16,
+            SpawnMonsters(d, rng, new[] { "deer", "wolf", "boar", "rat", "slime", "fox", "hare", "hedgehog" }, 16,
                 avoid, center,
                 (x, y) => Overworld.InCitySafe(x, y, 6));
             d.Rooms = new List<Room> { new(center.Item1 - 1, center.Item2 - 1, 3, 3) };
@@ -748,6 +748,8 @@ namespace Aethelgard.World
                 ["dead"] = ("skeleton", "Костяной Жнец", "reaper_bone"),
                 ["rock"] = ("bear", "Сторож Шахты", "mine_guard_pelt"),
                 ["beach"] = ("crab", "Песчаный Краб", "sand_shell"),
+                ["graveyard"] = ("zombie", "Могильный Страж", "grave_shroud"),
+                ["ruins"] = ("spider", "Прядильщик Рун", "runic_silk"),
             };
 
         /// <summary>
@@ -1061,7 +1063,7 @@ namespace Aethelgard.World
             avoid.UnionWith(roads);
             ScatterItems(d, rng, 14, (90, 90), avoid,
                 new[] { "stone", "ore", "mushroom" });
-            SpawnMonsters(d, rng, new[] { "rat", "goblin" }, 12, avoid);
+            SpawnMonsters(d, rng, new[] { "rat", "goblin", "spider" }, 12, avoid);
             Rules.InitActionTimers(d.Monsters);
             d.Rooms = rooms;
             return d;

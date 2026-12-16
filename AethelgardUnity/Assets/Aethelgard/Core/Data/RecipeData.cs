@@ -102,9 +102,16 @@ namespace Aethelgard.Data
                     ? ItemData.MakeAffixKey(baseKey, quality, affix)
                     : ItemData.MakeLootKey(baseKey, quality);
             }
-            int GearPrice(string key, int basePrice) =>
-                basePrice + ItemData.ParseItemKey(key).Rarity * 10
-                         + ItemData.AffixRarityOf(key) * 20;
+            // Пол цены лавки: цена покупки всегда минимум вдвое выше цены
+            // продажи — иначе «купил и сразу продал» чеканит золото
+            // (silk_shoes 6→8, dragon_greaves 24→36).
+            int GearPrice(string key, int basePrice)
+            {
+                int price = basePrice + ItemData.ParseItemKey(key).Rarity * 10
+                            + ItemData.AffixRarityOf(key) * 20;
+                int sell = ItemData.SellPrice(key);
+                return sell > 0 ? Math.Max(price, sell * 2 + 1) : price;
+            }
     
             var perks = new (string Key, double Chance, int Price)[]
             {

@@ -202,6 +202,25 @@ namespace Aethelgard.Systems
         // давала лишь несколько процентов уровня. +60 XP за этаж глубже
         // MaxDepth держит контракты осмысленными, не меняя квесты 1..20.
         public const int DeepQuestXpPerFloor = 60;
+
+        // ── Дроп с монстров ──
+        // Материалы падают по таблице вида, снаряжение — отдельным роллом.
+        // Шанс снаряжения растёт с глубиной (до 7.5% на обычного моба):
+        // 1.5% на d1, 4.2% на d10, 7.2% на d20 и 7.5% на d30+. Элита ×3,
+        // чемпион ×2, босс гарантированно получает 1 предмет. Так на этаж
+        // выпадает 0–2 предмета, а не «только из сундука», при этом ранние
+        // этажи не заваливают игрока снаряжением.
+        public const double MonsterGearBaseChance = 0.015;
+        public const double MonsterGearChancePerFloor = 0.003;
+        /// <summary>Прирост шанса за глубину (сверх базовых 1.5%).</summary>
+        public const double MonsterGearChanceCap = 0.06;
+        public const double MonsterGearEliteMultiplier = 3.0;
+        public const double MonsterGearChampionMultiplier = 2.0;
+        /// <summary>Максимальный суммарный шанс дропа снаряжения (страховка от drop_pct).</summary>
+        public const double MonsterGearChanceMax = 0.50;
+        /// <summary>В «Глубинах» материалы падают чуть чаще: +0.5% за этаж, максимум +10%.</summary>
+        public const double MonsterDepthDropBonusPerFloor = 0.005;
+        public const double MonsterDepthDropBonusCap = 0.10;
     
         // ── MP scaling: +20% HP / +10% ATK за каждого игрока сверх первого ──
         public const float MpHpScalePerPlayer = 0.20f;

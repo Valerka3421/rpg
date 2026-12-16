@@ -95,6 +95,16 @@ public class BalanceTests
             $"к 30-му этажу «Глубин» ожидается минимум L30 (сейчас L{LevelFor(xp)})");
     }
 
+    [Fact]
+    public void Depths_LevelTracksDepth()
+    {
+        // Золотое правило песочницы: уровень не должен обгонять глубину
+        // больше чем на пару уровней, иначе новая добыча «Глубин» устаревает
+        // ещё до того, как игрок её увидит. Проверяем ключевые вехи.
+        Assert.InRange(LevelFor(CumulativeXp(25)), 24, 26);
+        Assert.InRange(LevelFor(CumulativeXp(30)), 29, 31);
+    }
+
     // ── Вехи классов ──
 
     [Fact]
