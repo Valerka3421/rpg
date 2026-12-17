@@ -108,7 +108,7 @@ namespace Aethelgard.UI
             UiKit.PanelHeader(parent, 0, 0, pw, "БЕСТИАРИЙ", _t);
             UiKit.CloseButton(parent, pw - 6, 3, () => _close = true, _t);
 
-            int opened = list.Count(Discovered);
+            int opened = list.Count(d => Discovered(d.Key));
 
             // ── Левая колонка: фильтры и список видов ──
             const int lw = 640;

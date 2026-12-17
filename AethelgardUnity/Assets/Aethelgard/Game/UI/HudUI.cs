@@ -51,7 +51,7 @@ using Aethelgard.Runtime;
         private readonly Image[] _skillFrame = new Image[MaxSkills];
         private readonly Image[] _tabFill = new Image[5];
         private readonly Text[] _tabText = new Text[5];
-        private readonly Button[] _toolbar = new Button[6];
+        private readonly Button[] _toolbar = new Button[7];
         private Text _log = null!;
         private GameObject _inputRow = null!;
         private Text _input = null!;
@@ -170,13 +170,13 @@ using Aethelgard.Runtime;
             for (int i = 0; i < items.Length; i++)
             {
                 int idx = i;
-                int x = 1640 + (i % 2) * 138, y = HudTop + 10 + (i / 2) * 52;
-                var btn = UiKit.WidgetButton(Root, x, y, 134, 46, items[i].Name,
-                    _t.TinySize + 2, _t);
+                int x = 1640 + (i % 2) * 138, y = HudTop + 10 + (i / 2) * 38;
+                var btn = UiKit.WidgetButton(Root, x, y, 134, 36, items[i].Name,
+                    _t.TinySize + 1, _t);
                 var k = items[i].K;
                 btn.onClick.AddListener(() =>
                     _game.HandleInput(Pressed(k), InputState.PrevKeys, Time.deltaTime));
-                var cap = UiKit.Keycap(btn.transform, 100, 12, 32, 22, items[i].Key,
+                var cap = UiKit.Keycap(btn.transform, 100, 7, 32, 22, items[i].Key,
                     _t.TinySize + 1, _t);
                 cap.GetComponent<Image>().raycastTarget = false;
                 var lbl = btn.GetComponentInChildren<Text>();

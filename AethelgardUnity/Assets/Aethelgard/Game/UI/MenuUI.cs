@@ -221,6 +221,7 @@ using Aethelgard.Runtime;
             ["QuickPotion"] = "Быстрое зелье лечения",
             ["Inventory"] = "Инвентарь", ["Stats"] = "Характеристики",
             ["Craft"] = "Крафт", ["Skills"] = "Древо навыков", ["Quests"] = "Квесты",
+            ["Bestiary"] = "Бестиарий",
             ["Bigmap"] = "Большая карта мира", ["Pause"] = "Меню / закрыть окно",
         };
         private static string ActionName(string action) =>
@@ -670,6 +671,7 @@ using Aethelgard.Runtime;
             {
                 ("Inventory", "", "Инвентарь (1–9 — использовать)"),
                 ("Stats", "", "Характеристики (1–6 — вложить очко)"),
+                ("Bestiary", "", "Бестиарий (страницы ‹ ›)"),
                 ("Craft", "", "Крафт ([ / ] — размер партии)"),
                 ("Skills", "", "Древо навыков"),
                 ("Quests", "", "Квесты (Enter — взять/сдать)"),

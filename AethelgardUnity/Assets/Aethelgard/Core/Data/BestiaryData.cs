@@ -167,18 +167,25 @@ namespace Aethelgard.Data
             return result;
         }
 
+        /// <summary>Все стихии (Enum.GetValues&lt;T&gt;() отсутствует в
+        /// профиле .NET Standard 2.1, доступном Unity).</summary>
+        private static readonly Element[] AllElements =
+            { Element.Neutral, Element.Fire, Element.Water, Element.Earth,
+              Element.Wind, Element.Ice, Element.Lightning, Element.Holy,
+              Element.Shadow };
+
         /// <summary>
         /// Стихии, которым вид уязвим: атакующая стихия бьёт по защитной
         /// стихии вида с множителем &gt; 1 (матрица <see cref="Elements"/>).
         /// </summary>
         public static List<Element> Weaknesses(Element defense) =>
-            Enum.GetValues<Element>()
+            AllElements
                 .Where(a => a != Element.Neutral && Elements.Multiplier(a, defense) > 1.0)
                 .ToList();
 
         /// <summary>Стихии, против которых вид сопротивляется (множитель &lt; 1).</summary>
         public static List<Element> Resistances(Element defense) =>
-            Enum.GetValues<Element>()
+            AllElements
                 .Where(a => Elements.Multiplier(a, defense) < 1.0)
                 .ToList();
 
