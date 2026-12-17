@@ -455,6 +455,13 @@ namespace Aethelgard.Entities
         {
             var (baseKey, quality) = ItemData.ParseItemKey(key);
             var def = ItemData.Get(baseKey);
+            // Монетные предметы (gold_small/medium/large) — сразу в кошелёк,
+            // а не мёртвым грузом в инвентарь.
+            if (def != null && def.Kind == ItemData.ItemType.Gold)
+            {
+                Gold += Math.Max(1, def.IntValue) * Math.Max(0, count);
+                return key;
+            }
             // Уже аффиксный предмет (например, заранее свёрстанный лут
             // сундука/магазина) не переролливаем — иначе редкость пропадёт.
             if (def != null && ItemData.IsEquipment(def) && count == 1 &&

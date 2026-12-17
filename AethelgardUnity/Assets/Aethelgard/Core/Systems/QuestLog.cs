@@ -108,7 +108,7 @@ namespace Aethelgard.Systems
                 Item = item,
                 Count = count,
                 Gold = 30 + count * 10 + depth * 4,
-                Xp = 25 + count * 6 + depth * 2,
+                Xp = 25 + count * 6 + depth * 2 + QuestData.DepthXpBonus(depth),
                 Seq = _contractSeq++,
             };
         }
@@ -349,7 +349,16 @@ namespace Aethelgard.Systems
             int gold = (int)Math.Round(q.RewardGold *
                 (bonus ? 1.0 + player.QuestGoldPct : 1.0));
             player.Gold += gold;
-            foreach (var (item, cnt) in q.RewardItems) player.AddItem(item, cnt);
+            foreach (var (item, cnt) in q.RewardItems)
+            {
+                var rdef = ItemData.Get(item);
+                // Чертёж, который уже изучен или лежит в инвентаре, не дублируем.
+                if (rdef?.Kind == ItemData.ItemType.Blueprint
+                    && (player.Blueprints.Contains(GameController.BlueprintTeaches(rdef))
+                        || player.ItemCount(item) > 0))
+                    continue;
+                player.AddItem(item, cnt);
+            }
             int before = player.Level;
             player.GainXp((int)Math.Round(q.RewardXp *
                 (bonus ? 1.0 + player.QuestXpPct : 1.0)));

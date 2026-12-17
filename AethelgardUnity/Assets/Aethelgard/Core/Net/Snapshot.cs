@@ -175,6 +175,8 @@ namespace Aethelgard.Net
         {
             public string Key { get; set; } = "";
             public int Price { get; set; }
+            public bool Sold { get; set; }
+            public bool Infinite { get; set; }
         }
     
         public List<ShopEntry> MerchantStock { get; set; } = new();

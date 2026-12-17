@@ -242,7 +242,7 @@ namespace Aethelgard.Net
                         else AddEvent("Старейшина — в деревне.");
                         break;
                     case "merchant":
-                        AddEvent("Торговец путешествует по этажам 3, 6, 9, 12, 15, 18.");
+                        AddEvent("Торговец встречается на каждом 3-м этаже подземелья, включая Глубины.");
                         break;
                     case "fence":
                         // Скупщик Клык (Деревня гоблинов, NpcType "fence"):
@@ -328,20 +328,23 @@ namespace Aethelgard.Net
             if (msg.SellIdx.HasValue) MpSell(player, msg.SellIdx.Value);
             if (msg.Reroll == true)
             {
-                var stock = CurrentMap.MerchantStock;
-                if (stock != null && _worldMode == "dungeon")
+                // Реролл возможен только рядом с торговцем (как в SP: R у торговца)
+                if (_worldMode != "dungeon")
+                    AddEvent("Реролл доступен только у торговца подземелья.");
+                else if (!NearMerchant(player))
+                    AddEvent("Торговец не рядом.");
+                else
                 {
-                    // Реролл возможен только рядом с торговцем (как в SP: R у торговца)
-                    if (!NearMerchant(player))
-                        AddEvent("Торговец не рядом.");
+                    int depth = Math.Max(1, Depth);
+                    CurrentMap.EnsureMerchantStock(depth);
+                    int price = Config.RerollPrice(depth);
+                    if (player.Gold < price)
+                        AddEvent($"Недостаточно золота для обновления ассортимента ({price}).");
                     else
                     {
-                        int price = Config.RerollPrice(Math.Max(1, Depth));
-                        if (player.Gold >= price)
-                        {
-                            player.Gold -= price;
-                            CurrentMap.MerchantStock = RecipeData.MakeShopStock(Math.Max(1, Depth));
-                        }
+                        player.Gold -= price;
+                        CurrentMap.RerollMerchantStock(depth);
+                        AddEvent($"Ассортимент обновлён (-{price} золота).");
                     }
                 }
             }
@@ -535,37 +538,32 @@ namespace Aethelgard.Net
         {
             int target = msg.TradeTarget ?? -1;
             if (target < 0 || target == pid) return; // обмен с самим собой запрещён
-    
-            // accept — подтверждение заявки вторым игроком (Y в net/view)
-            if (msg.TradeAction == "accept")
-            {
-                if (_trades.TryGetValue(pid, out var acc)
-                    && (acc.PidA == pid || acc.PidB == pid))
-                {
-                    if (acc.PidA == pid) acc.AcceptedA = true;
-                    if (acc.PidB == pid) acc.AcceptedB = true;
-                    AddEvent("Обмен принят — выкладывайте предметы (R — подтвердить).");
-                }
-                return;
-            }
-    
-            if (Players.TryGetValue(target, out var partner))
-            {
-                int dist = Math.Max(Math.Abs(partner.X - player.X), Math.Abs(partner.Y - player.Y));
-                if (dist > 1)
-                {
-                    AddEvent("Слишком далеко для обмена — подойдите ближе.");
-                    return;
-                }
-            }
-            else
+
+            if (!Players.TryGetValue(target, out var partner))
             {
                 AddEvent("Такого игрока нет.");
                 return;
             }
-    
+            int dist = Math.Max(Math.Abs(partner.X - player.X), Math.Abs(partner.Y - player.Y));
+            if (dist > 1)
+            {
+                AddEvent("Слишком далеко для обмена — подойдите ближе.");
+                return;
+            }
+
             switch (msg.TradeAction)
             {
+                case "accept":
+                    // accept — подтверждение заявки вторым игроком (Y в net/view).
+                    if (_trades.TryGetValue(pid, out var acc)
+                        && ((acc.PidA == pid && acc.PidB == target)
+                            || (acc.PidB == pid && acc.PidA == target)))
+                    {
+                        if (acc.PidA == pid) acc.AcceptedA = true;
+                        else acc.AcceptedB = true;
+                        AddEvent("Обмен принят — выкладывайте предметы (R — подтвердить).");
+                    }
+                    break;
                 case "request":
                     if (_trades.ContainsKey(pid) || _trades.ContainsKey(target)) return;
                     var s = new TradeSession { PidA = pid, PidB = target, AcceptedA = true };
@@ -577,27 +575,39 @@ namespace Aethelgard.Net
                     break;
                 case "ready":
                     // Подтверждение только своей стороны (net/core.py:trade_ready).
-                    if (_trades.TryGetValue(pid, out var st2))
+                    if (_trades.TryGetValue(pid, out var st2)
+                        && (st2.PidA == pid || st2.PidB == pid))
                     {
+                        if (!BothAccepted(st2))
+                        {
+                            AddEvent("Сначала примите обмен.");
+                            break;
+                        }
                         if (st2.PidA == pid) st2.ReadyA = true;
-                        if (st2.PidB == pid) st2.ReadyB = true;
+                        else st2.ReadyB = true;
                         ExecuteIfReady(st2);
                     }
                     break;
                 case "add":
-                    if (_trades.TryGetValue(pid, out var st3) && !string.IsNullOrEmpty(msg.TradeItemKey))
+                    if (_trades.TryGetValue(pid, out var st3) && !string.IsNullOrEmpty(msg.TradeItemKey)
+                        && (st3.PidA == pid || st3.PidB == pid))
                     {
-                        int count = Math.Max(1, msg.TradeCount ?? 1);
+                        int count = msg.TradeCount ?? 1;
+                        string key = msg.TradeItemKey;
+                        var def = ItemData.Get(ItemData.ParseItemKey(key).Base);
+                        if (count <= 0 || def == null) break;
                         var offer = pid == st3.PidA ? st3.OfferA : st3.OfferB;
-                        if (player.ItemCount(msg.TradeItemKey) >= count)
-                        {
-                            offer[msg.TradeItemKey] = offer.GetValueOrDefault(msg.TradeItemKey) + count;
-                            ResetTradeConsent(st3);
-                        }
+                        long already = offer.GetValueOrDefault(key);
+                        // Учитываем уже выложенное в оффер: нельзя дважды
+                        // предложить один и тот же предмет сверх наличия.
+                        if (already + count > player.ItemCount(key)) break;
+                        offer[key] = (int)(already + count);
+                        ResetTradeConsent(st3);
                     }
                     break;
                 case "remove":
-                    if (_trades.TryGetValue(pid, out var st4) && !string.IsNullOrEmpty(msg.TradeItemKey))
+                    if (_trades.TryGetValue(pid, out var st4) && !string.IsNullOrEmpty(msg.TradeItemKey)
+                        && (st4.PidA == pid || st4.PidB == pid))
                     {
                         var offer2 = pid == st4.PidA ? st4.OfferA : st4.OfferB;
                         if (offer2.Remove(msg.TradeItemKey))
@@ -605,14 +615,15 @@ namespace Aethelgard.Net
                     }
                     break;
                 case "gold":
-                    if (_trades.TryGetValue(pid, out var st5))
+                    if (_trades.TryGetValue(pid, out var st5)
+                        && (st5.PidA == pid || st5.PidB == pid))
                     {
-                        int gold = Math.Max(0, msg.TradeGold ?? 0);
-                        if (player.Gold >= gold)
-                        {
-                            if (pid == st5.PidA) st5.GoldA = gold; else st5.GoldB = gold;
-                            ResetTradeConsent(st5);
-                        }
+                        int gold = msg.TradeGold ?? 0;
+                        int current = pid == st5.PidA ? st5.GoldA : st5.GoldB;
+                        if (gold < 0 || gold > player.Gold || gold == current) break;
+                        if (pid == st5.PidA) st5.GoldA = gold;
+                        else st5.GoldB = gold;
+                        ResetTradeConsent(st5);
                     }
                     break;
             }
@@ -637,12 +648,29 @@ namespace Aethelgard.Net
             if (!s.ReadyA || !s.ReadyB || s.Done || !BothAccepted(s)) return;
             if (!Players.TryGetValue(s.PidA, out var a) || !Players.TryGetValue(s.PidB, out var b))
                 return;
-            // Двойная проверка наличия перед исполнением (net/core.py:_trade_execute)
+            // Двойная проверка наличия перед исполнением (net/core.py:_trade_execute).
+            // Провал сбрасывает согласие/готовность: оффер изменился по
+            // факту (предметы/золото уже потрачены) — нужно подтвердить заново.
             foreach (var (key, count) in s.OfferA)
-                if (a.ItemCount(key) < count) { AddEvent("Обмен не удался: не хватает предметов."); return; }
+                if (a.ItemCount(key) < count)
+                {
+                    AddEvent("Обмен не удался: не хватает предметов.");
+                    ResetTradeConsent(s);
+                    return;
+                }
             foreach (var (key, count) in s.OfferB)
-                if (b.ItemCount(key) < count) { AddEvent("Обмен не удался: не хватает предметов."); return; }
-            if (a.Gold < s.GoldA || b.Gold < s.GoldB) { AddEvent("Обмен не удался: не хватает золота."); return; }
+                if (b.ItemCount(key) < count)
+                {
+                    AddEvent("Обмен не удался: не хватает предметов.");
+                    ResetTradeConsent(s);
+                    return;
+                }
+            if (a.Gold < s.GoldA || b.Gold < s.GoldB)
+            {
+                AddEvent("Обмен не удался: не хватает золота.");
+                ResetTradeConsent(s);
+                return;
+            }
     
             foreach (var (key, count) in s.OfferA) { a.RemoveItem(key, count); b.AddItem(key, count); }
             foreach (var (key, count) in s.OfferB) { b.RemoveItem(key, count); a.AddItem(key, count); }
@@ -676,7 +704,7 @@ namespace Aethelgard.Net
                     AddEvent("Торговец не рядом.");
                     return;
                 }
-                stock = CurrentMap.MerchantStock ??= RecipeData.MakeShopStock(Math.Max(1, Depth));
+                stock = CurrentMap.EnsureMerchantStock(Math.Max(1, Depth));
             }
             else
             {
@@ -684,17 +712,25 @@ namespace Aethelgard.Net
                 // Скупщик Клык — в локации Деревни гоблинов; оба на текущей
                 // карте, нужно стоять рядом с NPC-лавочником.
                 Entity? npc = NearShopNpc(player);
-                if (npc?.NpcType == null) return;
+                if (npc?.NpcType == null)
+                {
+                    AddEvent("Лавка не рядом.");
+                    return;
+                }
                 stock = npc.NpcType == "fence"
                     // Сток скупщика зависит от репутации игрока:
                     // цены уже со скидкой 0/5/10/15% (GetFenceStock).
                     ? CityData.GetFenceStock(
                         CityData.FenceDiscountPercent(player.GoblinRep))
                     : ShopSystem.CityStock(npc.NpcType);
-                if (stock.Count == 0) return;
+                if (stock.Count == 0)
+                {
+                    AddEvent("У торговца нет товаров.");
+                    return;
+                }
             }
-            if (ShopSystem.Buy(player, stock, idx, out string message) && message.Length > 0)
-                AddEvent(message);
+            ShopSystem.Buy(player, stock, idx, out string message);
+            if (message.Length > 0) AddEvent(message);
         }
     
         private void MpSell(Player player, int idx)
@@ -705,9 +741,13 @@ namespace Aethelgard.Net
                 AddEvent("Торговец не рядом.");
                 return;
             }
-            if (_worldMode != "dungeon" && NearShopNpc(player) == null) return;
-            if (ShopSystem.Sell(player, idx, out string message) && message.Length > 0)
-                AddEvent(message);
+            if (_worldMode != "dungeon" && NearShopNpc(player) == null)
+            {
+                AddEvent("Лавка не рядом.");
+                return;
+            }
+            ShopSystem.Sell(player, idx, out string message);
+            if (message.Length > 0) AddEvent(message);
         }
     
         private bool NearElder(Player player)
@@ -737,7 +777,7 @@ namespace Aethelgard.Net
             // когда отряд был в локации.
             foreach (var m in CurrentMap.Monsters)
                 if (m.IsNpc && m.Alive
-                    && m.NpcType is "blacksmith" or "alchemist" or "innkeeper" or "fence"
+                    && m.NpcType is "blacksmith" or "alchemist" or "innkeeper" or "trader" or "fence"
                     && Math.Max(Math.Abs(m.X - player.X), Math.Abs(m.Y - player.Y)) <= 1)
                     return m;
             return null;
@@ -793,7 +833,7 @@ namespace Aethelgard.Net
                 var lootKey = Rules.OpenChest(CurrentMap, player, nx, ny);
                 if (lootKey != null)
                     AddEvent($"{player.ClassName} открыл сундук: " +
-                        $"{ItemData.DisplayName(lootKey)}");
+                        $"{ItemData.LootLabel(lootKey)}");
                 return;
             }
 
@@ -815,12 +855,14 @@ namespace Aethelgard.Net
             // (без нового сообщения). Оба нажаты → дверь сокровищницы.
             TryActivateLevers(player, nx, ny);
 
-            // Auto-pickup
+            // Auto-pickup (как в SP: снаряжение может стать аффиксным,
+            // золотые предметы сразу уходят в кошелёк).
             if (CurrentMap.Items.TryGetValue((nx, ny), out var itemKey))
             {
-                player.AddItem(itemKey, 1);
+                string got = player.AddLootItem(itemKey, 1);
                 CurrentMap.Items.Remove((nx, ny));
                 Quests.UpdateCollect(itemKey, player.Inventory);
+                AddEvent($"{player.ClassName} поднял: {ItemData.LootLabel(got)}");
             }
         }
 
@@ -1341,7 +1383,11 @@ namespace Aethelgard.Net
             if (_worldMode == "dungeon" && CurrentMap.MerchantStock != null)
             {
                 foreach (var e in CurrentMap.MerchantStock)
-                    snap.MerchantStock.Add(new Snapshot.ShopEntry { Key = e.Key, Price = e.Price });
+                    snap.MerchantStock.Add(new Snapshot.ShopEntry
+                    {
+                        Key = e.Key, Price = e.Price,
+                        Sold = e.Sold, Infinite = e.Infinite,
+                    });
             }
     
             // Shared quest log
@@ -1955,6 +2001,7 @@ namespace Aethelgard.Net
 
                 // Сток торговца (подземелье); у оверворлда/локации его нет
                 map.MerchantStock = donor.MerchantStock;
+                map.MerchantReroll = donor.MerchantReroll;
 
                 foreach (var e in donor.Monsters)
                 {

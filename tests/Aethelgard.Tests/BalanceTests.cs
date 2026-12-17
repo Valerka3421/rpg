@@ -237,6 +237,23 @@ public class BalanceTests
     }
 
     [Fact]
+    public void Contracts_PayDepthBonusOnlyBeyondStory()
+    {
+        var log = new QuestLog();
+        for (int i = 0; i < 30; i++)
+        {
+            var shallow = log.RollContract(Config.MaxDepth);
+            Assert.Equal(30 + shallow.Count * 10 + Config.MaxDepth * 4, shallow.Gold);
+            Assert.Equal(25 + shallow.Count * 6 + Config.MaxDepth * 2, shallow.Xp);
+
+            var deep = log.RollContract(30);
+            Assert.Equal(30 + deep.Count * 10 + 30 * 4, deep.Gold);
+            Assert.Equal(25 + deep.Count * 6 + 30 * 2
+                + QuestData.DepthXpBonus(30), deep.Xp);
+        }
+    }
+
+    [Fact]
     public void BoardQuests_SupportDepthsBeyondStory()
     {
         var quests = QuestData.GenerateBoardQuests(25, 29, 3, baseSeed: 424242);

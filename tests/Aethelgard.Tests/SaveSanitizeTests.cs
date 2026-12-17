@@ -65,6 +65,29 @@ public class SaveSanitizeTests
         Assert.Equal(3, p.Inventory.GetValueOrDefault("potion_s"));
     }
 
+    [Fact]
+    public void ApplyLoad_KeepsDepthsBeyondStoryMaxDepth()
+    {
+        var game = new GameController();
+        game.NewGame("warrior");
+
+        var data = new SaveSystem.SaveData
+        {
+            Player = new SaveSystem.PlayerData { ClassKey = "warrior" },
+            World = new SaveSystem.WorldData { Mode = "dungeon", Depth = 24 },
+            Quests = new SaveSystem.QuestDataSave(),
+        };
+        var loaded = SaveSystem.Deserialize(SaveSystem.Serialize(data));
+        Assert.NotNull(loaded);
+        Assert.True(SaveSystem.ApplyLoad(game, loaded!));
+
+        // Раньше Math.Clamp(..., 1, MaxDepth) откатывал сейв на 20-й этаж.
+        Assert.Equal("dungeon", game.WorldMode);
+        Assert.Equal(24, game.Depth);
+        Assert.NotNull(game.Dungeon);
+        Assert.Equal(24, game.Dungeon!.Depth);
+    }
+
     /// <summary>
     /// Путь классов (навыки предшественников) переживает сохранение и
     /// загрузку; путь, не заканчивающийся текущим классом, и null —

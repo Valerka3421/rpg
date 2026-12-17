@@ -4,6 +4,7 @@ using System.Linq;
 using Aethelgard.Data;
 using Aethelgard.Entities;
 using Aethelgard.Systems;
+using Aethelgard.World;
 using Xunit;
 
 namespace Aethelgard.Tests;
@@ -153,7 +154,272 @@ public class EconomyTests
         }
     }
 
+    // ── Чертёж: нельзя купить/выдать дубль ──
+
+    [Fact]
+    public void Blueprint_CannotBeBoughtTwiceOrAfterLearning()
+    {
+        var p = new Player("artisan") { Gold = 1_000_000 };
+        var stock = new List<RecipeData.ShopEntry>
+        {
+            Entry("blueprint_artisan_blade", 180),
+        };
+
+        Assert.True(ShopSystem.Buy(p, stock, 0, out _));
+        Assert.Equal(1, p.ItemCount("blueprint_artisan_blade"));
+
+        // Копия уже в инвентаре — вторую не продаём.
+        Assert.False(ShopSystem.Buy(p, stock, 0, out var dupMsg));
+        Assert.Contains("уже есть", dupMsg);
+        Assert.Equal(1, p.ItemCount("blueprint_artisan_blade"));
+
+        // Изучили чертёж — покупка изученного запрещена.
+        Assert.True(p.UseItem("blueprint_artisan_blade"));
+        Assert.Contains("artisan_blade", p.Blueprints);
+        Assert.Equal(0, p.ItemCount("blueprint_artisan_blade"));
+        Assert.False(ShopSystem.Buy(p, stock, 0, out var learnedMsg));
+        Assert.Contains("изучен", learnedMsg);
+    }
+
+    // ── Торговец подземелья: этажи, цены, реролл, сейв ──
+
+    [Fact]
+    public void MerchantFloors_EveryThirdFloorIncludingDepths()
+    {
+        Assert.False(Config.IsMerchantFloor(0));
+        for (int depth = 1; depth <= 60; depth++)
+            Assert.Equal(depth % Config.MerchantEveryNFloors == 0,
+                Config.IsMerchantFloor(depth));
+
+        // Глубины не обрезаются сюжетным MaxDepth.
+        Assert.True(Config.IsMerchantFloor(21));
+        Assert.True(Config.IsMerchantFloor(24));
+        Assert.True(Config.IsMerchantFloor(45));
+    }
+
+    [Fact]
+    public void DungeonPrices_GrowWithDepthAndStayPositive()
+    {
+        Assert.Equal(1.0, RecipeData.DepthPriceScale(0), 3);
+        Assert.Equal(1.8, RecipeData.DepthPriceScale(20), 3);
+
+        int prev = 0;
+        foreach (int depth in new[] { 1, 5, 10, 20, 30, 45, 60 })
+        {
+            int price = RecipeData.DepthPrice(100, depth);
+            Assert.True(price > prev,
+                $"цена на d{depth} ({price}) должна быть выше предыдущей ({prev})");
+            Assert.True(price > 0);
+            prev = price;
+        }
+
+        // Реролл дороже с глубиной (и никогда не отрицательный).
+        Assert.True(Config.RerollPrice(30) > Config.RerollPrice(3));
+        Assert.True(Config.RerollPrice(1) > 0);
+    }
+
+    [Fact]
+    public void DungeonShop_DeepFloorsStillNoBuySellArbitrage()
+    {
+        // Пул качества/аффиксов в Глубинах не должен удешевлять предметы:
+        // цена покупки всегда минимум вдвое выше продажи.
+        var bad = new List<string>();
+        foreach (int depth in new[] { 1, 10, 20, 30, 45, 60 })
+            for (int seed = 1; seed <= 20; seed++)
+                foreach (var entry in RecipeData.MakeShopStock(depth, seed))
+                {
+                    Assert.True(entry.Price > 0,
+                        $"лавка d{depth}: '{entry.Key}' с ценой {entry.Price}");
+                    int sell = ItemData.SellPrice(entry.Key);
+                    if (sell > 0 && entry.Price < sell * 2 + 1)
+                        bad.Add($"d{depth} '{entry.Key}': покупка {entry.Price}, продажа {sell}");
+                }
+        Assert.True(bad.Count == 0,
+            $"лавка в Глубинах допускает арбитраж: {string.Join("; ", bad)}");
+    }
+
+    [Fact]
+    public void MerchantReroll_ChangesStockAndSurvivesSave()
+    {
+        var floor = DungeonGen.Generate(24);
+        Assert.Equal(24, floor.Depth);
+        Assert.NotNull(floor.MerchantStock);
+
+        string Before() => string.Join("|",
+            floor.MerchantStock!.Select(e => $"{e.Key}:{e.Price}"));
+        string first = Before();
+        Assert.Equal(0, floor.MerchantReroll);
+
+        floor.RerollMerchantStock(24);
+        Assert.Equal(1, floor.MerchantReroll);
+        Assert.NotEqual(first, Before());
+
+        // Сейв этажа переносит и номер реролла, и сам сток (включая Sold).
+        floor.MerchantStock![0].Sold = true;
+        floor.MerchantStock[0].Infinite = false;
+        var data = SaveSystem.FloorToData(24, floor);
+        var back = SaveSystem.FloorFromData(data);
+        Assert.NotNull(back);
+        Assert.Equal(24, back!.Depth);
+        Assert.Equal(1, back.MerchantReroll);
+        Assert.Equal(floor.MerchantStock.Count, back.MerchantStock!.Count);
+        Assert.True(back.MerchantStock[0].Sold);
+        Assert.False(back.MerchantStock[0].Infinite);
+        Assert.Equal(floor.MerchantStock[0].Key, back.MerchantStock[0].Key);
+        Assert.Equal(floor.MerchantStock[0].Price, back.MerchantStock[0].Price);
+    }
+
+    [Fact]
+    public void TrophyReroll_NeedsMerchantFloorAndAdvancesReroll()
+    {
+        var game = new GameController();
+        game.NewGame("warrior");
+        // В городе/над землёй торговца подземелья нет — трофей не тратится.
+        Assert.False(game.TrophyRerollStock());
+
+        game.SetWorldMode("dungeon", 3);
+        var floor3 = game.Dungeon!;
+        Assert.NotNull(floor3.MerchantStock);
+        string Signature() => string.Join("|",
+            floor3.MerchantStock!.Select(e => $"{e.Key}:{e.Price}"));
+        string before = Signature();
+
+        Assert.True(game.TrophyRerollStock());
+        Assert.Equal(1, floor3.MerchantReroll);
+        Assert.NotEqual(before, Signature());
+
+        // На этаже без торговца обновляется самый глубокий этаж с торговцем.
+        game.SetWorldMode("dungeon", 4);
+        Assert.Null(game.Dungeon!.MerchantStock);
+        Assert.True(game.TrophyRerollStock());
+        Assert.Equal(2, floor3.MerchantReroll);
+    }
+
+    [Fact]
+    public void MerchantReroll_SameSeedIsDeterministic()
+    {
+        // Реролл на этаже не зависит от глобального RNG: тот же reroll-сид
+        // даёт тот же ассортимент (важно для сейвов и MP).
+        string Signature(List<RecipeData.ShopEntry> stock) => string.Join("|",
+            stock.Select(e => $"{e.Key}:{e.Price}"));
+        Assert.Equal(
+            Signature(RecipeData.MakeShopStock(21, null, 0)),
+            Signature(RecipeData.MakeShopStock(21, null, 0)));
+        Assert.NotEqual(
+            Signature(RecipeData.MakeShopStock(21, null, 0)),
+            Signature(RecipeData.MakeShopStock(21, null, 1)));
+    }
+
+    // ── Скупщик Клык: скидка не создаёт арбитража ──
+
+    [Fact]
+    public void Fence_NoArbitrageAtAnyReputation()
+    {
+        int[] discounts = { 0, 5, 10, 15 };
+        foreach (int discount in discounts)
+        {
+            var stock = CityData.GetFenceStock(discount);
+            Assert.Equal(CityData.FenceStockBase.Length, stock.Count);
+            foreach (var entry in stock)
+            {
+                Assert.True(entry.Price > 0);
+                Assert.True(entry.Infinite);
+                Assert.True(ItemData.SellPrice(entry.Key) < entry.Price,
+                    $"скупщик ({discount}%): '{entry.Key}' покупка {entry.Price}, " +
+                    $"продажа {ItemData.SellPrice(entry.Key)}");
+            }
+        }
+
+        // Скидка монотонно снижает цену, но не до нуля.
+        var full = CityData.GetFenceStock(0);
+        var best = CityData.GetFenceStock(15);
+        for (int i = 0; i < full.Count; i++)
+        {
+            Assert.True(best[i].Price <= full[i].Price);
+            Assert.True(best[i].Price >= 1);
+        }
+    }
+
+    [Fact]
+    public void TrophyShop_OffersAreValidAndCostPositive()
+    {
+        Assert.Equal(ShopSystem.TrophyOffers.Length,
+            ShopSystem.TrophyOffers.Select(o => o.Key).Distinct().Count());
+        foreach (var offer in ShopSystem.TrophyOffers)
+        {
+            Assert.True(offer.Cost > 0, $"{offer.Key}: стоимость трофеев должна быть > 0");
+            Assert.False(string.IsNullOrWhiteSpace(offer.Name));
+        }
+    }
+
     // ── Арбитраж крафта из городских материалов ──
+
+    [Fact]
+    public void Craft_MaxRolledSellNeverBeatsMaterialCost()
+    {
+        // Рекурсивная минимальная стоимость материалов: город/скупщик или
+        // крафт промежуточных предметов (слитки, ткань и т.п.). Даже самый
+        // удачный крафт (+3 качество, мастерская редкость) не должен
+        // окупать материалы — иначе игрок «печатает» золото.
+        var buy = new Dictionary<string, int>();
+        void AddMin(string key, int price)
+        {
+            if (price <= 0) return;
+            if (!buy.TryGetValue(key, out int cur) || price < cur)
+                buy[key] = price;
+        }
+        foreach (var (key, price) in CityData.CityShopStock.Values.SelectMany(v => v))
+            AddMin(key, price);
+        foreach (var (key, price) in CityData.FenceStockBase)
+            AddMin(key, price);
+
+        var memo = new Dictionary<string, int>();
+        int Cost(string key, HashSet<string> visiting)
+        {
+            if (memo.TryGetValue(key, out int cached)) return cached;
+            int best = buy.TryGetValue(key, out int direct) ? direct : int.MaxValue;
+            if (!visiting.Add(key)) return best;
+
+            foreach (var variant in ItemData.RecipesOf(key))
+            {
+                long total = 0;
+                bool ok = true;
+                foreach (var (mat, cnt) in variant.Materials)
+                {
+                    int cost = Cost(mat, visiting);
+                    if (cost == int.MaxValue) { ok = false; break; }
+                    total += (long)cost * Math.Max(0, cnt);
+                }
+                if (ok)
+                {
+                    int per = (int)Math.Ceiling(
+                        total / (double)Math.Max(1, variant.Count));
+                    best = Math.Min(best, per);
+                }
+            }
+
+            visiting.Remove(key);
+            memo[key] = best;
+            return best;
+        }
+
+        var bad = new List<string>();
+        foreach (var def in ItemData.All.Values)
+        {
+            if (!def.HasRecipe || def.Sell <= 0) continue;
+            int cost = Cost(def.Key, new HashSet<string>());
+            if (cost == int.MaxValue) continue;
+
+            // Максимальная продажа: +3 качество и мастерская редкость (+2).
+            int maxSell = ItemData.SellPrice($"{def.Key}+3#m:x=1");
+            if (maxSell >= cost)
+                bad.Add($"'{def.Key}': материалы {cost} -> продажа {maxSell}");
+        }
+
+        Assert.True(bad.Count == 0,
+            "арбитраж крафта (с промежуточными материалами и лучшим роллом): " +
+            string.Join("; ", bad));
+    }
 
     [Fact]
     public void Craft_NoCityBuySellArbitrage()

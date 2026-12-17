@@ -119,10 +119,10 @@ namespace Aethelgard.Systems
         /// Начислить награду за убитого монстра и убрать его с карты.
         /// В MP передаётся весь отряд — XP делится 70/30 (см. <see cref="Rules"/>).
         /// После базовой награды Rules здесь же живут контентные хуки:
-        /// золото элитки, гарантированный панцирь, трофеи/титулы,
+        /// гарантированный панцирь элитной черепахи, трофеи/титулы,
         /// репутация гоблинов и чемпионы (#7): XP ×2 (умножение XpValue
-        /// локально ДО вызова Rules), золото ×2 (зеркал-ролл той же формулы)
-        /// и взрыв Бурного при смерти (Rules.cs не трогаем).
+        /// локально ДО вызова Rules), золото ×2 (в Rules.AwardKill)
+        /// и взрыв Бурного при смерти.
         /// </summary>
         public static void AwardKill(Player killer, Dungeon map, Entity target, int depth,
             IReadOnlyCollection<Player>? party = null)
@@ -135,12 +135,9 @@ namespace Aethelgard.Systems
             if (champion) target.XpValue = savedXp;
 
             map.Monsters.Remove(target);
-            AwardEliteBonus(killer, target, Math.Max(1, depth));
-            // Чемпион: золото ×2 — зеркал-ролл той же формулы, что в Rules
-            // (parity AwardEliteBonus: чемпионы дают золото всегда, даже
-            // видам без золота в таблице — это их различимая награда).
-            if (champion)
-                killer.Gold += Rng.Next(2, 6 + Math.Max(0, depth));
+            AwardEliteBonus(killer, target);
+            // Золото чемпиона/элиты начисляет Rules.AwardKill (×2 / ×3) —
+            // здесь второй ролл не нужен, иначе выходило ×2.5/×6.
             ChampionDeathBlast(killer, target, party);
             AwardTrophiesAndRep(killer, target, map);
         }
@@ -313,22 +310,18 @@ namespace Aethelgard.Systems
             }, Environment.TickCount));
         }
 
-        /// <summary>Множитель золота элитной особи (×3 к базовой формуле).</summary>
+        /// <summary>Множитель золота элитной особи (×3 в Rules.AwardKill).</summary>
         public const int EliteGoldMultiplier = 3;
 
         /// <summary>
-        /// Контентные бонусы элитки (хук вместо правки Rules.AwardKill):
-        /// золото ×3 от той же формулы randint(2, 5+depth) — обычные крысы и
-        /// черепахи вида не дают золота вовсе (Def.Gold=false), элита даёт
-        /// всегда, это её главная награда; элитная черепаха гарантированно
-        /// роняет turtle_shell — источник для панцирной кирасы (шанс дропа
-        /// 100%: материал нужен 1 на крафт, а сама элитка редкая, 0.06).
+        /// Контентные бонусы элитки: элитная черепаха гарантированно роняет
+        /// turtle_shell — источник для панцирной кирасы (материал нужен 1 на
+        /// крафт, а сама элитка редкая, 0.06). Золото элиты начисляет
+        /// Rules.AwardKill (×3), поэтому здесь второй ролл не добавляем.
         /// </summary>
-        private static void AwardEliteBonus(Player killer, Entity target, int depth)
+        private static void AwardEliteBonus(Player killer, Entity target)
         {
             if (!target.Elite) return;
-            int baseRoll = Rng.Next(2, 6 + Math.Max(0, depth)); // parity Rules.AwardKill
-            killer.Gold += baseRoll * EliteGoldMultiplier;
             if (target.MonsterKey == "turtle")
                 killer.AddItem("turtle_shell", 1);
         }

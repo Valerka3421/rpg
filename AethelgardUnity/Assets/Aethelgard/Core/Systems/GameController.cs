@@ -1240,16 +1240,19 @@ namespace Aethelgard.Systems
         public void RerollShop()
         {
             if (!DungeonShopMode || DungeonMerchant == null) return;
+            if (_worldMode != "dungeon" || Dungeon == null) return;
             var map = CurrentMap;
+            int depth = Math.Max(1, Depth);
+            if (map.MerchantStock == null) map.EnsureMerchantStock(depth);
             if (map.MerchantStock == null) return;
-            int price = Config.RerollPrice(Math.Max(1, Depth));
+            int price = Config.RerollPrice(depth);
             if (Player.Gold < price)
             {
                 ShowMessage($"Обновление стоит {price} золота!");
                 return;
             }
             Player.Gold -= price;
-            map.MerchantStock = RecipeData.MakeShopStock(Math.Max(1, Depth));
+            map.RerollMerchantStock(depth);
             ShopPage = 0;
             ShowMessage($"Ассортимент обновлён (-{price} золота)");
         }
@@ -1268,12 +1271,34 @@ namespace Aethelgard.Systems
             ScreenMode = Screens.Shop;
         }
 
-        /// <summary>Реролл стока торговца ТЕКУЩЕЙ глубины за 1 трофей.</summary>
-        public void TrophyRerollStock()
+        /// <summary>Реролл стока торговца ТЕКУЩЕЙ глубины за 1 трофей.
+        /// Старейшина стоит в городе, где торговца подземелья нет: в этом
+        /// случае берём самый глубокий посещённый этаж с торговцем, а не
+        /// пишем сток на оверворлд. false — обновлять нечего (трофей не
+        /// списывается).</summary>
+        public bool TrophyRerollStock()
         {
-            var map = CurrentMap;
-            map.MerchantStock = RecipeData.MakeShopStock(Math.Max(1, Depth));
+            Dungeon? map = null;
+            int depth = 0;
+            if (_worldMode == "dungeon" && Dungeon != null && Dungeon.MerchantStock != null)
+            {
+                map = Dungeon;
+                depth = Math.Max(1, Depth);
+            }
+            else
+            {
+                foreach (var kv in _floorCache.OrderByDescending(k => k.Key))
+                {
+                    if (kv.Value.MerchantStock == null) continue;
+                    map = kv.Value;
+                    depth = Math.Max(1, kv.Key);
+                    break;
+                }
+            }
+            if (map == null || map.MerchantStock == null) return false;
+            map.RerollMerchantStock(depth);
             ShopPage = 0;
+            return true;
         }
 
         /// <summary>
@@ -1318,8 +1343,13 @@ namespace Aethelgard.Systems
                     break;
 
                 case "reroll_stock":
+                    if (!TrophyRerollStock())
+                    {
+                        ShowMessage("Нет торговца, чей ассортимент можно обновить.");
+                        Audio?.Play("error");
+                        return;
+                    }
                     Player.Trophies -= offer.Cost;
-                    TrophyRerollStock();
                     ShowMessage("Сток торговца перегенерирован (−1 трофей).");
                     break;
 
@@ -1327,6 +1357,7 @@ namespace Aethelgard.Systems
                     var unlearned = ItemData.All.Values
                         .Where(d => d.Kind == ItemData.ItemType.Blueprint)
                         .Where(d => !Player.Blueprints.Contains(BlueprintTeaches(d)))
+                        .Where(d => Player.ItemCount(d.Key) <= 0)
                         .ToList();
                     if (unlearned.Count == 0)
                     {
@@ -1373,9 +1404,7 @@ namespace Aethelgard.Systems
             if (DungeonShopMode)
             {
                 var map = CurrentMap;
-                if (map.MerchantStock == null)
-                    map.MerchantStock = RecipeData.MakeShopStock(Math.Max(1, Depth));
-                return map.MerchantStock;
+                return map.EnsureMerchantStock(Math.Max(1, Depth));
             }
             var list = new List<RecipeData.ShopEntry>();
             if (ActiveShopNpc == "fence")
@@ -1603,7 +1632,7 @@ namespace Aethelgard.Systems
                 var loot = Rules.OpenChest(CurrentMap, Player, nx, ny);
                 ItemsLooted += chestCount;
                 if (loot != null)
-                    ShowMessage($"Найдено: {ItemData.DisplayName(loot)}!");
+                    ShowMessage($"Найдено: {ItemData.LootLabel(loot)}!");
                 return;
             }
 
@@ -1640,7 +1669,7 @@ namespace Aethelgard.Systems
                 string got = Player.AddLootItem(itemKey, 1);
                 CurrentMap.Items.Remove((nx, ny));
                 ItemsLooted++;
-                ShowMessage($"Поднято: {ItemData.DisplayName(got)}");
+                ShowMessage($"Поднято: {ItemData.LootLabel(got)}");
                 Audio?.Play("pickup");
                 Quests.UpdateCollect(itemKey, Player.Inventory);
             }
@@ -2675,8 +2704,9 @@ namespace Aethelgard.Systems
         }
 
         /// <summary>
-        /// Sell item from inventory by index (цена продажи sell + rarity*10 +
-        /// аффиксная редкость). Золото попадает в GoldEarned через дельту в Update.
+        /// Sell item from inventory by index (ItemData.SellPrice: база + бонус
+        /// качества/аффиксной редкости процентом от базы). Золото попадает в
+        /// GoldEarned через дельту в Update.
         /// </summary>
         public void SellItem(int index)
         {

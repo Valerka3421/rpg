@@ -120,6 +120,12 @@ namespace Aethelgard.Systems
         public const int DepthsTrophyEvery = 5;
         /// <summary>Этаж относится к «Глубинам» — бесконечной части после MaxDepth.</summary>
         public static bool IsDepths(int depth) => depth > MaxDepth;
+        /// <summary>Торговец подземелья встречается каждые N этажей (включая Глубины).</summary>
+        public const int MerchantEveryNFloors = 3;
+        /// <summary>На этом этаже стоит торговец подземелья (3, 6, 9, … — без потолка).</summary>
+        public static bool IsMerchantFloor(int depth) =>
+            depth > 0 && depth % MerchantEveryNFloors == 0;
+        // Исторический список до появления «Глубин» (оставлен для совместимости).
         public static readonly int[] MerchantFloors = { 3, 6, 9, 12, 15, 18 };
         public static readonly string[] OverworldMonsters = { "rat", "wolf", "boar" };
         public const int InventoryCols = 10;

@@ -214,11 +214,11 @@ namespace Aethelgard.Systems
                 int gold = Rng.Next(2, 6 + Math.Max(0, depth));
                 if (monster.Boss) gold += 30 + depth * 10;
                 // Элита вдвое опаснее обычной особи (ApplyElite: HP/ATK ×2),
-                // поэтому и кошелёк толще; чемпион — промежуточный множитель.
+                // поэтому и кошелёк втрое толще; чемпион — ×2.
                 // Применяется ДО Greedy/GoldPct, чтобы процентные бонусы
                 // считались уже от увеличенной суммы.
                 if (monster.Elite) gold *= 3;
-                else if (monster.Champion != 0) gold = gold * 3 / 2;
+                else if (monster.Champion != 0) gold *= 2;
                 if (killer.Greedy) gold = (int)(gold * 1.5);
                 if (killer.GoldPct > 0) gold += Math.Max(1, (int)(gold * killer.GoldPct));
                 killer.Gold += gold;

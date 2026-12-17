@@ -48,7 +48,7 @@ namespace Aethelgard.World
             // НЕ трогать»): собственный размер 140×70, оверворлд ×1.5 живёт
             // в Config.MapW/MapH.
             int w = Config.DungeonMapW, h = Config.DungeonMapH;
-            var d = new Dungeon(w, h);
+            var d = new Dungeon(w, h) { Depth = depth };
     
             // 1. Fill with walls
             for (int y = 0; y < h; y++)
@@ -118,8 +118,8 @@ namespace Aethelgard.World
                 PlaceBossComplex(d, deepestRoom, depth, rooms, avgPlayerLevel);
             }
 
-            // 5b. Merchant on floors 3/6/9/12/15/18 (MERCHANT_FLOORS)
-            if (Config.MerchantFloors.Contains(depth))
+            // 5b. Merchant on every 3rd floor (3, 6, 9, … including Depths 21+)
+            if (Config.IsMerchantFloor(depth))
             {
                 PlaceMerchant(d, rooms[0], depth);
             }
@@ -287,8 +287,8 @@ namespace Aethelgard.World
                 Config.ColMerch, 0)
             { IsNpc = true, IsMerchant = true, NpcType = "merchant" };
             d.Monsters.Add(merchant);
-            // Random stock for this floor
-            d.MerchantStock = RecipeData.MakeShopStock(depth);
+            // Random stock for this floor (учитывает номер реролла этажа)
+            d.MerchantStock = RecipeData.MakeShopStock(depth, null, d.MerchantReroll);
         }
     
         private static void PlaceQuestBoard(Dungeon d, Room room)

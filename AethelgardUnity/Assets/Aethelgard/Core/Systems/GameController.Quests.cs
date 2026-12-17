@@ -129,6 +129,7 @@ namespace Aethelgard.Systems
                 var unlearned = ItemData.All.Values
                     .Where(d => d.Kind == ItemData.ItemType.Blueprint)
                     .Where(d => !Player.Blueprints.Contains(BlueprintTeaches(d)))
+                    .Where(d => Player.ItemCount(d.Key) <= 0)
                     .ToList();
                 if (unlearned.Count > 0)
                 {

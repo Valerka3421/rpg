@@ -42,8 +42,28 @@ namespace Aethelgard.World
         public bool _revealDirty = true;
         public int Depth = 1;
     
-        /// <summary>Сток торговца на этаже (MERCHANT_FLOORS), генерируется по MakeShopStock.</summary>
+        /// <summary>Сток торговца на этаже (IsMerchantFloor), генерируется по MakeShopStock.</summary>
         public List<RecipeData.ShopEntry>? MerchantStock;
+
+        /// <summary>Сколько раз игрок рероллил сток торговца на этом этаже.
+        /// Хранится в сейве и учитывается в ShopSeed (чтобы реролл не выдавал
+        /// тот же ассортимент после загрузки/повторного открытия).</summary>
+        public int MerchantReroll;
+
+        /// <summary>Гарантировать сток торговца (для старых сейвов/MP).</summary>
+        public List<RecipeData.ShopEntry> EnsureMerchantStock(int depth)
+        {
+            depth = Math.Max(1, depth);
+            return MerchantStock ??= RecipeData.MakeShopStock(depth, null, MerchantReroll);
+        }
+
+        /// <summary>Перегенерировать сток торговца с новым зерном реролла.</summary>
+        public void RerollMerchantStock(int depth)
+        {
+            depth = Math.Max(1, depth);
+            MerchantReroll++;
+            MerchantStock = RecipeData.MakeShopStock(depth, null, MerchantReroll);
+        }
     
         /// <summary>Имя локации для HUD (village/pine/...), null = подземелье/оверворлд.</summary>
         public string? LocationKey;

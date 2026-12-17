@@ -199,6 +199,23 @@ namespace Aethelgard.Systems
                 message = $"{itemDef.Name}: уже есть в инвентаре.";
                 return false;
             }
+            // Чертёж: повторно не продаём изученный или уже лежащий в инвентаре.
+            if (itemDef.Kind == ItemData.ItemType.Blueprint)
+            {
+                string teaches = !string.IsNullOrEmpty(itemDef.Teaches)
+                    ? itemDef.Teaches
+                    : (baseKey ?? "").Replace("blueprint_", "");
+                if (!string.IsNullOrEmpty(teaches) && player.Blueprints.Contains(teaches))
+                {
+                    message = $"{itemDef.Name}: рецепт уже изучен.";
+                    return false;
+                }
+                if (player.ItemCount(entry.Key) > 0)
+                {
+                    message = $"{itemDef.Name}: уже есть в инвентаре.";
+                    return false;
+                }
+            }
             // Книги атрибутов: цена растёт с каждой прочитанной книгой этой
             // характеристики; после исчерпания графика продажа бессмысленна.
             int price = entry.Price;

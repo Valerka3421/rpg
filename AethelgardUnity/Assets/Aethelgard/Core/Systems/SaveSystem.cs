@@ -199,6 +199,7 @@ namespace Aethelgard.Systems
             public List<PointSave> BossDoorCells { get; set; } = new();
             public List<ChestLootSave> ChestLoot { get; set; } = new();
             public List<ShopEntrySave> MerchantStock { get; set; } = new();
+            public int MerchantReroll { get; set; }
             public List<TransitionSave> Transitions { get; set; } = new();
             public List<PointSave> BarrierTiles { get; set; } = new();
             public List<PointSave> Explored { get; set; } = new();
@@ -289,6 +290,8 @@ namespace Aethelgard.Systems
         {
             public string Key { get; set; } = "";
             public int Price { get; set; }
+            public bool Sold { get; set; }
+            public bool Infinite { get; set; }
         }
     
         /// <summary>
@@ -646,8 +649,8 @@ namespace Aethelgard.Systems
                 // Restore world mode/depth/location
                 if (data.World.Mode == "dungeon" && data.World.Depth > 0)
                 {
-                    game.SetWorldMode("dungeon",
-                        Math.Clamp(data.World.Depth, 1, Config.MaxDepth));
+                    // Глубины (21+) сохраняются без потолка MaxDepth.
+                    game.SetWorldMode("dungeon", Math.Max(1, data.World.Depth));
                 }
                 else if (!string.IsNullOrEmpty(data.World.Location))
                 {
@@ -1039,10 +1042,15 @@ namespace Aethelgard.Systems
             foreach (var ((x, y), loot) in d.ChestLoot)
                 fd.ChestLoot.Add(new ChestLootSave { X = x, Y = y, Loot = new Dictionary<string, int>(loot) });
     
+            fd.MerchantReroll = d.MerchantReroll;
             if (d.MerchantStock != null)
             {
                 foreach (var e in d.MerchantStock)
-                    fd.MerchantStock.Add(new ShopEntrySave { Key = e.Key, Price = e.Price });
+                    fd.MerchantStock.Add(new ShopEntrySave
+                    {
+                        Key = e.Key, Price = e.Price,
+                        Sold = e.Sold, Infinite = e.Infinite,
+                    });
             }
     
             return fd;
@@ -1053,7 +1061,12 @@ namespace Aethelgard.Systems
         {
             try
             {
-                var d = new Dungeon(fd.W, fd.H) { LocationKey = fd.LocationKey };
+                var d = new Dungeon(fd.W, fd.H)
+                {
+                    LocationKey = fd.LocationKey,
+                    Depth = fd.Depth,
+                    MerchantReroll = fd.MerchantReroll,
+                };
                 for (int y = 0; y < fd.H && y < fd.Tiles.Count; y++)
                 {
                     string row = fd.Tiles[y];
@@ -1074,7 +1087,11 @@ namespace Aethelgard.Systems
                 if (fd.MerchantStock.Count > 0)
                 {
                     d.MerchantStock = fd.MerchantStock.Select(e =>
-                        new RecipeData.ShopEntry { Key = e.Key, Price = e.Price }).ToList();
+                        new RecipeData.ShopEntry
+                        {
+                            Key = e.Key, Price = e.Price,
+                            Sold = e.Sold, Infinite = e.Infinite,
+                        }).ToList();
                 }
                 foreach (var m in fd.Monsters)
                 {

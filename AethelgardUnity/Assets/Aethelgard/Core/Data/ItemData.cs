@@ -209,6 +209,17 @@ namespace Aethelgard.Data
             return name;
         }
     
+        /// <summary>Подпись для сообщений о луте: монетные предметы
+        /// (gold_small/medium/large) показывают сумму, а не название кучи —
+        /// иначе игрок не видит, сколько золота реально получил.</summary>
+        public static string LootLabel(string? fullKey)
+        {
+            var def = Get(ParseItemKey(fullKey).Base);
+            if (def != null && def.Kind == ItemType.Gold)
+                return $"{Math.Max(1, def.IntValue)} золота";
+            return DisplayName(fullKey);
+        }
+    
         public static Color DisplayColor(string? fullKey)
         {
             int affix = AffixRarityOf(fullKey);
@@ -221,8 +232,15 @@ namespace Aethelgard.Data
         public static int SellPrice(string? fullKey)
         {
             var (baseKey, lvl) = ParseItemKey(fullKey);
-            // Аффиксные предметы дороже в продаже: редкий +20, мастерский +40.
-            return (Get(baseKey)?.Sell ?? 0) + lvl * 10 + AffixRarityOf(fullKey) * 20;
+            int baseSell = Get(baseKey)?.Sell ?? 0;
+            if (baseSell <= 0) return 0;
+            // Бонус к продаже пропорционален базовой цене: +4% за уровень
+            // качества и +8% за редкость аффиксов (редкий 8%, мастерский
+            // 16%). Раньше было +10 за качество и +20 за редкость — на
+            // дешёвых вещах (крафт из городских материалов) продажа
+            // окупала покупку и чеканила золото.
+            int bonus = baseSell * (lvl * 4 + AffixRarityOf(fullKey) * 8) / 100;
+            return baseSell + bonus;
         }
     
         /// <summary>Python item_category — craft tab / skill category.</summary>
@@ -481,26 +499,36 @@ namespace Aethelgard.Data
         public static List<AffixSave> RollAffixes(Def? def, int count, double power = 1.0) =>
             RollAffixes(AffixPoolFor(def), count, power);
 
+        // Хелперы для детерминированного стока лавки подземелья: если передан
+        // локальный rng, броски не трогают глобальный Rng и воспроизводятся
+        // по ShopSeed(depth, reroll).
+        private static int NextInt(Random? rng, int min, int max) =>
+            rng != null ? rng.Next(min, max) : Rng.Next(min, max);
+        private static double NextDouble(Random? rng) =>
+            rng != null ? rng.NextDouble() : Rng.NextDouble();
+
         private static List<AffixSave> RollAffixes(
-            (string Stat, double Min, double Max)[] pool, int count, double power)
+            (string Stat, double Min, double Max)[] pool, int count, double power,
+            Random? rng = null)
         {
             var order = new List<int>(pool.Length);
             for (int i = 0; i < pool.Length; i++) order.Add(i);
             for (int i = order.Count - 1; i > 0; i--)
             {
-                int j = Rng.Next(i + 1);
+                int j = NextInt(rng, 0, i + 1);
                 (order[i], order[j]) = (order[j], order[i]);
             }
             var result = new List<AffixSave>();
             foreach (int idx in order.Take(Math.Clamp(count, 0, pool.Length)))
             {
                 var (stat, min, max) = pool[idx];
-                string statKey = stat == "stat" ? AffixStats[Rng.Next(AffixStats.Length)] : stat;
+                string statKey = stat == "stat"
+                    ? AffixStats[NextInt(rng, 0, AffixStats.Length)] : stat;
                 bool fraction = statKey is "crit" or "dodge" or "lifesteal"
                     or "gold_pct" or "xp_pct" or "attack_speed" or "move_speed";
                 double val = fraction
-                    ? Math.Round((min + Rng.NextDouble() * (max - min)) * power, 2)
-                    : Math.Max(1, Math.Round(Rng.Next((int)min, (int)max + 1) * power));
+                    ? Math.Round((min + NextDouble(rng) * (max - min)) * power, 2)
+                    : Math.Max(1, Math.Round(NextInt(rng, (int)min, (int)max + 1) * power));
                 result.Add(new AffixSave { Key = statKey, Val = val });
             }
             return result;
@@ -517,6 +545,22 @@ namespace Aethelgard.Data
             string q = quality > 0 ? $"+{quality}" : "";
             int seq = _affixSeq++;
             return $"{baseKey}{q}#{(affixRarity >= 2 ? "m" : "r")}:{body}~{seq}";
+        }
+
+        /// <summary>Детерминированный ключ аффиксного предмета для стока
+        /// лавки: те же правила, но броски идут от локального rng, а
+        /// суффикс уникальности задаёт вызывающий (seed/счётчик).</summary>
+        public static string MakeAffixKey(string baseKey, int quality, int affixRarity,
+            Random? rng, string seqTag)
+        {
+            var affixes = RollAffixes(AffixPoolFor(Get(baseKey)), affixRarity,
+                affixRarity >= 2 ? 1.25 : 1.0, rng);
+            if (affixes.Count == 0)
+                return MakeLootKey(baseKey, quality);
+            string body = string.Join(",", affixes.Select(a =>
+                $"{a.Key}={a.Val.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture)}"));
+            string q = quality > 0 ? $"+{quality}" : "";
+            return $"{baseKey}{q}#{(affixRarity >= 2 ? "m" : "r")}:{body}~{seqTag}";
         }
     
         /// <summary>

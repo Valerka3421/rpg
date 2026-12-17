@@ -80,12 +80,31 @@ namespace Aethelgard.Data
     
         public static int BookPriceAtDepth(int basePrice, int depth) =>
             (int)(basePrice * (1 + depth * 0.1));
+
+        /// <summary>Зерно стока торговца подземелья: глубина + номер реролла.</summary>
+        public static int ShopSeed(int depth, int reroll = 0) =>
+            Config.WorldSeed + depth * 104729 + reroll * 7919;
+
+        /// <summary>Множитель цен подземной лавки от глубины: +4% за этаж
+        /// (к d20 ≈ ×1.8; в Глубинах растёт дальше — золота там больше,
+        /// поэтому зелья/мана/снаряжение не обесцениваются).</summary>
+        public static double DepthPriceScale(int depth) =>
+            1.0 + Math.Max(0, depth) * 0.04;
+
+        /// <summary>Цена предмета с учётом глубины (округление до целого).</summary>
+        public static int DepthPrice(int basePrice, int depth)
+        {
+            if (basePrice <= 0) return basePrice;
+            return Math.Max(1, (int)Math.Round(basePrice * DepthPriceScale(depth)));
+        }
     
         /// <summary>Random dungeon-merchant stock for the given depth.
-        /// seed задаёт воспроизводимый ассортимент (по умолчанию — от глубины).</summary>
-        public static List<ShopEntry> MakeShopStock(int depth, int? seed = null)
+        /// seed задаёт воспроизводимый ассортимент (по умолчанию — от глубины
+        /// и номера реролла); reroll меняет зерно и сохраняется на этаже.</summary>
+        public static List<ShopEntry> MakeShopStock(int depth, int? seed = null, int reroll = 0)
         {
-            var rng = new Random(seed ?? (Config.WorldSeed + depth * 104729));
+            int stockSeed = seed ?? ShopSeed(depth, reroll);
+            var rng = new Random(stockSeed);
             var stock = new List<ShopEntry>();
             void Add(string key, int price) =>
                 stock.Add(new ShopEntry { Key = key, Price = price });
@@ -93,22 +112,48 @@ namespace Aethelgard.Data
             // Снаряжение в лавке может быть с качеством (+N) и аффиксной
             // редкостью: редкий/мастерский предмет получает типовые бонусы
             // (урон/скорость атаки/крит для оружия, DEF/HP для брони и т.п.
-            // — см. ItemData.AffixPoolFor).
+            // — см. ItemData.AffixPoolFor). В «Глубинах» качество растёт:
+            // +1 за каждые 10 этажей после MaxDepth (30+, 40+, …).
+            // Все броски идут от локального rng (stockSeed), поэтому сток
+            // полностью воспроизводим по ShopSeed(depth, reroll).
+            int deepQuality = Math.Max(0, depth - Config.MaxDepth) / 10;
+            int gearIdx = 0;
+            int RollRarityLocal()
+            {
+                double r = rng.NextDouble();
+                double c = 0;
+                foreach (var (level, chance) in ItemData.RarityChances)
+                {
+                    c += chance;
+                    if (r < c) return level;
+                }
+                return 0;
+            }
+            int RollAffixLocal()
+            {
+                double r = rng.NextDouble();
+                if (r < 0.02) return 2;
+                if (r < 0.10) return 1;
+                return 0;
+            }
             string GearKey(string baseKey)
             {
-                int quality = ItemData.RollRarity();
-                int affix = ItemData.RollAffixRarity();
+                int quality = Math.Min(3, RollRarityLocal() + deepQuality);
+                int affix = RollAffixLocal();
                 return affix > 0
-                    ? ItemData.MakeAffixKey(baseKey, quality, affix)
+                    ? ItemData.MakeAffixKey(baseKey, quality, affix, rng,
+                        $"s{stockSeed}_{gearIdx++}")
                     : ItemData.MakeLootKey(baseKey, quality);
             }
             // Пол цены лавки: цена покупки всегда минимум вдвое выше цены
             // продажи — иначе «купил и сразу продал» чеканит золото
-            // (silk_shoes 6→8, dragon_greaves 24→36).
+            // (silk_shoes 6→8, dragon_greaves 24→36). Плюс масштаб от
+            // глубины, чтобы ассортимент не обесценивался в Глубинах.
             int GearPrice(string key, int basePrice)
             {
-                int price = basePrice + ItemData.ParseItemKey(key).Rarity * 10
-                            + ItemData.AffixRarityOf(key) * 20;
+                int raw = basePrice + ItemData.ParseItemKey(key).Rarity * 10
+                          + ItemData.AffixRarityOf(key) * 20;
+                int price = DepthPrice(raw, depth);
                 int sell = ItemData.SellPrice(key);
                 return sell > 0 ? Math.Max(price, sell * 2 + 1) : price;
             }
@@ -159,9 +204,10 @@ namespace Aethelgard.Data
             if (rng.NextDouble() < 0.45) { string k = GearKey(legsPool[rng.Next(legsPool.Length)]); Add(k, GearPrice(k, 8 * tier)); }
             if (rng.NextDouble() < 0.40) { string k = GearKey(bootsPool[rng.Next(bootsPool.Length)]); Add(k, GearPrice(k, 7 * tier)); }
     
-            Add(potionKey, 5 * tier);
-            Add(potionKey, 5 * tier);
-            if (tier >= 2) Add(tier >= 3 ? "mana_m" : "mana_s", 4 * tier);
+            int potionPrice = DepthPrice(5 * tier, depth);
+            Add(potionKey, potionPrice);
+            Add(potionKey, potionPrice);
+            if (tier >= 2) Add(tier >= 3 ? "mana_m" : "mana_s", DepthPrice(4 * tier, depth));
     
             string wk = weaponPool[rng.Next(weaponPool.Length)];
             string ak = armorPool[rng.Next(armorPool.Length)];
